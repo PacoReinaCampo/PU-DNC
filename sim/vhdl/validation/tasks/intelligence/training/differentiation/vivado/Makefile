@@ -66,8 +66,7 @@ check:
 	@echo "OK validation -> model $(TOP) (vivado)"
 
 build: check
-	xvhdl -prj system.prj
-	xelab --timescale 1ns/1ps -s system work.model_scalar_integer_adder work.model_addressing work.$(TOP)
+	xelab -prj system.prj --timescale 1ns/1ps -s system work.model_scalar_integer_adder work.model_addressing work.$(TOP)
 
 simulate: build
 	xsim system -runall -log system.log

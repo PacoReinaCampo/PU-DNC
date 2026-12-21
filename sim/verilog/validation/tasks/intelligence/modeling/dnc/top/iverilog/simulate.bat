@@ -3,7 +3,10 @@ setlocal
 cd /d "%~dp0"
 call "..\..\..\..\..\..\..\..\..\settings64_iverilog.bat"
 set "top=dnc_model_intelligence_tasks_testbench"
-iverilog -g2012 -s %top% -DDNC_DUMP -o system.vvp -c system.s || exit /b 1
+set "controller="
+if not defined USE_LSTM set "USE_LSTM=0"
+if "%USE_LSTM%"=="1" (set "controller=-DDNC_LSTM") else if not "%USE_LSTM%"=="0" exit /b 1
+iverilog -g2012 %controller% -s %top% -DDNC_DUMP -o system.vvp -c system.s || exit /b 1
 vvp system.vvp > system.log || exit /b 1
 type system.log
 findstr /c:"PASS " system.log >nul || exit /b 1

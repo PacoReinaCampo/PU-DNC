@@ -7,9 +7,11 @@ use work.dnc_model_vectors.all;
 use work.dnc_model_intelligence_data.all;
 
 entity dnc_model_intelligence_procedures_testbench is
+  generic (USE_LSTM : boolean := false);
 end entity;
 
 architecture sim of dnc_model_intelligence_procedures_testbench is
+  constant vectors : vector_array_t := test_vectors(USE_LSTM);
   signal clk, rst_n, start : std_logic := '0';
   signal ready : std_logic;
   signal request : request_t := idle;
@@ -18,6 +20,7 @@ architecture sim of dnc_model_intelligence_procedures_testbench is
 begin
   clk <= not clk after 5 ns when not finished else '0';
   fixture : entity work.dnc_model_intelligence_design
+    generic map (USE_LSTM => USE_LSTM)
     port map (clk, rst_n, start, request.op, request.a, request.b, ready, actual.result, actual.flag);
 
   stimulus : process

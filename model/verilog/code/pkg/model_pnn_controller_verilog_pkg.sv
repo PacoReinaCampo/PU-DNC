@@ -41,6 +41,7 @@ package model_pnn_controller_verilog_pkg;
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
+  import model_dnc_core_verilog_pkg::*;
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
@@ -56,48 +57,30 @@ package model_pnn_controller_verilog_pkg;
   //////////////////////////////////////////////////////////////////////////////
 
   function automatic matrix_buffer function_trainer_vector_differentiation(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [DATA_SIZE-1:0] LENGTH_IN, input matrix_buffer vector_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_output;
-
-    // Data Inputs
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        if (t == 0) begin
-          vector_output[matrix_index(t, l)] = ZERO_DATA;
-        end else begin
-          scalar_operation_int              = function_scalar_float_adder(1'b1, vector_input[matrix_index(t, l)], vector_input[matrix_index(t-1, l)]);
-
-          vector_output[matrix_index(t, l)] = function_scalar_float_multiplier(scalar_operation_int, LENGTH_IN);
-        end
+    matrix_buffer result;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        result[matrix_index(t, l)] = fp_mul(fp_sub(vector_input[matrix_index(t, l)], vector_input[matrix_index(t-1, l)]), LENGTH_IN);
       end
     end
-
-    return vector_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_trainer_matrix_differentiation(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [DATA_SIZE-1:0] LENGTH_IN,
                                                                            input tensor_buffer matrix_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    tensor_buffer                 matrix_output;
-
-    // Data Inputs
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int i = 0; i < SIZE_R_IN; i++) begin
-        for (int l = 0; l < SIZE_L_IN; l++) begin
-          if (t == 0) begin
-            matrix_output[tensor_index(t, i, l)] = ZERO_DATA;
-          end else begin
-            scalar_operation_int                 = function_scalar_float_adder(1'b1, matrix_input[tensor_index(t, i, l)], matrix_input[tensor_index(t-1, i, l)]);
-
-            matrix_output[tensor_index(t, i, l)] = function_scalar_float_multiplier(scalar_operation_int, LENGTH_IN);
-          end
+    tensor_buffer result;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+        for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+          result[tensor_index(t, i, l)] = fp_mul(fp_sub(matrix_input[tensor_index(t, i, l)], matrix_input[tensor_index(t-1, i, l)]), LENGTH_IN);
         end
       end
     end
-
-    return matrix_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_pnn_convolutional_controller(input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer matrix_w_input, input vector_buffer vector_b_input,
@@ -145,48 +128,33 @@ package model_pnn_controller_verilog_pkg;
 
   function automatic matrix_buffer function_model_pnn_w_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_x_input,
                                                                 input matrix_buffer vector_h_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 matrix_w_output;
-
-    // dW(l;x) = summation(d*(t;l) · x(t;x))[t in 0 to T]
-
-    matrix_w_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int x = 0; x < SIZE_X_IN; x++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], vector_x_input[matrix_index(t, x)]);
-
-          matrix_w_output[matrix_index(l, x)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_w_output[matrix_index(l, x)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_X_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        for (int x = 0; x < int'(SIZE_X_IN); x++) begin
+          result[matrix_index(l, x)] = fp_add(result[matrix_index(l, x)], fp_mul(delta_t, vector_x_input[matrix_index(t, x)]));
         end
       end
     end
-
-    return matrix_w_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_pnn_b_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input);
-    matrix_buffer vector_dh_int;
-    vector_buffer vector_b_output;
-
-    // db(l) = summation(d*(t+1;l))[t in 0 to T]
-
-    vector_b_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        vector_b_output[l] = function_scalar_float_adder(1'b0, vector_dh_int[matrix_index(t, l)], vector_b_output[l]);
+    vector_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        result[l] = fp_add(result[l], delta_t);
       end
     end
-
-    return vector_b_output;
-
+    return result;
   endfunction
 
   function automatic trainer_output function_model_pnn_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_w_x_input,

@@ -42,6 +42,7 @@ use ieee.numeric_std.all;
 
 use work.model_arithmetic_vhdl_pkg.all;
 use work.model_math_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 package model_lstm_controller_vhdl_pkg is
   ------------------------------------------------------------------------------
@@ -1876,33 +1877,16 @@ package body model_lstm_controller_vhdl_pkg is
 
     vector_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_output : matrix_buffer;
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
   begin
-    -- Data Inputs
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        if (t = 0) then
-          vector_output(t, l) := ZERO_DATA;
-        else
-          scalar_operation_int := function_scalar_float_adder (
-            OPERATION => '1',
-
-            scalar_a_input => vector_input(t, l),
-            scalar_b_input => vector_input(t-1, l)
-            );
-
-          vector_output(t, l) := function_scalar_float_multiplier (
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => LENGTH_IN
-            );
-        end if;
+        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t-1, l)), LENGTH_IN);
       end loop;
     end loop;
-
-    return vector_output;
+    return result;
   end function function_trainer_vector_differentiation;
 
   function function_trainer_matrix_differentiation (
@@ -1914,35 +1898,18 @@ package body model_lstm_controller_vhdl_pkg is
 
     matrix_input : tensor_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable matrix_output : tensor_buffer;
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
   begin
-    -- Data Inputs
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
         for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          if (t = 0) then
-            matrix_output(t, i, l) := ZERO_DATA;
-          else
-            scalar_operation_int := function_scalar_float_adder (
-              OPERATION => '1',
-
-              scalar_a_input => matrix_input(t, i, l),
-              scalar_b_input => matrix_input(t-1, i, l)
-              );
-
-            matrix_output(t, i, l) := function_scalar_float_multiplier (
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => LENGTH_IN
-              );
-          end if;
+          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t-1, i, l)), LENGTH_IN);
         end loop;
       end loop;
     end loop;
-
-    return matrix_output;
+    return result;
   end function function_trainer_matrix_differentiation;
 
   ------------------------------------------------------------------------------
@@ -3574,76 +3541,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_w_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_w_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dW(l;x) = summation(da(t;l) · x(t;x))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
         for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_da_int(t, l),
-            scalar_b_input => vector_x_input(t, x)
-            );
-
-          matrix_w_output(l, x) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_w_output(l, x)
-            );
+          result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_w_output;
+    return result;
   end function function_model_lstm_activation_w_trainer;
 
   function function_model_lstm_activation_k_trainer (
@@ -3658,78 +3570,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_k_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    tensor_k_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dK(l;i;k) = summation(da(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_da_int(t, l),
-              scalar_b_input => matrix_r_input(t, i, k)
-              );
-
-            tensor_k_output(l, i, k) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_k_output(l, i, k)
-              );
+            result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_k_output;
+    return result;
   end function function_model_lstm_activation_k_trainer;
 
   function function_model_lstm_activation_u_trainer (
@@ -3742,76 +3599,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_u_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_u_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dU(l;m) = summation(da(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        for m in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_da_int(t, l),
-            scalar_b_input => vector_h_input(t, m)
-            );
-
-          matrix_u_output(l, m) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_u_output(l, m)
-            );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
+        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_u_output;
+    return result;
   end function function_model_lstm_activation_u_trainer;
 
   function function_model_lstm_activation_d_trainer (
@@ -3826,78 +3628,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_d_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    tensor_d_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dD(l;i;m) = summation(da(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_da_int(t, l),
-              scalar_b_input => matrix_rho_input(t, i, m)
-              );
-
-            tensor_d_output(l, i, m) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_d_output(l, i, m)
-              );
+            result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_d_output;
+    return result;
   end function function_model_lstm_activation_d_trainer;
 
   function function_model_lstm_activation_v_trainer (
@@ -3911,76 +3658,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_v_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_v_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dW(l;x) = summation(da(t;l) · xi(t;s))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
         for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_da_int(t, l),
-            scalar_b_input => vector_xi_input(t, s)
-            );
-
-          matrix_v_output(l, s) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_v_output(l, s)
-            );
+          result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_v_output;
+    return result;
   end function function_model_lstm_activation_v_trainer;
 
   function function_model_lstm_activation_b_trainer (
@@ -3991,63 +3683,19 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return vector_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_da_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable vector_b_output : vector_buffer;
-
+    variable result : vector_buffer := (others => ZERO_DATA);
+    variable delta_t : dnc_word;
   begin
-
-    -- da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => vector_a_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_da_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
+        result(l) := fp_add(result(l), delta_t);
       end loop;
     end loop;
-
-    -- db(l) = summation(da(t;l))[t in 0 to T]
-
-    vector_b_output := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_T_IN,
-
-      vector_input => vector_da_int
-      );
-
-    return vector_b_output;
+    return result;
   end function function_model_lstm_activation_b_trainer;
 
   function function_model_lstm_activation_trainer (
@@ -4177,76 +3825,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_w_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_w_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dW(l;x) = summation(df(t;l) · x(t;x))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
         for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_df_int(t, l),
-            scalar_b_input => vector_x_input(t, x)
-            );
-
-          matrix_w_output(l, x) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_w_output(l, x)
-            );
+          result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_w_output;
+    return result;
   end function function_model_lstm_forget_w_trainer;
 
   function function_model_lstm_forget_k_trainer (
@@ -4260,78 +3853,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_k_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    tensor_k_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dK(l;i;k) = summation(df(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_df_int(t, l),
-              scalar_b_input => matrix_r_input(t, i, k)
-              );
-
-            tensor_k_output(l, i, k) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_k_output(l, i, k)
-              );
+            result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_k_output;
+    return result;
   end function function_model_lstm_forget_k_trainer;
 
   function function_model_lstm_forget_u_trainer (
@@ -4343,76 +3881,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_u_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_u_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dU(l;m) = summation(df(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        for m in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_df_int(t, l),
-            scalar_b_input => vector_h_input(t, m)
-            );
-
-          matrix_u_output(l, m) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_u_output(l, m)
-            );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_u_output;
+    return result;
   end function function_model_lstm_forget_u_trainer;
 
   function function_model_lstm_forget_v_trainer (
@@ -4425,76 +3908,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_v_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_v_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dV(l;s) = summation(df(t;l) · xi(t;s))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
         for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_df_int(t, l),
-            scalar_b_input => vector_xi_input(t, s)
-            );
-
-          matrix_v_output(l, s) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_v_output(l, s)
-            );
+          result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_v_output;
+    return result;
   end function function_model_lstm_forget_v_trainer;
 
   function function_model_lstm_forget_d_trainer (
@@ -4508,78 +3936,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_d_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    tensor_d_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dD(l;i;m) = summation(df(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_df_int(t, l),
-              scalar_b_input => matrix_rho_input(t, i, m)
-              );
-
-            tensor_d_output(l, i, m) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_d_output(l, i, m)
-              );
+            result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_d_output;
+    return result;
   end function function_model_lstm_forget_d_trainer;
 
   function function_model_lstm_forget_b_trainer (
@@ -4589,63 +3962,19 @@ package body model_lstm_controller_vhdl_pkg is
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return vector_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_df_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable vector_b_output : vector_buffer;
-
+    variable result : vector_buffer := (others => ZERO_DATA);
+    variable delta_t : dnc_word;
   begin
-
-    -- df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_f_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_f_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_s_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_df_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+        result(l) := fp_add(result(l), delta_t);
       end loop;
     end loop;
-
-    -- db(l) = summation(df(t;l))[t in 0 to T]
-
-    vector_b_output := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_T_IN,
-
-      vector_input => vector_df_int
-      );
-
-    return vector_b_output;
+    return result;
   end function function_model_lstm_forget_b_trainer;
 
   function function_model_lstm_forget_trainer (
@@ -4769,76 +4098,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_w_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_w_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dW(l;x) = summation(di(t;l) · x(t;x))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
         for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_di_int(t, l),
-            scalar_b_input => vector_x_input(t, x)
-            );
-
-          matrix_w_output(l, x) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_w_output(l, x)
-            );
+          result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_w_output;
+    return result;
   end function function_model_lstm_input_w_trainer;
 
   function function_model_lstm_input_k_trainer (
@@ -4853,78 +4127,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_k_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    tensor_k_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dK(l;i;k) = summation(di(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_di_int(t, l),
-              scalar_b_input => matrix_r_input(t, i, k)
-              );
-
-            tensor_k_output(l, i, k) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_k_output(l, i, k)
-              );
+            result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_k_output;
+    return result;
   end function function_model_lstm_input_k_trainer;
 
   function function_model_lstm_input_u_trainer (
@@ -4937,76 +4156,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_u_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_u_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dU(l;m) = summation(di(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        for m in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_di_int(t, l),
-            scalar_b_input => vector_h_input(t, m)
-            );
-
-          matrix_u_output(l, m) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_u_output(l, m)
-            );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
+        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_u_output;
+    return result;
   end function function_model_lstm_input_u_trainer;
 
   function function_model_lstm_input_v_trainer (
@@ -5020,76 +4184,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable matrix_v_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_v_output := (others => (others => ZERO_DATA));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dV(l;s) = summation(di(t;l) · xi(t;s))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
         for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_di_int(t, l),
-            scalar_b_input => vector_xi_input(t, s)
-            );
-
-          matrix_v_output(l, s) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_v_output(l, s)
-            );
+          result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_v_output;
+    return result;
   end function function_model_lstm_input_v_trainer;
 
   function function_model_lstm_input_d_trainer (
@@ -5104,78 +4213,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable tensor_d_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    tensor_d_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dD(l;i;m) = summation(di(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_di_int(t, l),
-              scalar_b_input => matrix_rho_input(t, i, m)
-              );
-
-            tensor_d_output(l, i, m) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_d_output(l, i, m)
-              );
+            result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_d_output;
+    return result;
   end function function_model_lstm_input_d_trainer;
 
   function function_model_lstm_input_b_trainer (
@@ -5186,63 +4240,19 @@ package body model_lstm_controller_vhdl_pkg is
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
     ) return vector_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_di_int : matrix_buffer;
-    variable vector_ds_int : matrix_buffer;
-
-    variable vector_b_output : vector_buffer;
-
+    variable result : vector_buffer := (others => ZERO_DATA);
+    variable delta_t : dnc_word;
   begin
-
-    -- di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    vector_ds_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_s_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_i_input(t, l)
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_i_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        scalar_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_a_input(t, l),
-          scalar_b_input => scalar_operation_int
-          );
-
-        vector_di_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_ds_int(t, l),
-          scalar_b_input => scalar_operation_int
-          );
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
+        result(l) := fp_add(result(l), delta_t);
       end loop;
     end loop;
-
-    -- db(l) = summation(di(t;l))[t in 0 to T]
-
-    vector_b_output := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_T_IN,
-
-      vector_input => vector_di_int
-      );
-
-    return vector_b_output;
+    return result;
   end function function_model_lstm_input_b_trainer;
 
   function function_model_lstm_input_trainer (
@@ -5373,83 +4383,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable matrix_w_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_w_output := (others => (others => ZERO_DATA));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dW(l;x) = summation(do(t;l) · x(t;x))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
         for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_do_int(t, l),
-            scalar_b_input => vector_x_input(t, x)
-            );
-
-          matrix_w_output(l, x) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_w_output(l, x)
-            );
+          result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_w_output;
+    return result;
   end function function_model_lstm_output_w_trainer;
 
   function function_model_lstm_output_k_trainer (
@@ -5464,85 +4412,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable tensor_k_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    tensor_k_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dK(l;i;k) = summation(do(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_do_int(t, l),
-              scalar_b_input => matrix_r_input(t, i, k)
-              );
-
-            tensor_k_output(l, i, k) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_k_output(l, i, k)
-              );
+            result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_k_output;
+    return result;
   end function function_model_lstm_output_k_trainer;
 
   function function_model_lstm_output_u_trainer (
@@ -5554,83 +4440,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable matrix_u_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_u_output := (others => (others => ZERO_DATA));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dU(l;m) = summation(do(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        for m in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_do_int(t, l),
-            scalar_b_input => vector_h_input(t, m)
-            );
-
-          matrix_u_output(l, m) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_u_output(l, m)
-            );
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
+        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_u_output;
+    return result;
   end function function_model_lstm_output_u_trainer;
 
   function function_model_lstm_output_v_trainer (
@@ -5644,83 +4468,21 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable matrix_v_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_v_output := (others => (others => ZERO_DATA));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dV(l;s) = summation(do(t;l) · xi(t;s))[t in 0 to T]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
         for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_do_int(t, l),
-            scalar_b_input => vector_xi_input(t, s)
-            );
-
-          matrix_v_output(l, s) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_v_output(l, s)
-            );
+          result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_v_output;
+    return result;
   end function function_model_lstm_output_v_trainer;
 
   function function_model_lstm_output_d_trainer (
@@ -5735,85 +4497,23 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable tensor_d_output : tensor_buffer;
-
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    tensor_d_output := (others => (others => (others => ZERO_DATA)));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-      end loop;
-    end loop;
-
-    -- dD(l;i;m) = summation(do(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
         for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
           for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
-            scalar_operation_int := function_scalar_float_multiplier (
-              scalar_a_input => vector_do_int(t, l),
-              scalar_b_input => matrix_rho_input(t, i, m)
-              );
-
-            tensor_d_output(l, i, m) := function_scalar_float_adder (
-              OPERATION => '0',
-
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => tensor_d_output(l, i, m)
-              );
+            result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
           end loop;
         end loop;
       end loop;
     end loop;
-
-    return tensor_d_output;
+    return result;
   end function function_model_lstm_output_d_trainer;
 
   function function_model_lstm_output_b_trainer (
@@ -5825,68 +4525,19 @@ package body model_lstm_controller_vhdl_pkg is
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
     ) return vector_buffer is
-
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-    variable vector_do_int : matrix_buffer;
-
-    variable vector_b_output : vector_buffer;
-
+    variable result : vector_buffer := (others => ZERO_DATA);
+    variable delta_t : dnc_word;
   begin
-
-    -- do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        scalar_first_operation_int := function_scalar_float_adder (
-          OPERATION => '1',
-
-          scalar_a_input => ONE_DATA,
-          scalar_b_input => vector_o_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => vector_o_input(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
-
-        scalar_second_operation_int := function_scalar_tanh (
-          scalar_input => vector_a_input(t, l)
-          );
-
-        scalar_first_operation_int := function_scalar_float_multiplier (
-          scalar_a_input => scalar_first_operation_int,
-          scalar_b_input => scalar_second_operation_int
-          );
-
-        vector_do_int(t, l) := function_scalar_float_multiplier (
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => scalar_first_operation_int
-          );
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
+        result(l) := fp_add(result(l), delta_t);
       end loop;
     end loop;
-
-    -- db(l) = summation(do(t;l))[t in 0 to T]
-
-    vector_b_output := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_T_IN,
-
-      vector_input => vector_do_int
-      );
-
-    return vector_b_output;
+    return result;
   end function function_model_lstm_output_b_trainer;
 
   function function_model_lstm_output_trainer (

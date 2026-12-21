@@ -37,6 +37,149 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// One binary64 operator per controller. The caller holds op and operands until
+// done. Division and square root emit one bit per cycle. The gate rotations
+// follow the same Q10.54 table and rounding rules as the reference functions.
+module accelerator_dnc_operator (
+  input wire clk, rst_n,
+  input wire [3:0] op,
+  input wire [63:0] a, b,
+  output logic done,
+  output logic [63:0] value
+);
+  import accelerator_arithmetic_verilog_pkg::*;
+  import accelerator_core_verilog_pkg::*;
+
+  typedef enum logic [3:0] {
+    IDLE, ADD, MULTIPLY, DIVIDE, ROOT, COARSE, DECAY, LOGARITHM, NORMALIZE
+  } phase_t;
+  phase_t phase;
+  dnc_word lhs, rhs, residue, term, divisor;
+  logic [53:0] radicand;
+  logic [5:0] digit;
+  logic second, negative;
+  logic signed [12:0] power;
+
+  always @(posedge clk) begin : execute
+    dnc_word trial, remainder, next_term, delta;
+    done <= 0;
+    if (!rst_n) begin
+      phase <= IDLE;
+    end else if (!done) begin
+      case (phase)
+        IDLE: begin
+          lhs <= a;
+          rhs <= op == DNC_SUB ? {~b[63], b[62:0]} : b;
+          case (op)
+            DNC_ADD, DNC_SUB: phase <= ADD;
+            DNC_MUL: phase <= MULTIPLY;
+            DNC_DIV, DNC_SQRT: begin
+              digit <= 55;
+              term <= 0;
+              if (exponent(a) == 0 || (op == DNC_DIV ? exponent(b) == 0 : a[63])) begin
+                value <= ZERO_DATA;
+                done <= 1;
+              end else if (op == DNC_DIV) begin
+                negative <= a[63] ^ b[63];
+                power <= 13'(exponent(a) - exponent(b) + 1023);
+                residue <= {11'b0, fraction(a)};
+                divisor <= {11'b0, fraction(b)};
+                phase <= DIVIDE;
+              end else begin
+                negative <= 0;
+                power <= 13'((exponent(a) + 1023) / 2);
+                residue <= 0;
+                radicand <= a[52] ? {1'b0, fraction(a)} : {fraction(a), 1'b0};
+                phase <= ROOT;
+              end
+            end
+            DNC_EXP, DNC_LOG: begin
+              negative <= 0;
+              power <= 1024;
+              digit <= 6;
+              second <= 0;
+              residue <= exponent(a) >= 1029 ? 0 : {4'b0, fraction(a), 7'b0} >> (1028 - exponent(a));
+              term <= exponent(a) >= 1029 ? 0 : UNIT_Q;
+              phase <= COARSE;
+            end
+            default: phase <= IDLE;
+          endcase
+        end
+        ADD: begin
+          value <= fp_add(lhs, rhs);
+          done <= 1;
+          phase <= IDLE;
+        end
+        MULTIPLY: begin
+          value <= fp_mul(lhs, rhs);
+          done <= 1;
+          phase <= IDLE;
+        end
+        DIVIDE, ROOT: begin
+          remainder = phase == ROOT ? {residue[61:0], radicand[53:52]} : residue;
+          trial = phase == ROOT ? (term << 2) | 1 : divisor;
+          next_term = term << 1;
+          if (remainder >= trial) begin
+            remainder = remainder - trial;
+            next_term[0] = 1;
+          end
+          if (phase == DIVIDE) remainder = remainder << 1;
+          residue <= remainder;
+          radicand <= radicand << 2;
+          if (digit == 0) begin
+            if (remainder != 0) next_term[0] = 1;
+            phase <= NORMALIZE;
+          end else digit <= digit - 1'b1;
+          term <= next_term;
+        end
+        COARSE: begin
+          delta = step_q(1) << digit;
+          if (residue >= delta) begin
+            residue <= residue - delta;
+            term <= term >> (1 << digit);
+          end
+          if (digit == 0) begin
+            digit <= 2;
+            phase <= DECAY;
+          end else digit <= digit - 1'b1;
+        end
+        DECAY, LOGARITHM: begin
+          next_term = term;
+          delta = step_q(int'(digit));
+          if (phase == DECAY) begin
+            if (residue >= delta) begin
+              residue <= residue - delta;
+              next_term = term - (term >> digit);
+            end
+          end else begin
+            trial = residue - (residue >> digit);
+            if (trial >= UNIT_Q) begin
+              residue <= trial;
+              next_term = term + delta;
+            end
+          end
+          second <= !second;
+          if (second && digit == 54) begin
+            if (phase == DECAY && op == DNC_LOG) begin
+              residue <= UNIT_Q + next_term;
+              next_term = 0;
+              digit <= 1;
+              phase <= LOGARITHM;
+            end else phase <= NORMALIZE;
+          end else if (second) digit <= digit + 1'b1;
+          term <= next_term;
+        end
+        NORMALIZE: begin
+          value <= pack_word(negative, int'(power), term);
+          done <= 1;
+          phase <= IDLE;
+        end
+        default: phase <= IDLE;
+      endcase
+    end
+  end
+endmodule
+
 module accelerator_addressing #(
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
@@ -216,7 +359,175 @@ module accelerator_addressing #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
+  // Hold the controller indices until all operations in this state retire.
+  logic [3:0] op;
+  logic [2:0] stage;
+  dnc_word operand_a, operand_b;
+  dnc_word term [0:5];
+  wire [63:0] result;
+  wire completed;
+
+
+  accelerator_dnc_operator operator_i (
+    .clk(CLK), .rst_n(RST), .op(op), .a(operand_a), .b(operand_b),
+    .done(completed), .value(result)
+  );
+
+  always @(posedge CLK) begin
+    if (!RST || op == DNC_IDLE) stage <= 0;
+    else if (op == DNC_FETCH || completed) begin
+      if (completed) term[stage] <= result;
+      stage <= stage + 1'b1;
+    end
+  end
+
+  always @* begin
+    op = DNC_IDLE;
+    operand_a = ZERO_DATA;
+    operand_b = ZERO_DATA;
+    case (state)
+      USAGE_RETAIN_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = f_read_buf[idx_i]; operand_b = read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]; end
+        1: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_MUL; operand_a = retention; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      USAGE_UPDATE_STATE: case (stage)
+        0: begin op = DNC_ADD; operand_a = u_buf[idx_j]; operand_b = write_buf[idx_j]; end
+        1: begin op = DNC_MUL; operand_a = u_buf[idx_j]; operand_b = write_buf[idx_j]; end
+        2: begin op = DNC_SUB; operand_a = term[0]; operand_b = term[1]; end
+        3: begin op = DNC_MUL; operand_a = term[2]; operand_b = retention; end
+        default: op = DNC_IDLE;
+      endcase
+      ALLOCATION_PRODUCT_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = product_int; operand_b = u_buf[idx_k]; end
+        default: op = DNC_IDLE;
+      endcase
+      ALLOCATION_STORE_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = u_buf[idx_j]; end
+        1: begin op = DNC_MUL; operand_a = term[0]; operand_b = product_int; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_COSINE_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = k_write_buf[idx_k]; operand_b = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; end
+        1: begin op = DNC_ADD; operand_a = write_dot; operand_b = term[0]; end
+        2: begin op = DNC_MUL; operand_a = k_write_buf[idx_k]; operand_b = k_write_buf[idx_k]; end
+        3: begin op = DNC_ADD; operand_a = write_square; operand_b = term[2]; end
+        4: begin op = DNC_MUL; operand_a = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; operand_b = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; end
+        5: begin op = DNC_ADD; operand_a = write_norm; operand_b = term[4]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_STORE_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = write_square; operand_b = write_norm; end
+        1: begin op = DNC_SQRT; operand_a = term[0]; end
+        2: begin op = DNC_DIV; operand_a = write_dot; operand_b = term[1]; end
+        3: begin op = DNC_MUL; operand_a = beta_write_buf; operand_b = term[2]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_EXPONENT_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = write_max; operand_b = write_score[idx_j]; end
+        1: begin op = DNC_EXP; operand_a = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_SUM_STATE: case (stage)
+        0: begin op = DNC_ADD; operand_a = write_total; operand_b = write_score[idx_j]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_DIVIDE_STATE: case (stage)
+        0: begin op = DNC_DIV; operand_a = write_score[idx_j]; operand_b = write_total; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_WEIGHT_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = ga_write_buf; operand_b = alloc_buf[idx_j]; end
+        1: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = ga_write_buf; end
+        2: begin op = DNC_MUL; operand_a = term[1]; operand_b = write_content_buf[idx_j]; end
+        3: begin op = DNC_ADD; operand_a = term[0]; operand_b = term[2]; end
+        4: begin op = DNC_MUL; operand_a = gw_write_buf; operand_b = term[3]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_MEMORY_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = write_buf[idx_j]; operand_b = e_write_buf[idx_k]; end
+        1: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_MUL; operand_a = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; operand_b = term[1]; end
+        3: begin op = DNC_MUL; operand_a = write_buf[idx_j]; operand_b = v_write_buf[idx_k]; end
+        4: begin op = DNC_ADD; operand_a = term[2]; operand_b = term[3]; end
+        default: op = DNC_IDLE;
+      endcase
+      LINKS_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = write_buf[idx_g]; end
+        1: begin op = DNC_SUB; operand_a = term[0]; operand_b = write_buf[idx_j]; end
+        2: begin op = DNC_MUL; operand_a = term[1]; operand_b = link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)]; end
+        3: begin op = DNC_MUL; operand_a = write_buf[idx_g]; operand_b = precedence_buf[idx_j]; end
+        4: begin op = DNC_ADD; operand_a = term[2]; operand_b = term[3]; end
+        default: op = DNC_IDLE;
+      endcase
+      SUM_STATE: case (stage)
+        0: begin op = DNC_ADD; operand_a = write_total; operand_b = write_buf[idx_j]; end
+        default: op = DNC_IDLE;
+      endcase
+      PRECEDENCE_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = ONE_DATA; operand_b = write_total; end
+        1: begin op = DNC_MUL; operand_a = term[0]; operand_b = precedence_buf[idx_j]; end
+        2: begin op = DNC_ADD; operand_a = term[1]; operand_b = write_buf[idx_j]; end
+        default: op = DNC_IDLE;
+      endcase
+      FORWARD_SUM_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = link_buf[int'(idx_j)*int'(len_n) + int'(idx_g)]; operand_b = read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]; end
+        1: begin op = DNC_ADD; operand_a = acc_forward; operand_b = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      BACKWARD_SUM_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)]; operand_b = read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]; end
+        1: begin op = DNC_ADD; operand_a = acc_backward; operand_b = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_COSINE_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]; operand_b = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; end
+        1: begin op = DNC_ADD; operand_a = read_dot; operand_b = term[0]; end
+        2: begin op = DNC_MUL; operand_a = k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]; operand_b = k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]; end
+        3: begin op = DNC_ADD; operand_a = read_square; operand_b = term[2]; end
+        4: begin op = DNC_MUL; operand_a = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; operand_b = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; end
+        5: begin op = DNC_ADD; operand_a = read_norm; operand_b = term[4]; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_STORE_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = read_square; operand_b = read_norm; end
+        1: begin op = DNC_SQRT; operand_a = term[0]; end
+        2: begin op = DNC_DIV; operand_a = read_dot; operand_b = term[1]; end
+        3: begin op = DNC_MUL; operand_a = beta_read_buf[idx_i]; operand_b = term[2]; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_SOFTMAX_EXPONENT_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = read_max; operand_b = read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]; end
+        1: begin op = DNC_EXP; operand_a = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_SOFTMAX_SUM_STATE: case (stage)
+        0: begin op = DNC_ADD; operand_a = read_total; operand_b = read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_SOFTMAX_DIVIDE_STATE: case (stage)
+        0: begin op = DNC_DIV; operand_a = read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]; operand_b = read_total; end
+        default: op = DNC_IDLE;
+      endcase
+      READ_WEIGHT_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = pi_read_buf[int'(idx_i)*3 + 0]; operand_b = backward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]; end
+        1: begin op = DNC_MUL; operand_a = pi_read_buf[int'(idx_i)*3 + 1]; operand_b = read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]; end
+        2: begin op = DNC_ADD; operand_a = term[0]; operand_b = term[1]; end
+        3: begin op = DNC_MUL; operand_a = pi_read_buf[int'(idx_i)*3 + 2]; operand_b = forward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]; end
+        4: begin op = DNC_ADD; operand_a = term[2]; operand_b = term[3]; end
+        default: op = DNC_IDLE;
+      endcase
+      READOUT_SUM_STATE: case (stage)
+        0: begin op = DNC_MUL; operand_a = read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]; operand_b = memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]; end
+        1: begin op = DNC_ADD; operand_a = acc_readout; operand_b = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      default: op = DNC_IDLE;
+    endcase
+  end
+
+  always @(posedge CLK) begin : ctrl_fsm
     if (RST == 1'b0) begin
       state <= STARTER_STATE;
       READY <= 1'b0;
@@ -262,7 +573,7 @@ module accelerator_addressing #(
       V_WRITE_OUT_K_ENABLE <= 1'b0;
       R_OUT_I_ENABLE <= 1'b0;
       R_OUT_K_ENABLE <= 1'b0;
-      case (state)
+      if (op == DNC_IDLE) case (state)
 
         STARTER_STATE: begin
           if (START == 1'b1) begin
@@ -448,7 +759,7 @@ module accelerator_addressing #(
         end
 
         USAGE_RETAIN_STATE: begin
-          retention <= fp_mul(retention, fp_sub(ONE_DATA, fp_mul(f_read_buf[idx_i], read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])));
+          retention <= term[2];
           if (idx_i + 1 == len_r) begin
             idx_i <= 0;
             state <= USAGE_UPDATE_STATE;
@@ -458,7 +769,7 @@ module accelerator_addressing #(
         end
 
         USAGE_UPDATE_STATE: begin
-          u_buf[idx_j] <= fp_mul(fp_sub(fp_add(u_buf[idx_j], write_buf[idx_j]), fp_mul(u_buf[idx_j], write_buf[idx_j])), retention);
+          u_buf[idx_j] <= term[3];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= ALLOCATION_START_STATE;
@@ -476,7 +787,7 @@ module accelerator_addressing #(
 
         ALLOCATION_PRODUCT_STATE: begin
           if (fp_less(u_buf[idx_k], u_buf[idx_j]) || (u_buf[idx_k] == u_buf[idx_j] && idx_k < idx_j)) begin
-            product_int <= fp_mul(product_int, u_buf[idx_k]);
+            product_int <= term[0];
           end
           if (idx_k + 1 == len_n) begin
             idx_k <= 0;
@@ -487,7 +798,7 @@ module accelerator_addressing #(
         end
 
         ALLOCATION_STORE_STATE: begin
-          alloc_buf[idx_j] <= fp_mul(fp_sub(ONE_DATA, u_buf[idx_j]), product_int);
+          alloc_buf[idx_j] <= term[1];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_START_STATE;
@@ -506,9 +817,9 @@ module accelerator_addressing #(
         end
 
         WRITE_COSINE_STATE: begin
-          write_dot <= fp_add(write_dot, fp_mul(k_write_buf[idx_k], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
-          write_square <= fp_add(write_square, fp_mul(k_write_buf[idx_k], k_write_buf[idx_k]));
-          write_norm <= fp_add(write_norm, fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          write_dot <= term[1];
+          write_square <= term[3];
+          write_norm <= term[5];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             state <= WRITE_STORE_STATE;
@@ -518,7 +829,7 @@ module accelerator_addressing #(
         end
 
         WRITE_STORE_STATE: begin
-          write_score[idx_j] <= fp_mul(beta_write_buf, fp_div(write_dot, fp_sqrt(fp_mul(write_square, write_norm))));
+          write_score[idx_j] <= term[3];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_FIRST_STATE;
@@ -547,7 +858,7 @@ module accelerator_addressing #(
         end
 
         WRITE_EXPONENT_STATE: begin
-          write_score[idx_j] <= exp_negative(fp_sub(write_max, write_score[idx_j]));
+          write_score[idx_j] <= term[1];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_SUM_STATE;
@@ -557,7 +868,7 @@ module accelerator_addressing #(
         end
 
         WRITE_SUM_STATE: begin
-          write_total <= fp_add(write_total, write_score[idx_j]);
+          write_total <= term[0];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_DIVIDE_STATE;
@@ -567,7 +878,7 @@ module accelerator_addressing #(
         end
 
         WRITE_DIVIDE_STATE: begin
-          write_content_buf[idx_j] <= fp_div(write_score[idx_j], write_total);
+          write_content_buf[idx_j] <= term[0];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_WEIGHT_STATE;
@@ -577,7 +888,7 @@ module accelerator_addressing #(
         end
 
         WRITE_WEIGHT_STATE: begin
-          write_buf[idx_j] <= fp_mul(gw_write_buf, fp_add(fp_mul(ga_write_buf, alloc_buf[idx_j]), fp_mul(fp_sub(ONE_DATA, ga_write_buf), write_content_buf[idx_j])));
+          write_buf[idx_j] <= term[4];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= WRITE_MEMORY_STATE;
@@ -587,7 +898,7 @@ module accelerator_addressing #(
         end
 
         WRITE_MEMORY_STATE: begin
-          memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)] <= fp_add(fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], fp_sub(ONE_DATA, fp_mul(write_buf[idx_j], e_write_buf[idx_k]))), fp_mul(write_buf[idx_j], v_write_buf[idx_k]));
+          memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)] <= term[4];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             if (idx_j + 1 == len_n) begin
@@ -606,7 +917,7 @@ module accelerator_addressing #(
           if (idx_g == idx_j) begin
             link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)] <= ZERO_DATA;
           end else begin
-            link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)] <= fp_add(fp_mul(fp_sub(fp_sub(ONE_DATA, write_buf[idx_g]), write_buf[idx_j]), link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)]), fp_mul(write_buf[idx_g], precedence_buf[idx_j]));
+            link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)] <= term[4];
           end
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
@@ -627,7 +938,7 @@ module accelerator_addressing #(
         end
 
         SUM_STATE: begin
-          write_total <= fp_add(write_total, write_buf[idx_j]);
+          write_total <= term[0];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= PRECEDENCE_STATE;
@@ -637,7 +948,7 @@ module accelerator_addressing #(
         end
 
         PRECEDENCE_STATE: begin
-          precedence_buf[idx_j] <= fp_add(fp_mul(fp_sub(ONE_DATA, write_total), precedence_buf[idx_j]), write_buf[idx_j]);
+          precedence_buf[idx_j] <= term[2];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= FORWARD_START_STATE;
@@ -652,7 +963,7 @@ module accelerator_addressing #(
         end
 
         FORWARD_SUM_STATE: begin
-          acc_forward <= fp_add(acc_forward, fp_mul(link_buf[int'(idx_j)*int'(len_n) + int'(idx_g)], read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]));
+          acc_forward <= term[1];
           if (idx_g + 1 == len_n) begin
             idx_g <= 0;
             state <= FORWARD_STORE_STATE;
@@ -684,7 +995,7 @@ module accelerator_addressing #(
         end
 
         BACKWARD_SUM_STATE: begin
-          acc_backward <= fp_add(acc_backward, fp_mul(link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)], read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]));
+          acc_backward <= term[1];
           if (idx_g + 1 == len_n) begin
             idx_g <= 0;
             state <= BACKWARD_STORE_STATE;
@@ -719,9 +1030,9 @@ module accelerator_addressing #(
         end
 
         READ_COSINE_STATE: begin
-          read_dot <= fp_add(read_dot, fp_mul(k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
-          read_square <= fp_add(read_square, fp_mul(k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)], k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]));
-          read_norm <= fp_add(read_norm, fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          read_dot <= term[1];
+          read_square <= term[3];
+          read_norm <= term[5];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             state <= READ_STORE_STATE;
@@ -731,7 +1042,7 @@ module accelerator_addressing #(
         end
 
         READ_STORE_STATE: begin
-          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= fp_mul(beta_read_buf[idx_i], fp_div(read_dot, fp_sqrt(fp_mul(read_square, read_norm))));
+          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= term[3];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             if (idx_i + 1 == len_r) begin
@@ -766,7 +1077,7 @@ module accelerator_addressing #(
         end
 
         READ_SOFTMAX_EXPONENT_STATE: begin
-          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= exp_negative(fp_sub(read_max, read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]));
+          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= term[1];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= READ_SOFTMAX_SUM_STATE;
@@ -776,7 +1087,7 @@ module accelerator_addressing #(
         end
 
         READ_SOFTMAX_SUM_STATE: begin
-          read_total <= fp_add(read_total, read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]);
+          read_total <= term[0];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= READ_SOFTMAX_DIVIDE_STATE;
@@ -786,7 +1097,7 @@ module accelerator_addressing #(
         end
 
         READ_SOFTMAX_DIVIDE_STATE: begin
-          read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= fp_div(read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))], read_total);
+          read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= term[0];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= READ_SOFTMAX_NEXT_STATE;
@@ -806,7 +1117,7 @@ module accelerator_addressing #(
         end
 
         READ_WEIGHT_STATE: begin
-          read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= fp_add(fp_add(fp_mul(pi_read_buf[int'(idx_i)*3 + 0], backward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]), fp_mul(pi_read_buf[int'(idx_i)*3 + 1], read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])), fp_mul(pi_read_buf[int'(idx_i)*3 + 2], forward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]));
+          read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= term[4];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             if (idx_i + 1 == len_r) begin
@@ -831,7 +1142,7 @@ module accelerator_addressing #(
         end
 
         READOUT_SUM_STATE: begin
-          acc_readout <= fp_add(acc_readout, fp_mul(read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          acc_readout <= term[1];
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             state <= READOUT_STORE_STATE;

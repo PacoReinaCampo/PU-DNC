@@ -88,7 +88,11 @@ module dnc_accelerator_pu_apb4_design (
   wire sel = phase != 0;
   wire enable = phase == 2;
 
-  accelerator_pu_apb4 dut (
+  accelerator_pu_apb4
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .pclk(clk),
     .presetn(rst_n),
     .psel(sel),

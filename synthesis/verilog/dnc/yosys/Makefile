@@ -9,8 +9,8 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
+##              PU-DNC                                                           ##
+##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
 
@@ -42,10 +42,34 @@
 ##                                                                               ##
 ###################################################################################
 
+SV2V ?= sv2v
+YOSYS ?= yosys
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -e 's/USE_LSTM 0/USE_LSTM 1/' -e '/^hierarchy /a select -assert-any t:*accelerator_dnc_lstm_cell*'
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
+
+SOURCES = ../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv \
+          ../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv \
+          ../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv \
+          ../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv \
+          ../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv \
+          accelerator_top_synthesis.sv
+
+.PHONY: all synthesize netlist clean
+
 all: synthesize
 
-synthesize:
-	yosys -s system.ys
+system.v: $(SOURCES)
+	$(SV2V) $(SOURCES) > $@.tmp && mv $@.tmp $@
+
+synthesize: system.v
+	sed $(CONTROLLER) -e '' system.ys | $(YOSYS) -s -
+
+netlist: system.v system.ys
+	sed $(CONTROLLER) -e '/^synth_xilinx /,$$d' system.ys | $(YOSYS) -s -
 
 clean:
-	rm -rf *.edif
+	rm -f system.v.tmp system.v system_funcsim.v system.edif abc.history

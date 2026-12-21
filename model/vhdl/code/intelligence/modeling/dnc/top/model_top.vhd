@@ -48,7 +48,9 @@ use work.model_dnc_core_vhdl_pkg.all;
 entity model_top is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 4
+    CONTROL_SIZE : integer := 4;
+    USE_LSTM     : boolean := false;
+    STORAGE_BITS : natural range 0 to 8 := 0
     );
   port (
     -- GLOBAL
@@ -147,7 +149,7 @@ architecture model_top_architecture of model_top is
   -- Functionality
   ------------------------------------------------------------------------------
 
-  -- Recurrent DNC with the standard FNN controller. M = W+5, S = 3*W+3.
+  -- Recurrent DNC with FNN (default) or shared-weight LSTM controller. M = W+5, S = 3*W+3.
   -- W arrives in X,L order. The other streams use the port order, last index fastest.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
@@ -155,7 +157,19 @@ architecture model_top_architecture of model_top is
   -- Types
   ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  -- A wide control port need not imply exponentially large memories.
+  -- Zero follows CONTROL_SIZE through 8 bits, then uses the bus profile.
+  function index_width return positive is
+  begin
+    if STORAGE_BITS > 0 and STORAGE_BITS < CONTROL_SIZE then return STORAGE_BITS; end if;
+    if CONTROL_SIZE > 8 then
+      if STORAGE_BITS > 0 then return STORAGE_BITS; end if;
+      return 4;
+    end if;
+    return CONTROL_SIZE;
+  end function;
+  constant INDEX_BITS : positive := index_width;
+  constant MAX_DIM : positive := 2**INDEX_BITS-1;
   type controller_fsm is (
     STARTER_STATE,
     INPUT_STATE,
@@ -250,6 +264,7 @@ architecture model_top_architecture of model_top is
   signal x_buf : dnc_buffer(0 to MAX_DIM-1);
   signal p_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
   signal q_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
+  signal cell_buf : dnc_buffer(0 to MAX_DIM-1);
   signal h_buf : dnc_buffer(0 to MAX_DIM-1);
   signal prev_buf : dnc_buffer(0 to MAX_DIM-1);
   signal xi_buf : dnc_buffer(0 to (3*MAX_DIM+3)-1);
@@ -262,7 +277,7 @@ architecture model_top_architecture of model_top is
   signal v_write_buf : dnc_buffer(0 to MAX_DIM-1);
   signal e_write_buf : dnc_buffer(0 to MAX_DIM-1);
   signal k_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal size_r, size_n, size_w : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  signal size_r, size_n, size_w : std_logic_vector(INDEX_BITS-1 downto 0);
   signal address_start : std_logic;
   signal address_ready : std_logic;
   signal read_valid : std_logic;
@@ -290,9 +305,9 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  size_r <= std_logic_vector(to_unsigned(len_r, CONTROL_SIZE));
-  size_n <= std_logic_vector(to_unsigned(len_n, CONTROL_SIZE));
-  size_w <= std_logic_vector(to_unsigned(len_w, CONTROL_SIZE));
+  size_r <= std_logic_vector(to_unsigned(len_r, INDEX_BITS));
+  size_n <= std_logic_vector(to_unsigned(len_n, INDEX_BITS));
+  size_w <= std_logic_vector(to_unsigned(len_w, INDEX_BITS));
   -- Feed independent memory streams. Hold each final sample until the memory step completes.
   k_read_sample <= k_read_buf(k_read_pos);
   beta_read_sample <= beta_read_buf(beta_read_pos);
@@ -303,7 +318,7 @@ begin
   v_write_sample <= v_write_buf(v_write_pos);
   address_rst <= RST when initialized = '1' or state = ADDRESS_WAIT_STATE else '0';
   memory : model_addressing
-    generic map (DATA_SIZE => DATA_SIZE, CONTROL_SIZE => CONTROL_SIZE)
+    generic map (DATA_SIZE => DATA_SIZE, CONTROL_SIZE => INDEX_BITS)
     port map (
       CLK => CLK,
       RST => address_rst,
@@ -346,6 +361,7 @@ begin
       );
 
   ctrl_fsm : process(CLK, RST)
+    variable gate, next_cell : dnc_word;
   begin
     if (RST = '0') then
       state <= STARTER_STATE;
@@ -441,7 +457,12 @@ begin
       case state is
 
         when STARTER_STATE =>
-          if (START = '1') then
+          if START = '1' and (unsigned(SIZE_X_IN) > MAX_DIM or unsigned(SIZE_Y_IN) > MAX_DIM or
+               unsigned(SIZE_N_IN) > MAX_DIM or unsigned(SIZE_W_IN) > MAX_DIM or
+               unsigned(SIZE_L_IN) > MAX_DIM or unsigned(SIZE_R_IN) > MAX_DIM) then
+            -- Reject oversized frames before narrowing a dimension or changing state.
+            READY <= '1';
+          elsif (START = '1') then
             len_x <= to_integer(unsigned(SIZE_X_IN));
             len_y <= to_integer(unsigned(SIZE_Y_IN));
             len_n <= to_integer(unsigned(SIZE_N_IN));
@@ -658,6 +679,7 @@ begin
           -- Retain the previous hidden state until all neurons have been updated.
           if (initialized = '0') then
             prev_buf(idx_l) <= ZERO_DATA;
+            cell_buf(idx_l) <= ZERO_DATA;
           else
             prev_buf(idx_l) <= h_buf(idx_l);
           end if;
@@ -914,7 +936,15 @@ begin
           end if;
 
         when HIDDEN_STORE_STATE =>
-          h_buf(idx_l) <= logistic(activation);
+          -- The input, forget and output gates share the supplied weights.
+          gate := logistic(activation);
+          if USE_LSTM then
+            next_cell := fp_add(fp_mul(gate, cell_buf(idx_l)), fp_mul(gate, fp_tanh(activation)));
+            cell_buf(idx_l) <= next_cell;
+            h_buf(idx_l) <= fp_mul(gate, fp_tanh(next_cell));
+          else
+            h_buf(idx_l) <= gate;
+          end if;
           if (idx_l + 1 = len_l) then
             idx_l <= 0;
             state <= OUTPUT_START_STATE;

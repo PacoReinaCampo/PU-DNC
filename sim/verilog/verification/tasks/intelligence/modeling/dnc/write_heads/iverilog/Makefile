@@ -63,10 +63,16 @@ test: DUMP_FLAGS := -DDNC_DUMP
 build: check
 	iverilog -g2012 -s $(TOP) $(DUMP_FLAGS) -o system.vvp -c system.s
 
-simulate: build
+UNIT := accelerator_write_heads_testbench
+.PHONY: unit
+unit: build
+	iverilog -g2012 -s $(UNIT) -o unit.vvp -c system.s
+	vvp unit.vvp
+
+simulate: unit
 	vvp system.vvp > system.log || { cat system.log; exit 1; }
 	@cat system.log
 	@grep -q 'PASS ' system.log && ! grep -Eq 'Fatal:|Failure:|FATAL_ERROR|ERROR:|assertion failure|UVM_(FATAL|ERROR) +: +[1-9]' system.log
 
 clean:
-	rm -f system.vvp system.log system.vcd
+	rm -f unit.vvp system.vvp system.log system.vcd

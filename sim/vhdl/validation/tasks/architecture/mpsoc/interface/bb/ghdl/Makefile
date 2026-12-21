@@ -1,4 +1,10 @@
 TOP := dnc_model_mpsoc_bb_tasks_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -gUSE_LSTM=true
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 GHDL ?= ghdl
 export GHDL
 
@@ -23,7 +29,7 @@ build: check
 	$(GHDL) -e --std=08 -frelaxed $(TOP)
 
 simulate: build
-	$(GHDL) -r --std=08 -frelaxed $(TOP) --assert-level=error --ieee-asserts=disable-at-0 $(DUMP_FLAGS) > system.log || { cat system.log; exit 1; }
+	$(GHDL) -r --std=08 -frelaxed $(TOP) $(CONTROLLER) --assert-level=error --ieee-asserts=disable-at-0 $(DUMP_FLAGS) > system.log || { cat system.log; exit 1; }
 	@cat system.log
 	@grep -q 'PASS ' system.log && ! grep -Eq 'Fatal:|Failure:|FATAL_ERROR|ERROR:|assertion failure|UVM_(FATAL|ERROR) +: +[1-9]' system.log
 

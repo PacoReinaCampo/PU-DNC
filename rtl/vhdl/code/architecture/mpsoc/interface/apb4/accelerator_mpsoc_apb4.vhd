@@ -46,7 +46,8 @@ use ieee.numeric_std.all;
 entity accelerator_mpsoc_apb4 is
   generic (
     ENABLE_ACCELERATOR_TOP : boolean := true;
-    BASE_ADDR : std_logic_vector(31 downto 0) := x"00000000"
+    BASE_ADDR : std_logic_vector(31 downto 0) := x"00000000";
+    USE_LSTM : boolean := false
     );
   port (
     pclk : in  std_logic;
@@ -84,7 +85,8 @@ begin
 
   registers : entity work.accelerator_mpsoc
     generic map (
-      ENABLE_ACCELERATOR_TOP => ENABLE_ACCELERATOR_TOP
+      ENABLE_ACCELERATOR_TOP => ENABLE_ACCELERATOR_TOP,
+      USE_LSTM => USE_LSTM
       )
     port map (
       clk => pclk, rst_n => rst_n, access_en => access_en, wr => wr,

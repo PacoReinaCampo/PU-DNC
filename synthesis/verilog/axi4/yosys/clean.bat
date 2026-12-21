@@ -45,4 +45,4 @@
 @echo off
 cd /d "%~dp0" || exit /b 1
 
-for %%f in (system.v system.edif abc.history) do if exist "%%f" del /q "%%f"
+for %%f in (system.v system_funcsim.v system.edif abc.history) do if exist "%%f" del /q "%%f"

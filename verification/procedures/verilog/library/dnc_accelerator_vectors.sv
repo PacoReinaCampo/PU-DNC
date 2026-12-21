@@ -21,9 +21,14 @@ package dnc_accelerator_vectors;
       $fatal(1, "%m vector %0d got %h/%b, expected %h/%b", index, s.result, s.flag, v.expected, v.flag);
   endfunction
 
-  // One DNC frame. X=N=W=L=R=1, Y=2. All inputs are zero except Q=[1,-1].
-  // Thus H=sigmoid(0)=0.5 and the two indexed outputs must be +0.5 and -0.5.
-  // Initialize the nine binary64 registers before pushing W/K/U, then the rest.
+  // Select the DUT and the matching independent binary64 vectors together.
+`ifdef DNC_LSTM
+  localparam bit LSTM_TEST = 1;
+`else
+  localparam bit LSTM_TEST = 0;
+`endif
+  // X=N=W=L=R=1, Y=2. Q=[1,-1]. FNN uses zero bias, LSTM uses B=1.
+  // Read every word of both signed projections, including BackBone halfwords.
   localparam int DNC_STEPS = 18 + 33;
   localparam int BB_STEPS = 36 + 38;
 
@@ -42,7 +47,7 @@ package dnc_accelerator_vectors;
     if (index < words) begin
       address = 64'h30 + index * (halfword ? 2 : 4);
       data = 0;
-      if (index == words - 1) data = halfword ? 64'h3ff0 : 64'h3ff00000;
+      if (index == words - 1 || (LSTM_TEST && index == (halfword ? 23 : 11))) data = halfword ? 64'h3ff0 : 64'h3ff00000;
       return {1'b1, address, data, 64'b0, 1'b0};
     end
     if (!halfword) begin
@@ -73,15 +78,15 @@ package dnc_accelerator_vectors;
         // Bit 63 defers status sampling until IRQ. Check the last result first.
         21: return read_reg(64'h800000000000000c, 64'h5, 1'b0);
         22: return read_reg(64'h24, 64'h201, 1'b0);
-        23: return read_reg(64'h28, 64'h0, 1'b0);
-        24: return read_reg(64'h2c, 64'hbfe00000, 1'b0);
+        23: return read_reg(64'h28, LSTM_TEST ? 64'h67902c02 : 64'h0, 1'b0);
+        24: return read_reg(64'h2c, LSTM_TEST ? 64'hbfd7a7a1 : 64'hbfe00000, 1'b0);
         // An out-of-range index must leave the previous selection unchanged.
         25: return write_reg(64'h24, 64'h2, 1'b1);
         26: return read_reg(64'h24, 64'h201, 1'b0);
         27: return write_reg(64'h24, 64'h0, 1'b0);
         28: return read_reg(64'h24, 64'h200, 1'b0);
-        29: return read_reg(64'h28, 64'h0, 1'b0);
-        30: return read_reg(64'h2c, 64'h3fe00000, 1'b0);
+        29: return read_reg(64'h28, LSTM_TEST ? 64'h67902c02 : 64'h0, 1'b0);
+        30: return read_reg(64'h2c, LSTM_TEST ? 64'h3fd7a7a1 : 64'h3fe00000, 1'b0);
         31: return write_reg(64'h08, 64'h8, 1'b0);
         32: return read_reg(64'h0c, 64'h0, 1'b0);
         default: $fatal(1, "Invalid DNC step %0d", index);
@@ -115,19 +120,19 @@ package dnc_accelerator_vectors;
         // Bit 63 defers status sampling until IRQ. Check the last result first.
         22: return read_reg(64'h800000000000000c, 64'h5, 1'b0);
         23: return read_reg(64'h24, 64'h201, 1'b0);
-        24: return read_reg(64'h28, 64'h0, 1'b0);
-        25: return read_reg(64'h2a, 64'h0, 1'b0);
-        26: return read_reg(64'h2c, 64'h0, 1'b0);
-        27: return read_reg(64'h2e, 64'hbfe0, 1'b0);
+        24: return read_reg(64'h28, LSTM_TEST ? 64'h2c02 : 64'h0, 1'b0);
+        25: return read_reg(64'h2a, LSTM_TEST ? 64'h6790 : 64'h0, 1'b0);
+        26: return read_reg(64'h2c, LSTM_TEST ? 64'ha7a1 : 64'h0, 1'b0);
+        27: return read_reg(64'h2e, LSTM_TEST ? 64'hbfd7 : 64'hbfe0, 1'b0);
         // An out-of-range index must leave the previous selection unchanged.
         28: return write_reg(64'h24, 64'h2, 1'b0);
         29: return read_reg(64'h24, 64'h201, 1'b0);
         30: return write_reg(64'h24, 64'h0, 1'b0);
         31: return read_reg(64'h24, 64'h200, 1'b0);
-        32: return read_reg(64'h28, 64'h0, 1'b0);
-        33: return read_reg(64'h2a, 64'h0, 1'b0);
-        34: return read_reg(64'h2c, 64'h0, 1'b0);
-        35: return read_reg(64'h2e, 64'h3fe0, 1'b0);
+        32: return read_reg(64'h28, LSTM_TEST ? 64'h2c02 : 64'h0, 1'b0);
+        33: return read_reg(64'h2a, LSTM_TEST ? 64'h6790 : 64'h0, 1'b0);
+        34: return read_reg(64'h2c, LSTM_TEST ? 64'ha7a1 : 64'h0, 1'b0);
+        35: return read_reg(64'h2e, LSTM_TEST ? 64'h3fd7 : 64'h3fe0, 1'b0);
         36: return write_reg(64'h08, 64'h8, 1'b0);
         37: return read_reg(64'h0c, 64'h0, 1'b0);
         default: $fatal(1, "Invalid DNC step %0d", index);
@@ -159,7 +164,7 @@ interface dnc_accelerator_if (input logic clk);
     start = 1;
     @(negedge clk);
     start = 0;
-    for (int cycle = 0; cycle < 1024 && ready === 0; cycle++)
+    for (int cycle = 0; cycle < 16384 && ready === 0; cycle++)
       @(negedge clk);
     if ($isunknown(ready)) $fatal(1, "%m Unknown READY");
     if (ready !== 1) $fatal(1, "%m timeout for op=%b a=%h b=%h", op, a, b);

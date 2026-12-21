@@ -55,8 +55,19 @@ set sources [list \
 read_vhdl -vhdl2008 $sources
 read_xdc system.xdc
 
-# The DNC buffers exceed the XC7Z020 capacity. Implement the bus, registers and integer ALU.
-synth_design -part xc7z020clg484-1 -mode out_of_context -top accelerator_pu_ahb4 -generic ENABLE_ACCELERATOR_TOP=false
+# Pass USE_LSTM=1 to make to build the shared-weight LSTM controller.
+set use_lstm 0
+if {[info exists ::env(USE_LSTM)]} {
+  set use_lstm $::env(USE_LSTM)
+  if {$use_lstm ni {0 1}} { error "USE_LSTM must be 0 or 1" }
+}
+set controller [expr {$use_lstm ? "true" : "false"}]
+synth_design -part xc7z020clg484-1 -mode out_of_context -top accelerator_pu_ahb4 -generic [list ENABLE_ACCELERATOR_TOP=true USE_LSTM=$controller]
+
+# Fail if synthesis discarded the recurrent core.
+if {![llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ RAMB*}]]} {
+  error "Missing DNC weight RAMs"
+}
 
 opt_design
 place_design
@@ -65,7 +76,16 @@ route_design
 report_utilization -file utilization.rpt
 report_timing_summary -file timing.rpt
 
+write_verilog -force -mode funcsim system_funcsim.v
 write_edif -force system.edif
 write_checkpoint -force system.dcp
+
+# Keep the reports for diagnosis but never report success on a timing violation.
+foreach analysis {min max} {
+  set paths [get_timing_paths -delay_type $analysis -max_paths 1]
+  if {![llength $paths] || [get_property SLACK $paths] < 0} {
+    error "Failed $analysis timing check. See timing.rpt"
+  }
+}
 
 close_project

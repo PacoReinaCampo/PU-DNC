@@ -5,7 +5,8 @@ package dnc_accelerator_pu_ahb4_data;
   import dnc_accelerator_pu_steps::*;
   // A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   // A[33:32] selects word, byte, halfword or unsupported doubleword.
-  localparam int BUS_COUNT = 56;
+  // Bit 34 pipelines the second address with the first data phase.
+  localparam int BUS_COUNT = 59;
   localparam int COUNT = BUS_COUNT + DNC_STEPS + ARCH_COUNT;
   localparam int TOLERANCE = 0;
 
@@ -69,6 +70,9 @@ package dnc_accelerator_pu_ahb4_data;
       53: return {1'b1, 64'h0000000000000078, 64'h0000000000000001, 64'h0000000000000000, 1'b1};
       54: return {1'b0, 64'h0000000000000078, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
       55: return {1'b0, 64'h0000000000000030, 64'h0000000000000000, 64'h0000000000001357, 1'b0};
+      56: return {1'b1, 64'h0000000400000070, 64'h0123456789abcdef, 64'h0000000000000000, 1'b0};
+      57: return {1'b0, 64'h0000000400000070, 64'h0000000000000000, 64'h0123456789abcdef, 1'b0};
+      58: return {1'b0, 64'h0000000000000074, 64'h0000000000000000, 64'h0000000001234567, 1'b0};
       default: $fatal(1, "Invalid ahb4 vector %0d", index);
     endcase
   endfunction
@@ -89,21 +93,26 @@ module dnc_accelerator_pu_ahb4_design (
   integer phase;
   wire [2:0] size = a[33:32] == 0 ? 3'd2 : a[33:32] == 1 ? 3'd0 :
                     a[33:32] == 2 ? 3'd1 : 3'd3;
-  wire sel = phase == 1;
+  wire seq = phase == 2 && a[34];
+  wire sel = phase == 1 || seq;
 
-  accelerator_pu_ahb4 dut (
+  accelerator_pu_ahb4
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .hclk(clk),
     .hresetn(rst_n),
     .hsel(sel),
-    .haddr(a[31:0]),
-    .htrans({sel, 1'b0}),
+    .haddr(seq ? a[31:0] + 4 : a[31:0]),
+    .htrans({sel, seq}),
     .hwrite(op),
     .hsize(size),
-    .hburst(3'b0),
+    .hburst({2'b0, a[34]}),
     .hprot(4'b0),
     .hmastlock(1'b0),
     .hready(hreadyout),
-    .hwdata(b[31:0]),
+    .hwdata(phase == 4 ? b[63:32] : b[31:0]),
     .hrdata(hrdata),
     .hreadyout(hreadyout),
     .hresp(hresp),
@@ -121,6 +130,18 @@ module dnc_accelerator_pu_ahb4_design (
         $fatal(1, "IRQ disagrees with DONE");
       if (launch) phase <= 1;
       else if (phase == 1) phase <= 2;
+      else if (seq || phase == 4) begin
+        if (hresp !== 0 || hreadyout !== 1) $fatal(1, "Unexpected AHB burst response");
+        if (seq) begin
+          result <= op ? 0 : hrdata;
+          phase <= 4;
+        end else begin
+          result[63:32] <= op ? 0 : hrdata;
+          flag <= 0;
+          ready <= 1;
+          phase <= 0;
+        end
+      end
       else if (phase == 2 && hresp && !hreadyout) phase <= 3;
       else if (phase == 3 || (phase == 2 && hreadyout)) begin
         if (hreadyout !== 1 || hresp !== (phase == 3)) $fatal(1, "Invalid two-cycle AHB ERROR");

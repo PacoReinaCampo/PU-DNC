@@ -43,6 +43,14 @@
 ###################################################################################
 
 GHDL ?= ghdl
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := true
+else ifeq ($(USE_LSTM),0)
+CONTROLLER := false
+else
+$(error USE_LSTM must be 0 or 1)
+endif
 
 SOURCES = ../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd \
           ../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd \
@@ -58,7 +66,7 @@ SOURCES = ../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd \
 all: synthesize
 
 synthesize:
-	$(GHDL) --synth --std=08 $(SOURCES) -e accelerator_pu_tl > system.vhd
+	$(GHDL) --synth --std=08 -gUSE_LSTM=$(CONTROLLER) $(SOURCES) -e accelerator_pu_tl > system.vhd
 
 clean:
 	rm -f system.vhd

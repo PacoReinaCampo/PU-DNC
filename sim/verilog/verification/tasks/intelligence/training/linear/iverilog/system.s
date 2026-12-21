@@ -51,3 +51,5 @@
 ../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
 ../../../../../../../../verification/tasks/verilog/application/intelligence/dnc_accelerator_intelligence_design.sv
 ../../../../../../../../verification/tasks/verilog/library/intelligence/dnc_accelerator_intelligence_tasks_testbench.sv
+../../../../../../../../rtl/verilog/code/intelligence/training/pnn/accelerator_trainer.sv
+../../../../../../../../verification/tasks/verilog/library/intelligence/training/linear/accelerator_trainer_linear_testbench.sv

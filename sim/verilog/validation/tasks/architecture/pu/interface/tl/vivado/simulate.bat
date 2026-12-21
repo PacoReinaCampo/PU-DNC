@@ -3,7 +3,10 @@ setlocal
 cd /d "%~dp0"
 call "..\..\..\..\..\..\..\..\..\settings64_vivado.bat"
 set "top=dnc_model_pu_tl_tasks_testbench"
-call xvlog -sv -prj system.prj || exit /b 1
+set "controller="
+if not defined USE_LSTM set "USE_LSTM=0"
+if "%USE_LSTM%"=="1" (set "controller=-d DNC_LSTM") else if not "%USE_LSTM%"=="0" exit /b 1
+call xvlog -sv %controller% -prj system.prj || exit /b 1
 call xelab --timescale 1ns/1ps -s system work.%top% || exit /b 1
 call xsim system -runall -log system.log || exit /b 1
 findstr /c:"PASS " system.log >nul || exit /b 1

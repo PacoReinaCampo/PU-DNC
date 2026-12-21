@@ -91,7 +91,7 @@ module dnc_model_soc_ahb4_design (
                     a[33:32] == 2 ? 3'd1 : 3'd3;
   wire sel = phase == 1;
 
-  model_soc_ahb4 dut (
+  model_soc_ahb4 #(.USE_LSTM(dnc_model_vectors::LSTM_TEST)) dut (
     .hclk(clk),
     .hresetn(rst_n),
     .hsel(sel),

@@ -15,7 +15,9 @@ done
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/procedures/vhdl/library/dnc_accelerator_vectors.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/common/dnc_accelerator_pu_steps.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/interface/wb/dnc_accelerator_pu_wb_design.vhd
-"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/osvvm/library/dnc_accelerator_coverage_pkg.vhd
+if [ "${NATIVE_BINS:-true}" = true ]; then
+  "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/osvvm/library/dnc_accelerator_coverage_pkg.vhd
+fi
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/osvvm/application/architecture/pu/common/dnc_accelerator_pu_osvvm_monitor.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/osvvm/application/architecture/pu/interface/wb/dnc_accelerator_pu_wb_osvvm_design.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/osvvm/library/architecture/pu/common/dnc_accelerator_pu_osvvm_clock.vhd

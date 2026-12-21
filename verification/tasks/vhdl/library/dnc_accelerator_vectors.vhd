@@ -20,7 +20,7 @@ package dnc_accelerator_vectors is
   type vector_array_t is array (natural range <>) of vector_t;
   constant idle : request_t := ('0', (others => '0'), (others => '0'));
 
-  function dnc_steps(halfword : boolean) return vector_array_t;
+  function dnc_steps(halfword : boolean; use_lstm : boolean := false) return vector_array_t;
   procedure retire(signal clk, ready : in std_logic);
   procedure check_sample(index : natural; expected, actual : sample_t; tolerance : natural);
   procedure transact(signal clk : in std_logic; signal start : out std_logic;
@@ -30,8 +30,8 @@ end package;
 
 package body dnc_accelerator_vectors is
 
-  -- One DNC frame. X=N=W=L=R=1, Y=2. All inputs are zero except Q=[1,-1].
-  -- Thus H=sigmoid(0)=0.5 and the two indexed outputs must be +0.5 and -0.5.
+  -- One DNC frame. X=N=W=L=R=1, Y=2. Q=[1,-1].
+  -- FNN uses zero bias, LSTM uses unit bias. Check both indexed projections.
   -- Initialize the nine binary64 registers before pushing W/K/U, then the rest.
   function write_reg(addr, data : word_t; error : std_logic) return vector_t is
   begin
@@ -43,10 +43,15 @@ package body dnc_accelerator_vectors is
     return (('0', addr, x"0000000000000000"), (data, error));
   end function;
 
-  function dnc_steps(halfword : boolean) return vector_array_t is
+  function dnc_steps(halfword : boolean; use_lstm : boolean := false) return vector_array_t is
     variable steps : vector_array_t(0 to 73);
     variable words, stride, count : natural;
     variable data : word_t;
+    function expected_word(fnn, lstm : word_t) return word_t is
+    begin
+      if use_lstm then return lstm; end if;
+      return fnn;
+    end function;
   begin
     if halfword then
       words := 36;
@@ -59,7 +64,8 @@ package body dnc_accelerator_vectors is
     end if;
     for i in 0 to words-1 loop
       data := (others => '0');
-      if i = words-1 then
+      -- Q=[1,-1]. Use B=1 for LSTM so every result word is observable.
+      if i = words-1 or (use_lstm and (i+1)*stride = 48) then
         if halfword then data := x"0000000000003FF0";
         else data := x"000000003FF00000"; end if;
       end if;
@@ -92,15 +98,15 @@ package body dnc_accelerator_vectors is
       -- Bit 63 defers status sampling until IRQ. Check the last result first.
       steps(words + 21) := read_reg(x"800000000000000C", x"0000000000000005", '0');
       steps(words + 22) := read_reg(x"0000000000000024", x"0000000000000201", '0');
-      steps(words + 23) := read_reg(x"0000000000000028", x"0000000000000000", '0');
-      steps(words + 24) := read_reg(x"000000000000002C", x"00000000BFE00000", '0');
+      steps(words + 23) := read_reg(x"0000000000000028", expected_word(x"0000000000000000", x"0000000067902C02"), '0');
+      steps(words + 24) := read_reg(x"000000000000002C", expected_word(x"00000000BFE00000", x"00000000BFD7A7A1"), '0');
       -- An out-of-range index must leave the previous selection unchanged.
       steps(words + 25) := write_reg(x"0000000000000024", x"0000000000000002", '1');
       steps(words + 26) := read_reg(x"0000000000000024", x"0000000000000201", '0');
       steps(words + 27) := write_reg(x"0000000000000024", x"0000000000000000", '0');
       steps(words + 28) := read_reg(x"0000000000000024", x"0000000000000200", '0');
-      steps(words + 29) := read_reg(x"0000000000000028", x"0000000000000000", '0');
-      steps(words + 30) := read_reg(x"000000000000002C", x"000000003FE00000", '0');
+      steps(words + 29) := read_reg(x"0000000000000028", expected_word(x"0000000000000000", x"0000000067902C02"), '0');
+      steps(words + 30) := read_reg(x"000000000000002C", expected_word(x"000000003FE00000", x"000000003FD7A7A1"), '0');
       steps(words + 31) := write_reg(x"0000000000000008", x"0000000000000008", '0');
       steps(words + 32) := read_reg(x"000000000000000C", x"0000000000000000", '0');
     else
@@ -131,19 +137,19 @@ package body dnc_accelerator_vectors is
       -- Bit 63 defers status sampling until IRQ. Check the last result first.
       steps(words + 22) := read_reg(x"800000000000000C", x"0000000000000005", '0');
       steps(words + 23) := read_reg(x"0000000000000024", x"0000000000000201", '0');
-      steps(words + 24) := read_reg(x"0000000000000028", x"0000000000000000", '0');
-      steps(words + 25) := read_reg(x"000000000000002A", x"0000000000000000", '0');
-      steps(words + 26) := read_reg(x"000000000000002C", x"0000000000000000", '0');
-      steps(words + 27) := read_reg(x"000000000000002E", x"000000000000BFE0", '0');
+      steps(words + 24) := read_reg(x"0000000000000028", expected_word(x"0000000000000000", x"0000000000002C02"), '0');
+      steps(words + 25) := read_reg(x"000000000000002A", expected_word(x"0000000000000000", x"0000000000006790"), '0');
+      steps(words + 26) := read_reg(x"000000000000002C", expected_word(x"0000000000000000", x"000000000000A7A1"), '0');
+      steps(words + 27) := read_reg(x"000000000000002E", expected_word(x"000000000000BFE0", x"000000000000BFD7"), '0');
       -- An out-of-range index must leave the previous selection unchanged.
       steps(words + 28) := write_reg(x"0000000000000024", x"0000000000000002", '0');
       steps(words + 29) := read_reg(x"0000000000000024", x"0000000000000201", '0');
       steps(words + 30) := write_reg(x"0000000000000024", x"0000000000000000", '0');
       steps(words + 31) := read_reg(x"0000000000000024", x"0000000000000200", '0');
-      steps(words + 32) := read_reg(x"0000000000000028", x"0000000000000000", '0');
-      steps(words + 33) := read_reg(x"000000000000002A", x"0000000000000000", '0');
-      steps(words + 34) := read_reg(x"000000000000002C", x"0000000000000000", '0');
-      steps(words + 35) := read_reg(x"000000000000002E", x"0000000000003FE0", '0');
+      steps(words + 32) := read_reg(x"0000000000000028", expected_word(x"0000000000000000", x"0000000000002C02"), '0');
+      steps(words + 33) := read_reg(x"000000000000002A", expected_word(x"0000000000000000", x"0000000000006790"), '0');
+      steps(words + 34) := read_reg(x"000000000000002C", expected_word(x"0000000000000000", x"000000000000A7A1"), '0');
+      steps(words + 35) := read_reg(x"000000000000002E", expected_word(x"0000000000003FE0", x"0000000000003FD7"), '0');
       steps(words + 36) := write_reg(x"0000000000000008", x"0000000000000008", '0');
       steps(words + 37) := read_reg(x"000000000000000C", x"0000000000000000", '0');
     end if;
@@ -182,12 +188,12 @@ package body dnc_accelerator_vectors is
     start <= '1';
     wait until falling_edge(clk);
     start <= '0';
-    for cycle in 0 to 1024 loop
+    for cycle in 0 to 16384 loop
       assert not is_x(ready) report "Unknown READY" severity failure;
       if ready = '1' then
         return;
       end if;
-      exit when cycle = 1024;
+      exit when cycle = 16384;
       wait until falling_edge(clk);
     end loop;
     assert false report "Timeout for " & to_hstring(stimulus.a) & "/" & to_hstring(stimulus.b) severity failure;

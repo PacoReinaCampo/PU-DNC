@@ -88,7 +88,7 @@ module dnc_model_pu_apb4_design (
   wire sel = phase != 0;
   wire enable = phase == 2;
 
-  model_pu_apb4 dut (
+  model_pu_apb4 #(.USE_LSTM(dnc_model_vectors::LSTM_TEST)) dut (
     .pclk(clk),
     .presetn(rst_n),
     .psel(sel),

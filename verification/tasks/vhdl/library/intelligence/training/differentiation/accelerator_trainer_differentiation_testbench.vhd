@@ -38,258 +38,121 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_math_vhdl_pkg.all;
-use work.accelerator_linear_controller_vhdl_pkg.all;
-use work.accelerator_trainer_differentiation_pkg.all;
+use work.accelerator_core_vhdl_pkg.all;
 
 entity accelerator_trainer_differentiation_testbench is
-  generic (
-    -- SYSTEM-SIZE
-    DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 4;
+end entity;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
-
-    -- VECTOR-FUNCTIONALITY
-    ENABLE_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_TEST : boolean := false;
-
-    ENABLE_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE_0 : boolean := false;
-
-    ENABLE_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE_1 : boolean := false;
-
-    -- MATRIX-FUNCTIONALITY
-    ENABLE_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_TEST : boolean := false;
-
-    ENABLE_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE_0 : boolean := false;
-
-    ENABLE_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE_1 : boolean := false
-    );
-end accelerator_trainer_differentiation_testbench;
-
-architecture accelerator_trainer_differentiation_testbench_architecture of accelerator_trainer_differentiation_testbench is
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
-
-  -- TRAINER VECTOR DIFFERENTIATION
-  -- CONTROL
-  signal start_trainer_vector_differentiation : std_logic;
-  signal ready_trainer_vector_differentiation : std_logic;
-
-  signal x_in_t_enable_trainer_vector_differentiation : std_logic;
-  signal x_in_l_enable_trainer_vector_differentiation : std_logic;
-
-  signal x_out_t_enable_trainer_vector_differentiation : std_logic;
-  signal x_out_l_enable_trainer_vector_differentiation : std_logic;
-
-  signal y_out_t_enable_trainer_vector_differentiation : std_logic;
-  signal y_out_l_enable_trainer_vector_differentiation : std_logic;
-
-  -- DATA
-  signal size_t_in_trainer_vector_differentiation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_l_in_trainer_vector_differentiation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal length_in_trainer_vector_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal x_in_trainer_vector_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal y_out_trainer_vector_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  -- TRAINER MATRIX DIFFERENTIATION
-  -- CONTROL
-  signal start_trainer_matrix_differentiation : std_logic;
-  signal ready_trainer_matrix_differentiation : std_logic;
-
-  signal x_in_t_enable_trainer_matrix_differentiation : std_logic;
-  signal x_in_i_enable_trainer_matrix_differentiation : std_logic;
-  signal x_in_l_enable_trainer_matrix_differentiation : std_logic;
-
-  signal x_out_t_enable_trainer_matrix_differentiation : std_logic;
-  signal x_out_i_enable_trainer_matrix_differentiation : std_logic;
-  signal x_out_l_enable_trainer_matrix_differentiation : std_logic;
-
-  signal y_out_t_enable_trainer_matrix_differentiation : std_logic;
-  signal y_out_i_enable_trainer_matrix_differentiation : std_logic;
-  signal y_out_l_enable_trainer_matrix_differentiation : std_logic;
-
-  -- DATA
-  signal size_t_in_trainer_matrix_differentiation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_r_in_trainer_matrix_differentiation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_l_in_trainer_matrix_differentiation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal length_in_trainer_matrix_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal x_in_trainer_matrix_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal y_out_trainer_matrix_differentiation : std_logic_vector(DATA_SIZE-1 downto 0);
-
+architecture test of accelerator_trainer_differentiation_testbench is
+  -- Two frames, two columns and a scale of 0.5. Stall after the first sample.
+  signal CLK, RST, START, valid : std_logic := '0';
+  signal sample_in : dnc_word := (others => '0');
+  signal dut0_ready : std_logic;
+  signal dut0_y_out_l_enable : std_logic;
+  signal dut0_y_out : dnc_word;
+  signal dut1_ready : std_logic;
+  signal dut1_y_out_l_enable : std_logic;
+  signal dut1_y_out : dnc_word;
 begin
+  CLK <= not CLK after 5 ns;
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  dut0 : entity work.accelerator_trainer_matrix_differentiation port map (
+    CLK => CLK,
+    RST => RST,
+    START => START,
+    READY => dut0_ready,
+    X_IN_T_ENABLE => valid,
+    X_IN_I_ENABLE => valid,
+    X_IN_L_ENABLE => valid,
+    X_OUT_T_ENABLE => open,
+    X_OUT_I_ENABLE => open,
+    X_OUT_L_ENABLE => open,
+    Y_OUT_T_ENABLE => open,
+    Y_OUT_I_ENABLE => open,
+    Y_OUT_L_ENABLE => dut0_y_out_l_enable,
+    SIZE_T_IN => x"2",
+    SIZE_R_IN => x"2",
+    SIZE_L_IN => x"2",
+    LENGTH_IN => x"3fe0000000000000",
+    X_IN => sample_in,
+    Y_OUT => dut0_y_out
+  );
 
-  -- STIMULUS
-  accelerator_trainer_differentiation_stimulus_i : accelerator_trainer_differentiation_stimulus
-    generic map (
-      -- SYSTEM-SIZE
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE,
+  dut1 : entity work.accelerator_trainer_vector_differentiation port map (
+    CLK => CLK,
+    RST => RST,
+    START => START,
+    READY => dut1_ready,
+    X_IN_T_ENABLE => valid,
+    X_IN_L_ENABLE => valid,
+    X_OUT_T_ENABLE => open,
+    X_OUT_L_ENABLE => open,
+    Y_OUT_T_ENABLE => open,
+    Y_OUT_L_ENABLE => dut1_y_out_l_enable,
+    SIZE_T_IN => x"2",
+    SIZE_L_IN => x"2",
+    LENGTH_IN => x"3fe0000000000000",
+    X_IN => sample_in,
+    Y_OUT => dut1_y_out
+  );
 
-      X => X,
-      Y => Y,
-      N => N,
-      W => W,
-      L => L,
-      R => R
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- TRAINER VECTOR DIFFERENTIATION
-      -- CONTROL
-      TRAINER_VECTOR_DIFFERENTIATION_START => start_trainer_vector_differentiation,
-      TRAINER_VECTOR_DIFFERENTIATION_READY => ready_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE => x_in_t_enable_trainer_vector_differentiation,
-      TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE => x_in_l_enable_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE => x_out_t_enable_trainer_vector_differentiation,
-      TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE => x_out_l_enable_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_Y_OUT_T_ENABLE => y_out_t_enable_trainer_vector_differentiation,
-      TRAINER_VECTOR_DIFFERENTIATION_Y_OUT_L_ENABLE => y_out_l_enable_trainer_vector_differentiation,
-
-      -- DATA
-      TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN => size_t_in_trainer_vector_differentiation,
-      TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN => size_l_in_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_LENGTH_IN => length_in_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_X_IN => x_in_trainer_vector_differentiation,
-
-      TRAINER_VECTOR_DIFFERENTIATION_Y_OUT => y_out_trainer_vector_differentiation,
-
-      -- TRAINER MATRIX DIFFERENTIATION
-      -- CONTROL
-      TRAINER_MATRIX_DIFFERENTIATION_START => start_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_READY => ready_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE => x_in_t_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE => x_in_i_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE => x_in_l_enable_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE => x_out_t_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE => x_out_i_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE => x_out_l_enable_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_T_ENABLE => y_out_t_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_I_ENABLE => y_out_i_enable_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_L_ENABLE => y_out_l_enable_trainer_matrix_differentiation,
-
-      -- DATA
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN => size_t_in_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN => size_r_in_trainer_matrix_differentiation,
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN => size_l_in_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_LENGTH_IN => length_in_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_X_IN => x_in_trainer_matrix_differentiation,
-
-      TRAINER_MATRIX_DIFFERENTIATION_Y_OUT => y_out_trainer_matrix_differentiation
-      );
-
-  -- TRAINER VECTOR DIFFERENTIATION
-  accelerator_trainer_vector_differentiation_test : if (ENABLE_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_TEST) generate
-    trainer_vector_differentiation : accelerator_trainer_vector_differentiation
-      generic map (
-        DATA_SIZE    => DATA_SIZE,
-        CONTROL_SIZE => CONTROL_SIZE
-        )
-      port map (
-        -- GLOBAL
-        CLK => CLK,
-        RST => RST,
-
-        -- CONTROL
-        START => start_trainer_vector_differentiation,
-        READY => ready_trainer_vector_differentiation,
-
-        X_IN_T_ENABLE => x_in_t_enable_trainer_vector_differentiation,
-        X_IN_L_ENABLE => x_in_l_enable_trainer_vector_differentiation,
-
-        X_OUT_T_ENABLE => x_out_t_enable_trainer_vector_differentiation,
-        X_OUT_L_ENABLE => x_out_l_enable_trainer_vector_differentiation,
-
-        Y_OUT_T_ENABLE => y_out_t_enable_trainer_vector_differentiation,
-        Y_OUT_L_ENABLE => y_out_l_enable_trainer_vector_differentiation,
-
-        -- DATA
-        SIZE_T_IN => size_t_in_trainer_vector_differentiation,
-        SIZE_L_IN => size_l_in_trainer_vector_differentiation,
-
-        LENGTH_IN => length_in_trainer_vector_differentiation,
-
-        X_IN => x_in_trainer_vector_differentiation,
-
-        Y_OUT => y_out_trainer_vector_differentiation
-        );
-  end generate accelerator_trainer_vector_differentiation_test;
-
-  -- TRAINER MATRIX DIFFERENTIATION
-  accelerator_trainer_matrix_differentiation_test : if (ENABLE_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_TEST) generate
-    trainer_matrix_differentiation : accelerator_trainer_matrix_differentiation
-      generic map (
-        DATA_SIZE    => DATA_SIZE,
-        CONTROL_SIZE => CONTROL_SIZE
-        )
-      port map (
-        -- GLOBAL
-        CLK => CLK,
-        RST => RST,
-
-        -- CONTROL
-        START => start_trainer_matrix_differentiation,
-        READY => ready_trainer_matrix_differentiation,
-
-        X_IN_T_ENABLE => x_in_t_enable_trainer_matrix_differentiation,
-        X_IN_I_ENABLE => x_in_i_enable_trainer_matrix_differentiation,
-        X_IN_L_ENABLE => x_in_l_enable_trainer_matrix_differentiation,
-
-        X_OUT_T_ENABLE => x_out_t_enable_trainer_matrix_differentiation,
-        X_OUT_I_ENABLE => x_out_i_enable_trainer_matrix_differentiation,
-        X_OUT_L_ENABLE => x_out_l_enable_trainer_matrix_differentiation,
-
-        Y_OUT_T_ENABLE => y_out_t_enable_trainer_matrix_differentiation,
-        Y_OUT_I_ENABLE => y_out_i_enable_trainer_matrix_differentiation,
-        Y_OUT_L_ENABLE => y_out_l_enable_trainer_matrix_differentiation,
-
-        -- DATA
-        SIZE_T_IN => size_t_in_trainer_matrix_differentiation,
-        SIZE_R_IN => size_r_in_trainer_matrix_differentiation,
-        SIZE_L_IN => size_l_in_trainer_matrix_differentiation,
-
-        LENGTH_IN => length_in_trainer_matrix_differentiation,
-
-        X_IN => x_in_trainer_matrix_differentiation,
-
-        Y_OUT => y_out_trainer_matrix_differentiation
-        );
-  end generate accelerator_trainer_matrix_differentiation_test;
-
-end accelerator_trainer_differentiation_testbench_architecture;
+  stimulus : process
+    variable dut0_y_count : natural := 0;
+    variable dut0_ready_count : natural := 0;
+    variable dut1_y_count : natural := 0;
+    variable dut1_ready_count : natural := 0;
+  begin
+    wait until falling_edge(CLK);
+    wait until falling_edge(CLK);
+    RST <= '1';
+    START <= '1';
+    wait until falling_edge(CLK);
+    START <= '0';
+    for cycle in 0 to 127 loop
+      valid <= '1' when cycle /= 1 and cycle <= 8 else '0';
+      case cycle is
+        when 0 => sample_in <= x"3ff0000000000000";
+        when 2 => sample_in <= x"4000000000000000";
+        when 3 => sample_in <= x"4008000000000000";
+        when 4 => sample_in <= x"4010000000000000";
+        when 5 => sample_in <= x"4014000000000000";
+        when 6 => sample_in <= x"4018000000000000";
+        when 7 => sample_in <= x"401c000000000000";
+        when 8 => sample_in <= x"4020000000000000";
+        when others => sample_in <= (others => '0');
+      end case;
+      wait until falling_edge(CLK);
+      if dut0_y_out_l_enable = '1' then
+        assert dut0_y_count /= 0 or dut0_y_out = x"0000000000000000" report "accelerator_trainer_matrix_differentiation Y[0] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 1 or dut0_y_out = x"0000000000000000" report "accelerator_trainer_matrix_differentiation Y[1] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 2 or dut0_y_out = x"0000000000000000" report "accelerator_trainer_matrix_differentiation Y[2] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 3 or dut0_y_out = x"0000000000000000" report "accelerator_trainer_matrix_differentiation Y[3] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 4 or dut0_y_out = x"4000000000000000" report "accelerator_trainer_matrix_differentiation Y[4] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 5 or dut0_y_out = x"4000000000000000" report "accelerator_trainer_matrix_differentiation Y[5] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 6 or dut0_y_out = x"4000000000000000" report "accelerator_trainer_matrix_differentiation Y[6] " & to_hstring(dut0_y_out) severity failure;
+        assert dut0_y_count /= 7 or dut0_y_out = x"4000000000000000" report "accelerator_trainer_matrix_differentiation Y[7] " & to_hstring(dut0_y_out) severity failure;
+        dut0_y_count := dut0_y_count+1;
+      end if;
+      if dut0_ready = '1' then
+        dut0_ready_count := dut0_ready_count+1;
+      end if;
+      if dut1_y_out_l_enable = '1' then
+        assert dut1_y_count /= 0 or dut1_y_out = x"0000000000000000" report "accelerator_trainer_vector_differentiation Y[0] " & to_hstring(dut1_y_out) severity failure;
+        assert dut1_y_count /= 1 or dut1_y_out = x"0000000000000000" report "accelerator_trainer_vector_differentiation Y[1] " & to_hstring(dut1_y_out) severity failure;
+        assert dut1_y_count /= 2 or dut1_y_out = x"3ff0000000000000" report "accelerator_trainer_vector_differentiation Y[2] " & to_hstring(dut1_y_out) severity failure;
+        assert dut1_y_count /= 3 or dut1_y_out = x"3ff0000000000000" report "accelerator_trainer_vector_differentiation Y[3] " & to_hstring(dut1_y_out) severity failure;
+        dut1_y_count := dut1_y_count+1;
+      end if;
+      if dut1_ready = '1' then
+        dut1_ready_count := dut1_ready_count+1;
+      end if;
+    end loop;
+    assert dut0_y_count = 8 report "accelerator_trainer_matrix_differentiation Y count " & integer'image(dut0_y_count) severity failure;
+    assert dut0_ready_count = 1 report "accelerator_trainer_matrix_differentiation READY count " & integer'image(dut0_ready_count) severity failure;
+    assert dut1_y_count = 4 report "accelerator_trainer_vector_differentiation Y count " & integer'image(dut1_y_count) severity failure;
+    assert dut1_ready_count = 1 report "accelerator_trainer_vector_differentiation READY count " & integer'image(dut1_ready_count) severity failure;
+    report "PASS accelerator_trainer_differentiation_testbench";
+    std.env.finish;
+    wait;
+  end process;
+end architecture;

@@ -99,7 +99,11 @@ module dnc_accelerator_soc_tl_design (
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
 
-  accelerator_soc_tl dut (
+  accelerator_soc_tl
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .clk(clk),
     .rst(!rst_n),
     .a_valid(phase == 1),

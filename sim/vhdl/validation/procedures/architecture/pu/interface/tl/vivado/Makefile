@@ -1,4 +1,10 @@
 TOP := dnc_model_pu_tl_procedures_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -generic_top USE_LSTM=true
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 SETTINGS := ../../../../../../../../../settings64_vivado.sh
 ifdef XILINX_VIVADO
 export PATH := $(XILINX_VIVADO)/bin:$(PATH)
@@ -22,8 +28,7 @@ check:
 	@echo "OK validation -> model $(TOP) (vivado)"
 
 build: check
-	xvhdl -prj system.prj
-	xelab --timescale 1ns/1ps -s system work.model_scalar_integer_adder work.model_addressing work.$(TOP)
+	xelab -prj system.prj --timescale 1ns/1ps -s system $(CONTROLLER) work.$(TOP)
 
 simulate: build
 	xsim system -runall -log system.log

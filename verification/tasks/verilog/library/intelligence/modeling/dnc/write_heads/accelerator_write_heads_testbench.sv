@@ -38,298 +38,112 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module accelerator_write_heads_testbench;
+  import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
+  // Write and allocation gates, data, erase, strength and keys in XI order.
+  logic CLK = 0, RST = 0, START = 0, valid = 0;
+  logic [63:0] sample_in = 0;
+  wire dut0_ready;
+  wire dut0_k_out_enable;
+  wire dut0_e_out_enable;
+  wire dut0_v_out_enable;
+  wire [63:0] dut0_k_out;
+  wire [63:0] dut0_beta_out;
+  wire [63:0] dut0_e_out;
+  wire [63:0] dut0_v_out;
+  wire [63:0] dut0_ga_out;
+  wire [63:0] dut0_gw_out;
+  integer dut0_k_count = 0;
+  integer dut0_e_count = 0;
+  integer dut0_v_count = 0;
+  integer dut0_ga_count = 0;
+  integer dut0_gw_count = 0;
+  integer dut0_beta_count = 0;
+  integer dut0_ready_count = 0;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
+  always #5 CLK = ~CLK;
 
-  // SYSTEM-SIZE
-  parameter DATA_SIZE = 64;
-  parameter CONTROL_SIZE = 64;
-
-  parameter X = 64;
-  parameter Y = 64;
-  parameter N = 64;
-  parameter W = 64;
-  parameter L = 64;
-  parameter R = 64;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Signals
-  //////////////////////////////////////////////////////////////////////////////
-
-  // GLOBAL
-  wire                 CLK;
-  wire                 RST;
-
-  // ALLOCATION GATE
-  // CONTROL
-  wire                 start_allocation_gate;
-  wire                 ready_allocation_gate;
-
-  // DATA
-  wire [DATA_SIZE-1:0] ga_in_allocation_gate;
-  wire                 ga_out_allocation_gate;
-
-  // ERASE VECTOR
-  // CONTROL
-  wire                 start_erase_vector;
-  wire                 ready_erase_vector;
-
-  wire                 e_in_enable_erase_vector;
-  wire                 e_out_enable_erase_vector;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_w_in_erase_vector;
-  wire [DATA_SIZE-1:0] e_in_erase_vector;
-  wire                 e_out_erase_vector;
-
-  // WRITE GATE
-  // CONTROL
-  wire                 start_write_gate;
-  wire                 ready_write_gate;
-
-  // DATA
-  wire [DATA_SIZE-1:0] gw_in_write_gate;
-  wire                 gw_out_write_gate;
-
-  // WRITE KEY
-  // CONTROL
-  wire                 start_write_key;
-  wire                 ready_write_key;
-
-  wire                 k_in_enable_write_key;
-  wire                 k_out_enable_write_key;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_w_in_write_key;
-  wire [DATA_SIZE-1:0] k_in_write_key;
-  wire [DATA_SIZE-1:0] k_out_write_key;
-
-  // WRITE STRENGHT
-  // CONTROL
-  wire                 start_write_strength;
-  wire                 ready_write_strength;
-
-  // DATA
-  wire [DATA_SIZE-1:0] beta_in_write_strength;
-  wire [DATA_SIZE-1:0] beta_out_write_strength;
-
-  // WRITE VECTOR
-  // CONTROL
-  wire                 start_write_vector;
-  wire                 ready_write_vector;
-
-  wire                 v_in_enable_write_vector;
-  wire                 v_out_enable_write_vector;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_w_in_write_vector;
-  wire [DATA_SIZE-1:0] v_in_write_vector;
-  wire [DATA_SIZE-1:0] v_out_write_vector;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // STIMULUS
-  accelerator_write_heads_stimulus #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_heads_stimulus (
-    // GLOBAL
+  accelerator_write_heads dut0 (
     .CLK(CLK),
     .RST(RST),
-
-    // ALLOCATION GATE
-    // CONTROL
-    .ACCELERATOR_ALLOCATION_GATE_START(start_allocation_gate),
-    .ACCELERATOR_ALLOCATION_GATE_READY(ready_allocation_gate),
-
-    // DATA
-    .ACCELERATOR_ALLOCATION_GATE_GA_IN (ga_in_allocation_gate),
-    .ACCELERATOR_ALLOCATION_GATE_GA_OUT(ga_out_allocation_gate),
-
-    // ERASE VECTOR
-    // CONTROL
-    .ACCELERATOR_ERASE_VECTOR_START(start_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_READY(ready_erase_vector),
-
-    .ACCELERATOR_ERASE_VECTOR_E_IN_ENABLE (e_in_enable_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_OUT_ENABLE(e_out_enable_erase_vector),
-
-    // DATA
-    .ACCELERATOR_ERASE_VECTOR_SIZE_W_IN(size_w_in_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_IN     (e_in_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_OUT    (e_out_erase_vector),
-
-    // WRITE GATE
-    // CONTROL
-    .ACCELERATOR_WRITE_GATE_START(start_write_gate),
-    .ACCELERATOR_WRITE_GATE_READY(ready_write_gate),
-
-    // DATA
-    .ACCELERATOR_WRITE_GATE_GW_IN (gw_in_write_gate),
-    .ACCELERATOR_WRITE_GATE_GW_OUT(gw_out_write_gate),
-
-    // WRITE KEY
-    // CONTROL
-    .ACCELERATOR_WRITE_KEY_START(start_write_key),
-    .ACCELERATOR_WRITE_KEY_READY(ready_write_key),
-
-    .ACCELERATOR_WRITE_KEY_K_IN_ENABLE (k_in_enable_write_key),
-    .ACCELERATOR_WRITE_KEY_K_OUT_ENABLE(k_out_enable_write_key),
-
-    // DATA
-    .ACCELERATOR_WRITE_KEY_SIZE_W_IN(size_w_in_write_key),
-    .ACCELERATOR_WRITE_KEY_K_IN     (k_in_write_key),
-    .ACCELERATOR_WRITE_KEY_K_OUT    (k_out_write_key),
-
-    // WRITE STRENGTH
-    // CONTROL
-    .ACCELERATOR_WRITE_STRENGTH_START(start_write_strength),
-    .ACCELERATOR_WRITE_STRENGTH_READY(ready_write_strength),
-
-    // DATA
-    .ACCELERATOR_WRITE_STRENGTH_BETA_IN (beta_in_write_strength),
-    .ACCELERATOR_WRITE_STRENGTH_BETA_OUT(beta_out_write_strength),
-
-    // WRITE VECTOR
-    // CONTROL
-    .ACCELERATOR_WRITE_VECTOR_START(start_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_READY(ready_write_vector),
-
-    .ACCELERATOR_WRITE_VECTOR_V_IN_ENABLE (v_in_enable_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_OUT_ENABLE(v_out_enable_write_vector),
-
-    // DATA
-    .ACCELERATOR_WRITE_VECTOR_SIZE_W_IN(size_w_in_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_IN     (v_in_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_OUT    (v_out_write_vector)
+    .START(START),
+    .READY(dut0_ready),
+    .XI_IN_ENABLE(valid),
+    .XI_OUT_ENABLE(),
+    .K_OUT_ENABLE(dut0_k_out_enable),
+    .E_OUT_ENABLE(dut0_e_out_enable),
+    .V_OUT_ENABLE(dut0_v_out_enable),
+    .SIZE_S_IN(4'd9),
+    .SIZE_W_IN(4'd2),
+    .XI_IN(sample_in),
+    .K_OUT(dut0_k_out),
+    .BETA_OUT(dut0_beta_out),
+    .E_OUT(dut0_e_out),
+    .V_OUT(dut0_v_out),
+    .GA_OUT(dut0_ga_out),
+    .GW_OUT(dut0_gw_out)
   );
 
-  // ALLOCATION GATE
-  accelerator_allocation_gate #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) allocation_gate (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_allocation_gate),
-    .READY(ready_allocation_gate),
-
-    // DATA
-    .GA_IN (ga_in_allocation_gate),
-    .GA_OUT(ga_out_allocation_gate)
-  );
-
-  // ERASE VECTOR
-  accelerator_erase_vector #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) erase_vector (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_erase_vector),
-    .READY(ready_erase_vector),
-
-    .E_IN_ENABLE (e_in_enable_erase_vector),
-    .E_OUT_ENABLE(e_out_enable_erase_vector),
-
-    // DATA
-    .SIZE_W_IN(size_w_in_erase_vector),
-    .E_IN     (e_in_erase_vector),
-    .E_OUT    (e_out_erase_vector)
-  );
-
-  // WRITE GATE
-  accelerator_write_gate #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_gate (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_gate),
-    .READY(ready_write_gate),
-
-    // DATA
-    .GW_IN (gw_in_write_gate),
-    .GW_OUT(gw_out_write_gate)
-  );
-
-  // WRITE KEY
-  accelerator_write_key #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_key (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_key),
-    .READY(ready_write_key),
-
-    .K_IN_ENABLE (k_in_enable_write_key),
-    .K_OUT_ENABLE(k_out_enable_write_key),
-
-    // DATA
-    .SIZE_W_IN(size_w_in_write_key),
-    .K_IN     (k_in_write_key),
-    .K_OUT    (k_out_write_key)
-  );
-
-  // WRITE STRENGTH
-  accelerator_write_strength #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_strength (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_strength),
-    .READY(ready_write_strength),
-
-    // DATA
-    .BETA_IN (beta_in_write_strength),
-    .BETA_OUT(beta_out_write_strength)
-  );
-
-  // WRITE VECTOR
-  accelerator_write_vector #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_vector (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_vector),
-    .READY(ready_write_vector),
-
-    .V_IN_ENABLE (v_in_enable_write_vector),
-    .V_OUT_ENABLE(v_out_enable_write_vector),
-
-    // DATA
-    .SIZE_W_IN(size_w_in_write_vector),
-    .V_IN     (v_in_write_vector),
-    .V_OUT    (v_out_write_vector)
-  );
-
+  initial begin
+    repeat (2) @(negedge CLK);
+    RST = 1;
+    START = 1;
+    @(negedge CLK);
+    START = 0;
+    for (integer cycle = 0; cycle < 128; cycle = cycle + 1) begin
+      valid = cycle != 1 && cycle <= 9;
+      case (cycle)
+        0: sample_in = 64'h3ff0000000000000;
+        2: sample_in = 64'hbff0000000000000;
+        3: sample_in = 64'h4000000000000000;
+        4: sample_in = 64'hc000000000000000;
+        5: sample_in = 64'hbff0000000000000;
+        6: sample_in = 64'h3ff0000000000000;
+        7: sample_in = 64'h0000000000000000;
+        8: sample_in = 64'hbff0000000000000;
+        9: sample_in = 64'h3ff0000000000000;
+        default: sample_in = 0;
+      endcase
+      @(negedge CLK);
+      if (dut0_k_out_enable) begin
+        if (dut0_k_count == 0 && dut0_k_out !== 64'hbff0000000000000) $fatal(1, "accelerator_write_heads K[0] %h", dut0_k_out);
+        if (dut0_k_count == 1 && dut0_k_out !== 64'h3ff0000000000000) $fatal(1, "accelerator_write_heads K[1] %h", dut0_k_out);
+        dut0_k_count = dut0_k_count + 1;
+      end
+      if (dut0_e_out_enable) begin
+        if (dut0_e_count == 0 && dut0_e_out !== 64'h3fd136561454ba8a) $fatal(1, "accelerator_write_heads E[0] %h", dut0_e_out);
+        if (dut0_e_count == 1 && dut0_e_out !== 64'h3fe764d4f5d5a2bb) $fatal(1, "accelerator_write_heads E[1] %h", dut0_e_out);
+        dut0_e_count = dut0_e_count + 1;
+      end
+      if (dut0_v_out_enable) begin
+        if (dut0_v_count == 0 && dut0_v_out !== 64'h4000000000000000) $fatal(1, "accelerator_write_heads V[0] %h", dut0_v_out);
+        if (dut0_v_count == 1 && dut0_v_out !== 64'hc000000000000000) $fatal(1, "accelerator_write_heads V[1] %h", dut0_v_out);
+        dut0_v_count = dut0_v_count + 1;
+      end
+      if (dut0_ready) begin
+        if (dut0_ga_count == 0 && dut0_ga_out !== 64'h3fd136561454ba8a) $fatal(1, "accelerator_write_heads GA[0] %h", dut0_ga_out);
+        dut0_ga_count = dut0_ga_count + 1;
+      end
+      if (dut0_ready) begin
+        if (dut0_gw_count == 0 && dut0_gw_out !== 64'h3fe764d4f5d5a2bb) $fatal(1, "accelerator_write_heads GW[0] %h", dut0_gw_out);
+        dut0_gw_count = dut0_gw_count + 1;
+      end
+      if (dut0_ready) begin
+        if (dut0_beta_count == 0 && dut0_beta_out !== 64'h3ffb17217f7d1cf8) $fatal(1, "accelerator_write_heads BETA[0] %h", dut0_beta_out);
+        dut0_beta_count = dut0_beta_count + 1;
+      end
+      if (dut0_ready) begin
+        dut0_ready_count = dut0_ready_count + 1;
+      end
+    end
+    if (dut0_k_count != 2) $fatal(1, "accelerator_write_heads K count %0d", dut0_k_count);
+    if (dut0_e_count != 2) $fatal(1, "accelerator_write_heads E count %0d", dut0_e_count);
+    if (dut0_v_count != 2) $fatal(1, "accelerator_write_heads V count %0d", dut0_v_count);
+    if (dut0_ga_count != 1) $fatal(1, "accelerator_write_heads GA count %0d", dut0_ga_count);
+    if (dut0_gw_count != 1) $fatal(1, "accelerator_write_heads GW count %0d", dut0_gw_count);
+    if (dut0_beta_count != 1) $fatal(1, "accelerator_write_heads BETA count %0d", dut0_beta_count);
+    if (dut0_ready_count != 1) $fatal(1, "accelerator_write_heads READY count %0d", dut0_ready_count);
+    $display("PASS accelerator_write_heads_testbench");
+    $finish;
+  end
 endmodule

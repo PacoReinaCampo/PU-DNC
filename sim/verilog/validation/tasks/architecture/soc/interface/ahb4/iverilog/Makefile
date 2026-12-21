@@ -1,4 +1,10 @@
 TOP := dnc_model_soc_ahb4_tasks_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -DDNC_LSTM
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 
 .PHONY: all build simulate test check clean
 all: simulate
@@ -17,7 +23,7 @@ check:
 
 test: DUMP_FLAGS := -DDNC_DUMP
 build: check
-	iverilog -g2012 -s $(TOP) $(DUMP_FLAGS) -o system.vvp -c system.s
+	iverilog -g2012 $(CONTROLLER) -s $(TOP) $(DUMP_FLAGS) -o system.vvp -c system.s
 
 simulate: build
 	vvp system.vvp > system.log || { cat system.log; exit 1; }

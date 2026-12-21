@@ -22,10 +22,15 @@ build: check
 	sh system.g
 	$(GHDL) -e --std=08 -frelaxed $(TOP)
 
-simulate: build
+UNIT := accelerator_trainer_lstm_testbench
+.PHONY: unit
+unit: build
+	$(GHDL) -r --std=08 -frelaxed $(UNIT) --assert-level=error --ieee-asserts=disable-at-0
+
+simulate: unit
 	$(GHDL) -r --std=08 -frelaxed $(TOP) --assert-level=error --ieee-asserts=disable-at-0 $(DUMP_FLAGS) > system.log || { cat system.log; exit 1; }
 	@cat system.log
 	@grep -q 'PASS ' system.log && ! grep -Eq 'Fatal:|Failure:|FATAL_ERROR|ERROR:|assertion failure|UVM_(FATAL|ERROR) +: +[1-9]' system.log
 
 clean:
-	rm -f work-obj08.cf osvvm-obj08.cf *.o system.log system.ghw $(TOP)
+	rm -f work-obj08.cf osvvm-obj08.cf *.o system.log system.ghw $(TOP) $(UNIT)

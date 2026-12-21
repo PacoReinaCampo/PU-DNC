@@ -42,7 +42,8 @@
 // A rejected broadcast must not commit on either lane. IRQ means both are done.
 // Byte address bit 8 selects the bank (0x000 or 0x100). Keep upper bits for range checks.
 module accelerator_soc #(
-  parameter ENABLE_ACCELERATOR_TOP = 1'b1
+  parameter ENABLE_ACCELERATOR_TOP = 1'b1,
+  parameter USE_LSTM = 1'b0
 ) (
   input wire clk, rst_n, access_en, wr,
   input wire [31:0] addr, wdata,
@@ -62,7 +63,8 @@ module accelerator_soc #(
   for (genvar i = 0; i < 2; i = i + 1) begin : lanes
     wire enable = access_en && (broadcast || addr[8] == i) && !error;
     accelerator_pu #(
-      .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP)
+      .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP),
+      .USE_LSTM(USE_LSTM)
     ) registers (
       .clk(clk), .rst_n(rst_n), .access_en(enable), .wr(wr),
       .addr(offset), .wdata(wdata), .strb(strb),

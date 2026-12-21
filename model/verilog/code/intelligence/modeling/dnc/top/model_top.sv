@@ -39,7 +39,9 @@
 
 module model_top #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 4
+  parameter CONTROL_SIZE = 4,
+  parameter USE_LSTM     = 1'b0,
+  parameter integer STORAGE_BITS = 0
 ) (
   // GLOBAL
   input  wire  CLK,
@@ -114,7 +116,7 @@ module model_top #(
   // Functionality
   //////////////////////////////////////////////////////////////////////////////
 
-  // Recurrent DNC with the standard FNN controller. M = W+5, S = 3*W+3.
+  // Recurrent DNC with FNN (default) or shared-weight LSTM controller. M = W+5, S = 3*W+3.
   // W arrives in X,L order. The other streams use the port order, last index fastest.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
@@ -122,7 +124,16 @@ module model_top #(
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Zero follows CONTROL_SIZE through 8 bits. Wider control ports default
+  // to the bus profile unless storage is explicitly sized.
+  localparam integer INDEX_BITS = STORAGE_BITS == 0 ? (CONTROL_SIZE > 8 ? 4 : CONTROL_SIZE) :
+                                  (STORAGE_BITS < CONTROL_SIZE ? STORAGE_BITS : CONTROL_SIZE);
+  localparam integer MAX_DIM = 2**INDEX_BITS-1;
+  generate
+    if (STORAGE_BITS < 0 || STORAGE_BITS > 8 || CONTROL_SIZE < 1) begin : invalid_dimensions
+      initial $fatal(1, "Invalid DNC control or storage width");
+    end
+  endgenerate
   typedef enum logic [4:0] {
     STARTER_STATE,
     INPUT_STATE,
@@ -217,6 +228,7 @@ module model_top #(
   dnc_word x_buf [0:MAX_DIM-1];
   dnc_word p_buf [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
   dnc_word q_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word cell_buf [0:MAX_DIM-1];
   dnc_word h_buf [0:MAX_DIM-1];
   dnc_word prev_buf [0:MAX_DIM-1];
   dnc_word xi_buf [0:(3*MAX_DIM+3)-1];
@@ -263,7 +275,7 @@ module model_top #(
   assign e_write_sample = e_write_buf[e_write_pos];
   assign v_write_sample = v_write_buf[v_write_pos];
   assign address_rst = RST && (initialized || state == ADDRESS_WAIT_STATE);
-  model_addressing #(.DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(CONTROL_SIZE)) memory (
+  model_addressing #(.DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(INDEX_BITS)) memory (
     .CLK(CLK),
     .RST(address_rst),
     .START(address_start),
@@ -271,9 +283,9 @@ module model_top #(
     .R_OUT_I_ENABLE(),
     .R_OUT_K_ENABLE(read_valid),
     .R_OUT(read_data),
-    .SIZE_R_IN(CONTROL_SIZE'(len_r)),
-    .SIZE_N_IN(CONTROL_SIZE'(len_n)),
-    .SIZE_W_IN(CONTROL_SIZE'(len_w)),
+    .SIZE_R_IN(INDEX_BITS'(len_r)),
+    .SIZE_N_IN(INDEX_BITS'(len_n)),
+    .SIZE_W_IN(INDEX_BITS'(len_w)),
     .BETA_WRITE_IN(beta_write_buf),
     .GA_WRITE_IN(ga_buf),
     .GW_WRITE_IN(gw_buf),
@@ -399,15 +411,20 @@ module model_top #(
       case (state)
 
         STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_x <= SIZE_X_IN;
-            len_y <= SIZE_Y_IN;
-            len_n <= SIZE_N_IN;
-            len_w <= SIZE_W_IN;
-            len_l <= SIZE_L_IN;
-            len_r <= SIZE_R_IN;
-            len_s <= 3*SIZE_W_IN + 3;
-            len_m <= SIZE_W_IN + 5;
+          if (START && (SIZE_X_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_Y_IN > CONTROL_SIZE'(MAX_DIM) ||
+                        SIZE_N_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_W_IN > CONTROL_SIZE'(MAX_DIM) ||
+                        SIZE_L_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_R_IN > CONTROL_SIZE'(MAX_DIM))) begin
+            // Reject oversized frames before narrowing a dimension or changing state.
+            READY <= 1'b1;
+          end else if (START == 1'b1) begin
+            len_x <= SIZE_X_IN[INDEX_BITS-1:0];
+            len_y <= SIZE_Y_IN[INDEX_BITS-1:0];
+            len_n <= SIZE_N_IN[INDEX_BITS-1:0];
+            len_w <= SIZE_W_IN[INDEX_BITS-1:0];
+            len_l <= SIZE_L_IN[INDEX_BITS-1:0];
+            len_r <= SIZE_R_IN[INDEX_BITS-1:0];
+            len_s <= 3*SIZE_W_IN[INDEX_BITS-1:0] + 3;
+            len_m <= SIZE_W_IN[INDEX_BITS-1:0] + 5;
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
@@ -416,7 +433,7 @@ module model_top #(
             idx_s <= 0;
             idx_x <= 0;
             idx_y <= 0;
-            if (len_x != SIZE_X_IN || len_y != SIZE_Y_IN || len_n != SIZE_N_IN || len_w != SIZE_W_IN || len_l != SIZE_L_IN || len_r != SIZE_R_IN) begin
+            if (len_x != SIZE_X_IN[INDEX_BITS-1:0] || len_y != SIZE_Y_IN[INDEX_BITS-1:0] || len_n != SIZE_N_IN[INDEX_BITS-1:0] || len_w != SIZE_W_IN[INDEX_BITS-1:0] || len_l != SIZE_L_IN[INDEX_BITS-1:0] || len_r != SIZE_R_IN[INDEX_BITS-1:0]) begin
               initialized <= 1'b0;
             end
             if (SIZE_X_IN == 0 || SIZE_Y_IN == 0 || SIZE_N_IN == 0 || SIZE_W_IN == 0 || SIZE_L_IN == 0 || SIZE_R_IN == 0) begin
@@ -618,6 +635,7 @@ module model_top #(
           // Retain the previous hidden state until all neurons have been updated.
           if (initialized == 1'b0) begin
             prev_buf[idx_l] <= ZERO_DATA;
+            cell_buf[idx_l] <= ZERO_DATA;
           end else begin
             prev_buf[idx_l] <= h_buf[idx_l];
           end
@@ -898,7 +916,16 @@ module model_top #(
         end
 
         HIDDEN_STORE_STATE: begin
-          h_buf[idx_l] <= logistic(activation);
+          // The input, forget and output gates share the supplied weights.
+          dnc_word gate, next_cell;
+          gate = logistic(activation);
+          if (USE_LSTM) begin
+            next_cell = fp_add(fp_mul(gate, cell_buf[idx_l]), fp_mul(gate, fp_tanh(activation)));
+            cell_buf[idx_l] <= next_cell;
+            h_buf[idx_l] <= fp_mul(gate, fp_tanh(next_cell));
+          end else begin
+            h_buf[idx_l] <= gate;
+          end
           if (idx_l + 1 == len_l) begin
             idx_l <= 0;
             state <= OUTPUT_START_STATE;

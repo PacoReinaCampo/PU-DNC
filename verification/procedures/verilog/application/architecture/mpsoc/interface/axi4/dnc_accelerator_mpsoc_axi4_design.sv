@@ -112,7 +112,11 @@ module dnc_accelerator_mpsoc_axi4_design (
   logic [38:0] held;
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
-  accelerator_mpsoc_axi4 dut (
+  accelerator_mpsoc_axi4
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .aclk(clk),
     .aresetn(rst_n),
     .awid(4'd5),

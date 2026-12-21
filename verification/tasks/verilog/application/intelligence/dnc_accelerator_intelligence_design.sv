@@ -4,23 +4,45 @@ package dnc_accelerator_intelligence_data;
   import dnc_accelerator_vectors::*;
   // Three memory slots, two read heads and one output. A = X, B = bias.
   // OP clears recurrent state before START. Replaying a prefix checks reset.
-  // Expected Y = H + R[0] - R[1]/2, computed independently in binary64.
+  // Expected Y = H + R[0] - R[1]/2, rounded after each binary64 operation.
   // The hidden preactivation is X + B + Hprev/2 + K*R + V*XI + D*RHO.
-  localparam int COUNT = 10;
-  localparam int TOLERANCE = 16;
+  localparam int COUNT = 13;
+  localparam int TOLERANCE = 0;
 
   function automatic vector_t get_vector(input int index);
+    // Shared gates. The first five frames retain C, then restart and replay.
+    if (LSTM_TEST) begin
+      case (index)
+        0: return {1'b1, 64'h3ff8000000000000, 64'hbfe0000000000000, 64'h3fd7a7a167902c02, 1'b0};
+        1: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3febd571b28de8a1, 1'b0};
+        2: return {1'b0, 64'hbfe0000000000000, 64'h3ff0000000000000, 64'h3fefaf0fbc411148, 1'b0};
+        3: return {1'b0, 64'hbff0000000000000, 64'hbfd0000000000000, 64'h3fefda6bf622f78d, 1'b0};
+        4: return {1'b0, 64'h3ff8000000000000, 64'h3fd0000000000000, 64'h3fefe1bcda495cd7, 1'b0};
+        5: return {1'b1, 64'h3ff8000000000000, 64'hbfe0000000000000, 64'h3fd7a7a167902c02, 1'b0};
+        6: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3febd571b28de8a1, 1'b0};
+        7: return {1'b1, 64'hbff0000000000000, 64'h3ff0000000000000, 64'h0000000000000000, 1'b0};
+        8: return {1'b0, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 1'b0};
+        9: return {1'b0, 64'h3fe0000000000000, 64'h3fe0000000000000, 64'h3fd7a7a167902c02, 1'b0};
+        10: return {1'b0, 64'h4000000000000000, 64'h0000000000000000, 64'h3fd37b41341f4760, 1'b0};
+        11: return {1'b0, 64'h4000000000000000, 64'h0000000000000000, 64'h3fdd344b3a803986, 1'b0};
+        12: return {1'b0, 64'h0000000000000000, 64'h0000000000000000, 64'h0000000000000000, 1'b0};
+        default: $fatal(1, "Invalid LSTM vector %0d", index);
+      endcase
+    end
     case (index)
       0: return {1'b1, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fe0000000000000, 1'b0};
-      1: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fefbeeec7fac2d7, 1'b0};
-      2: return {1'b0, 64'hbfe0000000000000, 64'h3ff0000000000000, 64'h3feff7a7fa557c66, 1'b0};
-      3: return {1'b0, 64'hbff0000000000000, 64'hbfd0000000000000, 64'h3fefd5bd62237956, 1'b0};
-      4: return {1'b0, 64'h3ff8000000000000, 64'h3fd0000000000000, 64'h3fefdc7be74a44b5, 1'b0};
+      1: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fefbeeec7fac2d4, 1'b0};
+      2: return {1'b0, 64'hbfe0000000000000, 64'h3ff0000000000000, 64'h3feff7a7fa557c63, 1'b0};
+      3: return {1'b0, 64'hbff0000000000000, 64'hbfd0000000000000, 64'h3fefd5bd62237951, 1'b0};
+      4: return {1'b0, 64'h3ff8000000000000, 64'h3fd0000000000000, 64'h3fefdc7be74a44b1, 1'b0};
       5: return {1'b1, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fe0000000000000, 1'b0};
-      6: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fefbeeec7fac2d7, 1'b0};
+      6: return {1'b0, 64'h3fe0000000000000, 64'hbfe0000000000000, 64'h3fefbeeec7fac2d4, 1'b0};
       7: return {1'b1, 64'hbff0000000000000, 64'h3ff0000000000000, 64'h3fe0000000000000, 1'b0};
-      8: return {1'b0, 64'h0000000000000000, 64'h0000000000000000, 64'h3fefbeeec7fac2d7, 1'b0};
-      9: return {1'b0, 64'h3fe0000000000000, 64'h3fe0000000000000, 64'h3feff8322064cde7, 1'b0};
+      8: return {1'b0, 64'h0000000000000000, 64'h0000000000000000, 64'h3fefbeeec7fac2d4, 1'b0};
+      9: return {1'b0, 64'h3fe0000000000000, 64'h3fe0000000000000, 64'h3feff8322064cde4, 1'b0};
+      10: return {1'b0, 64'h4000000000000000, 64'h0000000000000000, 64'h3ff1bcd290812f96, 1'b0};
+      11: return {1'b0, 64'h4000000000000000, 64'h0000000000000000, 64'h3ff1bcd290812f96, 1'b0};
+      12: return {1'b0, 64'h0000000000000000, 64'h0000000000000000, 64'h3fe0000000000000, 1'b0};
       default: $fatal(1, "Invalid intelligence vector %0d", index);
     endcase
   endfunction
@@ -42,7 +64,22 @@ module dnc_accelerator_intelligence_design (
   logic [8:0] pending;
   integer beat;
   wire [8:0] send = (request | pending) & (beat[0] ? 9'h1ef : 9'h1f7);
-  integer vi, di, ki, pi;
+  // A=2 selects two frames with X=[1,2,-1], L=2, R=1 and Q=[1,1].
+  // Stream W by (x,l) to obtain [1,-0.5]. Only C can carry state here.
+  // Return to L=1 without reset to check dimension-triggered invalidation.
+  wire wide = a == 64'h4000000000000000;
+  integer vi, di, ki, pi, wi, xi;
+  logic [63:0] weight;
+  wire [63:0] x_sample = !wide || xi == 1 ? a :
+                         xi == 0 ? 64'h3ff0000000000000 : 64'hbff0000000000000;
+  always @* begin
+    case (wi)
+      0, 2, 4: weight = 64'h3fe0000000000000;
+      1: weight = 64'hbff0000000000000;
+      3: weight = 64'h3fd0000000000000;
+      default: weight = 0;
+    endcase
+  end
   logic [63:0] v, d;
   wire [63:0] k = ki == 0 ? 64'h3fd0000000000000 : 64'hbfe0000000000000;
   wire [63:0] p = pi == 0 ? 64'h3ff0000000000000 : 64'hbfe0000000000000;
@@ -82,6 +119,8 @@ module dnc_accelerator_intelligence_design (
     launch <= rst_n && start;
     if (!rst_n || start) begin
       beat <= 0;
+      wi <= 0;
+      xi <= 0;
       vi <= 0;
       di <= 0;
       ki <= 0;
@@ -90,18 +129,22 @@ module dnc_accelerator_intelligence_design (
     end else begin
       beat <= beat + 1;
       pending <= (pending | request) & ~send;
+      if (send[0]) wi <= wi + 1;
+      if (send[6]) xi <= xi + 1;
       if (send[1]) ki <= ki + 1;
       if (send[3]) vi <= vi + 1;
       if (send[4]) di <= di + 1;
       if (send[7]) pi <= pi + 1;
       if ($isunknown(request) || |(request & pending))
         $fatal(1, "Invalid or repeated DNC input request");
-      if (valid !== complete || (complete && (vi != 6 || di != 12 || ki != 2 || pi != 2 || pending != 0)))
+      if (valid !== complete || (complete && (pending != 0 || di != 12 || ki != 2 ||
+          wi != (wide ? 6 : 1) || xi != (wide ? 3 : 1) ||
+          vi != (wide ? 12 : 6) || pi != (wide ? 1 : 2))))
         $fatal(1, "Invalid DNC output or stream length");
     end
   end
 
-  accelerator_top dut (
+  accelerator_top #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST)) dut (
     .CLK(clk),
     .RST(core_reset_n),
     .START(launch),
@@ -145,20 +188,20 @@ module dnc_accelerator_intelligence_design (
     .Q_OUT_Y_ENABLE(),
     .Q_OUT_L_ENABLE(request[8]),
     .Y_OUT_ENABLE(valid),
-    .SIZE_X_IN(4'd1),
+    .SIZE_X_IN(wide ? 4'd3 : 4'd1),
     .SIZE_Y_IN(4'd1),
     .SIZE_N_IN(4'd3),
     .SIZE_W_IN(4'd1),
-    .SIZE_L_IN(4'd1),
-    .SIZE_R_IN(4'd2),
-    .W_IN(64'h3ff0000000000000),
-    .K_IN(k),
-    .U_IN(64'h3fe0000000000000),
-    .V_IN(v),
-    .D_IN(d),
+    .SIZE_L_IN(wide ? 4'd2 : 4'd1),
+    .SIZE_R_IN(wide ? 4'd1 : 4'd2),
+    .W_IN(wide ? weight : 64'h3ff0000000000000),
+    .K_IN(wide ? 64'b0 : k),
+    .U_IN(wide ? 64'b0 : 64'h3fe0000000000000),
+    .V_IN(wide ? 64'b0 : v),
+    .D_IN(wide ? 64'b0 : d),
     .B_IN(b),
-    .X_IN(a),
-    .P_IN(p),
+    .X_IN(x_sample),
+    .P_IN(wide ? 64'b0 : p),
     .Q_IN(64'h3ff0000000000000),
     .Y_OUT(y)
   );

@@ -57,5 +57,10 @@ sv2v ^
   ../../../../rtl/verilog/code/architecture/pu/interface/ahb4/accelerator_pu_ahb4.sv > system.v
 if errorlevel 1 exit /b 1
 
-yosys -s system.ys
+if not defined USE_LSTM set USE_LSTM=0
+if "%USE_LSTM%"=="1" (
+  powershell -NoProfile -Command "(Get-Content system.ys) -replace 'USE_LSTM 0', 'USE_LSTM 1'" | yosys -s -
+) else if "%USE_LSTM%"=="0" (
+  yosys -s system.ys
+) else exit /b 1
 exit /b %errorlevel%

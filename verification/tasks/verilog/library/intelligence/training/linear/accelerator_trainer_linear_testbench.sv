@@ -38,249 +38,78 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module accelerator_trainer_linear_testbench;
+  import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
+  // Unit dimensions. H and S ramp from 1 to 3, gate inputs are 0.5. dU uses H(t-1).
+  logic CLK = 0, RST = 0, START = 0, valid = 0;
+  logic [63:0] sample_in = 0;
+  wire dut0_ready;
+  wire dut0_w_out_x_enable;
+  wire dut0_b_out_l_enable;
+  wire [63:0] dut0_w_out;
+  wire [63:0] dut0_b_out;
+  integer dut0_w_count = 0;
+  integer dut0_b_count = 0;
+  integer dut0_ready_count = 0;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
+  always #5 CLK = ~CLK;
 
-  // SYSTEM-SIZE
-  parameter DATA_SIZE = 64;
-  parameter CONTROL_SIZE = 4;
-
-  parameter X = 64;
-  parameter Y = 64;
-  parameter N = 64;
-  parameter W = 64;
-  parameter L = 64;
-  parameter R = 64;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Signals
-  //////////////////////////////////////////////////////////////////////////////
-
-  // GLOBAL
-  wire                 CLK;
-  wire                 RST;
-
-  // CONTROLLER
-  // CONTROL
-  wire                 start_controller;
-  wire                 ready_controller;
-
-  wire                 w_in_l_enable_controller;
-  wire                 w_in_x_enable_controller;
-
-  wire                 k_in_i_enable_controller;
-  wire                 k_in_l_enable_controller;
-  wire                 k_in_k_enable_controller;
-
-  wire                 u_in_l_enable_controller;
-  wire                 u_in_p_enable_controller;
-
-  wire                 b_in_enable_controller;
-
-  wire                 x_in_enable_controller;
-
-  wire                 x_out_enable_controller;
-
-  wire                 r_in_i_enable_controller;
-  wire                 r_in_k_enable_controller;
-
-  wire                 r_out_i_enable_controller;
-  wire                 r_out_k_enable_controller;
-
-  wire                 h_in_enable_controller;
-
-  wire                 w_out_l_enable_controller;
-  wire                 w_out_x_enable_controller;
-
-  wire                 k_out_i_enable_controller;
-  wire                 k_out_l_enable_controller;
-  wire                 k_out_k_enable_controller;
-
-  wire                 u_out_l_enable_controller;
-  wire                 u_out_p_enable_controller;
-
-  wire                 b_out_enable_controller;
-
-  wire                 h_out_enable_controller;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_x_in_controller;
-  wire [DATA_SIZE-1:0] size_w_in_controller;
-  wire [DATA_SIZE-1:0] size_l_in_controller;
-  wire [DATA_SIZE-1:0] size_r_in_controller;
-
-  wire [DATA_SIZE-1:0] w_in_controller;
-  wire [DATA_SIZE-1:0] k_in_controller;
-  wire [DATA_SIZE-1:0] u_in_controller;
-  wire [DATA_SIZE-1:0] b_in_controller;
-
-  wire [DATA_SIZE-1:0] x_in_controller;
-  wire [DATA_SIZE-1:0] r_in_controller;
-  wire [DATA_SIZE-1:0] h_in_controller;
-
-  wire [DATA_SIZE-1:0] w_out_controller;
-  wire [DATA_SIZE-1:0] k_out_controller;
-  wire [DATA_SIZE-1:0] u_out_controller;
-  wire [DATA_SIZE-1:0] b_out_controller;
-
-  wire [DATA_SIZE-1:0] h_out_controller;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // STIMULUS
-  accelerator_trainer_linear_stimulus #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) trainer_linear_stimulus (
-    // GLOBAL
+  accelerator_trainer dut0 (
     .CLK(CLK),
     .RST(RST),
-
-    // CONTROL
-    .ACCELERATOR_TRAINER_LINEAR_START(start_controller),
-    .ACCELERATOR_TRAINER_LINEAR_READY(ready_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_W_IN_L_ENABLE(w_in_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_W_IN_X_ENABLE(w_in_x_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_K_IN_I_ENABLE(k_in_i_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_IN_L_ENABLE(k_in_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_IN_K_ENABLE(k_in_k_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_U_IN_L_ENABLE(u_in_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_U_IN_P_ENABLE(u_in_p_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_B_IN_ENABLE(b_in_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_X_IN_ENABLE(x_in_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_X_OUT_ENABLE(x_out_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_R_IN_I_ENABLE(r_in_i_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_R_IN_K_ENABLE(r_in_k_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_R_OUT_I_ENABLE(r_out_i_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_R_OUT_K_ENABLE(r_out_k_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_H_IN_ENABLE(h_in_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_W_OUT_L_ENABLE(w_out_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_W_OUT_X_ENABLE(w_out_x_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_K_OUT_I_ENABLE(k_out_i_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_OUT_L_ENABLE(k_out_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_OUT_K_ENABLE(k_out_k_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_U_OUT_L_ENABLE(u_out_l_enable_controller),
-    .ACCELERATOR_TRAINER_LINEAR_U_OUT_P_ENABLE(u_out_p_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_B_OUT_ENABLE(b_out_enable_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_H_OUT_ENABLE(h_out_enable_controller),
-
-    // DATA
-    .ACCELERATOR_TRAINER_LINEAR_SIZE_X_IN(size_x_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_SIZE_W_IN(size_w_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_SIZE_L_IN(size_l_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_SIZE_R_IN(size_r_in_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_W_IN(w_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_IN(k_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_U_IN(u_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_B_IN(b_in_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_X_IN(x_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_R_IN(r_in_controller),
-    .ACCELERATOR_TRAINER_LINEAR_H_IN(h_in_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_W_OUT(w_out_controller),
-    .ACCELERATOR_TRAINER_LINEAR_K_OUT(k_out_controller),
-    .ACCELERATOR_TRAINER_LINEAR_U_OUT(u_out_controller),
-    .ACCELERATOR_TRAINER_LINEAR_B_OUT(b_out_controller),
-
-    .ACCELERATOR_TRAINER_LINEAR_H_OUT(h_out_controller)
+    .START(START),
+    .READY(dut0_ready),
+    .X_IN_T_ENABLE(valid),
+    .X_IN_X_ENABLE(valid),
+    .X_OUT_T_ENABLE(),
+    .X_OUT_X_ENABLE(),
+    .W_OUT_L_ENABLE(),
+    .W_OUT_X_ENABLE(dut0_w_out_x_enable),
+    .B_OUT_L_ENABLE(dut0_b_out_l_enable),
+    .SIZE_T_IN(4'd3),
+    .SIZE_X_IN(4'd1),
+    .SIZE_L_IN(4'd1),
+    .X_IN(64'h4000000000000000),
+    .W_OUT(dut0_w_out),
+    .B_OUT(dut0_b_out),
+    .H_IN_T_ENABLE(valid),
+    .H_IN_L_ENABLE(valid),
+    .H_OUT_T_ENABLE(),
+    .H_OUT_L_ENABLE(),
+    .H_IN(sample_in)
   );
 
-  // CONTROLLER
-  accelerator_controller #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) accelerator_controller_i (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_controller),
-    .READY(ready_controller),
-
-    .W_IN_L_ENABLE(w_in_l_enable_controller),
-    .W_IN_X_ENABLE(w_in_x_enable_controller),
-
-    .K_IN_I_ENABLE(k_in_i_enable_controller),
-    .K_IN_L_ENABLE(k_in_l_enable_controller),
-    .K_IN_K_ENABLE(k_in_k_enable_controller),
-
-    .U_IN_L_ENABLE(u_in_l_enable_controller),
-    .U_IN_P_ENABLE(u_in_p_enable_controller),
-
-    .B_IN_ENABLE(b_in_enable_controller),
-
-    .X_IN_ENABLE(x_in_enable_controller),
-
-    .X_OUT_ENABLE(x_out_enable_controller),
-
-    .R_IN_I_ENABLE(r_in_i_enable_controller),
-    .R_IN_K_ENABLE(r_in_k_enable_controller),
-
-    .R_OUT_I_ENABLE(r_out_i_enable_controller),
-    .R_OUT_K_ENABLE(r_out_k_enable_controller),
-
-    .H_IN_ENABLE(h_in_enable_controller),
-
-    .W_OUT_L_ENABLE(w_out_l_enable_controller),
-    .W_OUT_X_ENABLE(w_out_x_enable_controller),
-
-    .K_OUT_I_ENABLE(k_out_i_enable_controller),
-    .K_OUT_L_ENABLE(k_out_l_enable_controller),
-    .K_OUT_K_ENABLE(k_out_k_enable_controller),
-
-    .U_OUT_L_ENABLE(u_out_l_enable_controller),
-    .U_OUT_P_ENABLE(u_out_p_enable_controller),
-
-    .B_OUT_ENABLE(b_out_enable_controller),
-
-    .H_OUT_ENABLE(h_out_enable_controller),
-
-    // DATA
-    .SIZE_X_IN(size_x_in_controller),
-    .SIZE_W_IN(size_w_in_controller),
-    .SIZE_L_IN(size_l_in_controller),
-    .SIZE_R_IN(size_r_in_controller),
-
-    .W_IN(w_in_controller),
-    .K_IN(k_in_controller),
-    .U_IN(u_in_controller),
-    .B_IN(b_in_controller),
-
-    .X_IN(x_in_controller),
-    .R_IN(r_in_controller),
-    .H_IN(h_in_controller),
-
-    .W_OUT(w_out_controller),
-    .K_OUT(k_out_controller),
-    .U_OUT(u_out_controller),
-    .B_OUT(b_out_controller),
-
-    .H_OUT(h_out_controller)
-  );
-
+  initial begin
+    repeat (2) @(negedge CLK);
+    RST = 1;
+    START = 1;
+    @(negedge CLK);
+    START = 0;
+    for (integer cycle = 0; cycle < 128; cycle = cycle + 1) begin
+      valid = cycle != 1 && cycle <= 3;
+      case (cycle)
+        0: sample_in = 64'h3ff0000000000000;
+        2: sample_in = 64'h4000000000000000;
+        3: sample_in = 64'h4008000000000000;
+        default: sample_in = 0;
+      endcase
+      @(negedge CLK);
+      if (dut0_w_out_x_enable) begin
+        if (dut0_w_count == 0 && dut0_w_out !== 64'h4010000000000000) $fatal(1, "accelerator_trainer W[0] %h", dut0_w_out);
+        dut0_w_count = dut0_w_count + 1;
+      end
+      if (dut0_b_out_l_enable) begin
+        if (dut0_b_count == 0 && dut0_b_out !== 64'h4000000000000000) $fatal(1, "accelerator_trainer B[0] %h", dut0_b_out);
+        dut0_b_count = dut0_b_count + 1;
+      end
+      if (dut0_ready) begin
+        dut0_ready_count = dut0_ready_count + 1;
+      end
+    end
+    if (dut0_w_count != 1) $fatal(1, "accelerator_trainer W count %0d", dut0_w_count);
+    if (dut0_b_count != 1) $fatal(1, "accelerator_trainer B count %0d", dut0_b_count);
+    if (dut0_ready_count != 1) $fatal(1, "accelerator_trainer READY count %0d", dut0_ready_count);
+    $display("PASS accelerator_trainer_linear_testbench");
+    $finish;
+  end
 endmodule

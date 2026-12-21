@@ -45,28 +45,19 @@
 # read design converted from SystemVerilog by sv2v
 read_verilog -defer system.v
 
-# Map the bus, registers and integer ALU. The demo cell library has no RAM macros for the DNC buffers.
-chparam -set ENABLE_ACCELERATOR_TOP 0 accelerator_pu_apb4
-
-# elaborate design hierarchy
+chparam -set ENABLE_ACCELERATOR_TOP 1 -set USE_LSTM 0 accelerator_pu_apb4
 hierarchy -check -top accelerator_pu_apb4
+select -assert-any t:*accelerator_top*
+select -assert-any t:*accelerator_addressing*
 
-# improve design
-proc; opt -full; fsm; opt -full; memory; opt -full
+# Keep memories intact in the technology-independent simulation netlist.
+proc
+opt
+memory -nomap
+opt
 check -assert
+write_verilog -noattr system_funcsim.v
 
-# map to internal cell library
-techmap; opt
-
-# map flip-flops to cmos_cells.lib
-dfflibmap -liberty cmos_cells.lib
-
-# map logic to cmos_cells.lib
-abc -liberty cmos_cells.lib
-
-# clean
-clean
-stat
-
-# write synthesized design
-write_edif system.edif
+# The demonstration CMOS library has no RAM macros. Map the full design
+# to the same 7-series family as the Vivado projects.
+synth_xilinx -top accelerator_pu_apb4 -edif system.edif

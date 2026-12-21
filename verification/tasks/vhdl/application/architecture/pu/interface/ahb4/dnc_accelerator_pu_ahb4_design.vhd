@@ -7,8 +7,9 @@ use work.dnc_accelerator_pu_steps.all;
 package dnc_accelerator_pu_ahb4_data is
   -- A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   -- A[33:32] selects word, byte, halfword or unsupported doubleword.
+  -- Bit 34 pipelines the second address with the first data phase.
   constant tolerance : natural := 0;
-  constant vectors : vector_array_t := vector_array_t'(
+  constant bus_vectors : vector_array_t := vector_array_t'(
     (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
     (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')),
     (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')),
@@ -64,15 +65,27 @@ package dnc_accelerator_pu_ahb4_data is
     (('0', x"0000000000000074", x"0000000000000000"), (x"0000000055667788", '0')),
     (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')),
     (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0'))
-  ) & dnc_steps(false) & arch_steps(false);
+    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')),
+    (('1', x"0000000400000070", x"0123456789ABCDEF"), (x"0000000000000000", '0')),
+    (('0', x"0000000400000070", x"0000000000000000"), (x"0123456789ABCDEF", '0')),
+    (('0', x"0000000000000074", x"0000000000000000"), (x"0000000001234567", '0'))
+  );
+  function test_vectors(use_lstm : boolean) return vector_array_t;
 end package;
+
+package body dnc_accelerator_pu_ahb4_data is
+  function test_vectors(use_lstm : boolean) return vector_array_t is
+  begin
+    return bus_vectors & dnc_steps(false, use_lstm) & arch_steps(false);
+  end function;
+end package body;
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity dnc_accelerator_pu_ahb4_design is
+  generic (USE_LSTM : boolean := false);
   port (
     clk, rst_n, start, op : in std_logic;
     a, b : in std_logic_vector(63 downto 0);
@@ -88,29 +101,34 @@ architecture sim of dnc_accelerator_pu_ahb4_design is
   signal hresp : std_logic;
   signal irq, launch : std_logic;
   signal phase : natural range 0 to 4 := 0;
-  signal sel : std_logic;
+  signal sel, seq : std_logic;
+  signal address, data : std_logic_vector(31 downto 0);
   signal size : std_logic_vector(2 downto 0);
 begin
   command : entity work.dnc_accelerator_launch
     port map (clk, rst_n, start, a(63), irq, launch);
   with a(33 downto 32) select size <=
     "010" when "00", "000" when "01", "001" when "10", "011" when others;
-  sel <= '1' when phase = 1 else '0';
+  seq <= a(34) when phase = 2 else '0';
+  sel <= '1' when phase = 1 else seq;
+  address <= std_logic_vector(unsigned(a(31 downto 0)) + 4) when seq = '1' else a(31 downto 0);
+  data <= b(63 downto 32) when phase = 4 else b(31 downto 0);
 
   dut : entity work.accelerator_pu_ahb4
+    generic map (USE_LSTM => USE_LSTM)
     port map (
       hclk => clk,
       hresetn => rst_n,
       hsel => sel,
-      haddr => a(31 downto 0),
-      htrans => sel & '0',
+      haddr => address,
+      htrans => sel & seq,
       hwrite => op,
       hsize => size,
-      hburst => "000",
+      hburst => "00" & a(34),
       hprot => "0000",
       hmastlock => '0',
       hready => hreadyout,
-      hwdata => b(31 downto 0),
+      hwdata => data,
       hrdata => hrdata,
       hreadyout => hreadyout,
       hresp => hresp,
@@ -133,6 +151,18 @@ begin
           phase <= 1;
         elsif phase = 1 then
           phase <= 2;
+        elsif seq = '1' or phase = 4 then
+          assert hresp = '0' and hreadyout = '1' report "Unexpected AHB burst response" severity failure;
+          if seq = '1' then
+            result <= (others => '0');
+            if op = '0' then result(31 downto 0) <= hrdata; end if;
+            phase <= 4;
+          else
+            if op = '0' then result(63 downto 32) <= hrdata; end if;
+            flag <= '0';
+            ready <= '1';
+            phase <= 0;
+          end if;
         elsif phase = 2 and hresp = '1' and hreadyout = '0' then
           phase <= 3;
         elsif phase = 3 or (phase = 2 and hreadyout = '1') then

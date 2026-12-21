@@ -49,7 +49,8 @@
 // 30..74 W,K,U,V,D,B,X,P,Q samples, two words each. Push and request bits use this order.
 // The bus adapter checks alignment. Invalid addresses and writes to read-only words fail.
 module accelerator_pu #(
-  parameter ENABLE_ACCELERATOR_TOP = 1'b1
+  parameter ENABLE_ACCELERATOR_TOP = 1'b1,
+  parameter USE_LSTM = 1'b0
 ) (
   input wire clk, rst_n, access_en, wr,
   input wire [31:0] addr, wdata,
@@ -59,7 +60,10 @@ module accelerator_pu #(
   output wire irq
 );
 
-  reg [31:0] lhs, rhs, sizes;
+  // Encode the reset value so all asynchronous resets map to clear-only flops.
+  localparam [31:0] DEFAULT_SIZES = 32'h00222222;
+  reg [31:0] lhs, rhs, size_bits;
+  wire [31:0] sizes = size_bits ^ DEFAULT_SIZES;
   reg [63:0] samples [0:8];
   reg [63:0] results [0:14];
   reg [3:0] y_index, y_count;
@@ -120,7 +124,7 @@ module accelerator_pu #(
     if (!rst_n) begin
       lhs <= 0;
       rhs <= 0;
-      sizes <= 32'h00222222;
+      size_bits <= 0;
       value <= 0;
       y_count <= 0;
       y_index <= 0;
@@ -185,7 +189,7 @@ module accelerator_pu #(
             end
           end
           32'h24: if (strb[0]) y_index <= data[3:0];
-          32'h14: sizes <= (sizes & ~mask) | data;
+          32'h14: size_bits <= (size_bits & ~mask) | ((data ^ DEFAULT_SIZES) & mask);
           32'h18: begin
             push <= data[8:0];
             pending <= (pending | req) & ~data[8:0];
@@ -206,7 +210,7 @@ module accelerator_pu #(
 
   generate
     if (ENABLE_ACCELERATOR_TOP) begin : dnc
-      accelerator_top core (
+      accelerator_top #(.USE_LSTM(USE_LSTM)) core (
         .CLK(clk),
         .RST(core_rst_n),
         .START(start_dnc),

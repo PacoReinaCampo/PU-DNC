@@ -91,7 +91,11 @@ module dnc_accelerator_soc_ahb4_design (
                     a[33:32] == 2 ? 3'd1 : 3'd3;
   wire sel = phase == 1;
 
-  accelerator_soc_ahb4 dut (
+  accelerator_soc_ahb4
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .hclk(clk),
     .hresetn(rst_n),
     .hsel(sel),

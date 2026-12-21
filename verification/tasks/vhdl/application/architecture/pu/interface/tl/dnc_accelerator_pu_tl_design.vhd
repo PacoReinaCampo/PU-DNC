@@ -7,8 +7,9 @@ use work.dnc_accelerator_pu_steps.all;
 package dnc_accelerator_pu_tl_data is
   -- A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   -- A[35:32] overrides the full mask for PutPartial or Get. A[36] injects corruption.
+  -- A[38:37] selects word, byte or halfword.
   constant tolerance : natural := 0;
-  constant vectors : vector_array_t := vector_array_t'(
+  constant bus_vectors : vector_array_t := vector_array_t'(
     (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
     (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')),
     (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')),
@@ -64,15 +65,30 @@ package dnc_accelerator_pu_tl_data is
     (('0', x"0000000300000070", x"0000000000000000"), (x"0000000000000000", '1')),
     (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')),
     (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0'))
-  ) & dnc_steps(false) & arch_steps(false);
+    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')),
+    (('1', x"0000002200000071", x"000000000000AA00"), (x"0000000000000000", '0')),
+    (('0', x"0000002200000071", x"0000000000000000"), (x"0000000011ADAAEF", '0')),
+    (('1', x"0000004C00000072", x"00000000BEEF0000"), (x"0000000000000000", '0')),
+    (('0', x"0000004C00000072", x"0000000000000000"), (x"00000000BEEFAAEF", '0')),
+    (('1', x"0000002400000071", x"0000000000000000"), (x"0000000000000000", '1')),
+    (('0', x"0000000000000070", x"0000000000000000"), (x"00000000BEEFAAEF", '0'))
+  );
+  function test_vectors(use_lstm : boolean) return vector_array_t;
 end package;
+
+package body dnc_accelerator_pu_tl_data is
+  function test_vectors(use_lstm : boolean) return vector_array_t is
+  begin
+    return bus_vectors & dnc_steps(false, use_lstm) & arch_steps(false);
+  end function;
+end package body;
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity dnc_accelerator_pu_tl_design is
+  generic (USE_LSTM : boolean := false);
   port (
     clk, rst_n, start, op : in std_logic;
     a, b : in std_logic_vector(63 downto 0);
@@ -87,7 +103,7 @@ architecture sim of dnc_accelerator_pu_tl_design is
   signal d_valid : std_logic;
   signal d_opcode : std_logic_vector(2 downto 0);
   signal d_param : std_logic_vector(1 downto 0);
-  signal d_size : std_logic_vector(2 downto 0);
+  signal size, d_size : std_logic_vector(2 downto 0);
   signal d_source : std_logic_vector(3 downto 0);
   signal d_sink : std_logic;
   signal d_denied : std_logic;
@@ -103,19 +119,22 @@ begin
   command : entity work.dnc_accelerator_launch
     port map (clk, rst_n, start, a(63), irq, launch);
   response <= d_opcode & d_param & d_size & d_source & d_sink & d_denied & d_data & d_corrupt;
+  with a(38 downto 37) select size <=
+    "000" when "01", "001" when "10", "010" when others;
   lanes <= x"F" when a(35 downto 32) = x"0" else a(35 downto 32);
   request_valid <= '1' when phase = 1 else '0';
   accept <= '1' when phase = 3 else '0';
   opcode <= "100" when op = '0' else "000" when lanes = x"F" else "001";
 
   dut : entity work.accelerator_pu_tl
+    generic map (USE_LSTM => USE_LSTM)
     port map (
       clk => clk,
       rst => not rst_n,
       a_valid => request_valid,
       a_opcode => opcode,
       a_param => "000",
-      a_size => "010",
+      a_size => size,
       a_source => x"3",
       a_address => a(31 downto 0),
       a_mask => lanes,
@@ -157,7 +176,7 @@ begin
         elsif phase = 3 then
           assert d_valid = '1' and response = held and d_param = "00" and d_sink = '0'
             report "Invalid or unstable TileLink D channel" severity failure;
-          assert d_source = x"3" and d_opcode = ("00" & not op) and d_size = "010" and d_corrupt = (d_denied and not op)
+          assert d_source = x"3" and d_opcode = ("00" & not op) and d_size = size and d_corrupt = (d_denied and not op)
             report "Invalid TileLink response" severity failure;
           flag <= d_denied;
           result <= x"00000000" & d_data;

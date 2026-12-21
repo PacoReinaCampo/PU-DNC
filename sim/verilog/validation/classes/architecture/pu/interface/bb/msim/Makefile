@@ -1,4 +1,10 @@
 TOP := dnc_model_pu_bb_classes_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := +define+DNC_LSTM
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 SETTINGS := ../../../../../../../../../settings64_msim.sh
 export PATH := $(shell . "$(SETTINGS)" && printf '%s' "$$PATH")
 
@@ -19,7 +25,7 @@ check:
 
 build: check
 	@if [ ! -d work ]; then vlib work; fi
-	vlog -sv -f system.f
+	vlog -sv $(CONTROLLER) -f system.f
 
 simulate: build
 	vsim -c -onfinish stop -l system.log work.$(TOP) -do "onerror {quit -code 1}; run -all; quit -code 0"

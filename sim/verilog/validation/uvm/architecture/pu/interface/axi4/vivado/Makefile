@@ -1,4 +1,10 @@
 TOP := dnc_model_pu_axi4_uvm_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -d DNC_LSTM
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 SETTINGS := ../../../../../../../../../settings64_vivado.sh
 ifdef XILINX_VIVADO
 export PATH := $(XILINX_VIVADO)/bin:$(PATH)
@@ -22,7 +28,7 @@ check:
 	@echo "OK validation -> model $(TOP) (vivado)"
 
 build: check
-	xvlog -sv -L uvm -prj system.prj
+	xvlog -sv $(CONTROLLER) -L uvm -prj system.prj
 	xelab --timescale 1ns/1ps -L uvm -s system work.$(TOP)
 
 simulate: build

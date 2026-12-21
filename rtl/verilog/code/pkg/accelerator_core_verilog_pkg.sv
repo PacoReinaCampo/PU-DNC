@@ -47,6 +47,20 @@ package accelerator_core_verilog_pkg;
   typedef logic [63:0] dnc_word;
   localparam dnc_word UNIT_Q = 64'h0040000000000000;
 
+  localparam logic [3:0] DNC_IDLE = 4'd0;
+  localparam logic [3:0] DNC_FETCH = 4'd1;
+  localparam logic [3:0] DNC_ADD = 4'd2;
+  localparam logic [3:0] DNC_SUB = 4'd3;
+  localparam logic [3:0] DNC_MUL = 4'd4;
+  localparam logic [3:0] DNC_DIV = 4'd5;
+  localparam logic [3:0] DNC_SQRT = 4'd6;
+  localparam logic [3:0] DNC_EXP = 4'd7;
+  localparam logic [3:0] DNC_LOG = 4'd8;
+
+  function automatic dnc_word select_sign(input dnc_word a, negative, positive_value);
+    return a[63] ? negative : positive_value;
+  endfunction
+
   function automatic logic fp_less(input dnc_word a, b);
     if (a[63] != b[63]) return a[63];
     return a[63] ? a > b : a < b;
@@ -68,10 +82,11 @@ package accelerator_core_verilog_pkg;
       mantissa >>= 1;
       e++;
     end
-    for (int i = 0; i < 55; i++) begin
-      if (!mantissa[55]) begin
-        mantissa <<= 1;
-        e--;
+    // Six normalization stages instead of a chain of 55 shifts.
+    for (int i = 5; i >= 0; i--) begin
+      if ((mantissa >> (56 - (1 << i))) == 0) begin
+        mantissa <<= (1 << i);
+        e -= (1 << i);
       end
     end
     if (mantissa[2] && (mantissa[3] || |mantissa[1:0])) begin

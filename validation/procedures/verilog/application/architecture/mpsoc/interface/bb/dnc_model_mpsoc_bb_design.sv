@@ -90,7 +90,7 @@ module dnc_model_mpsoc_bb_design (
   wire [1:0] lanes = a[33:32] == 0 ? 2'b11 : a[33:32];
   wire active = phase == 1;
 
-  model_mpsoc_bb dut (
+  model_mpsoc_bb #(.USE_LSTM(dnc_model_vectors::LSTM_TEST)) dut (
     .mclk(clk),
     .puc_rst(!rst_n),
     .per_addr(a[14:1]),

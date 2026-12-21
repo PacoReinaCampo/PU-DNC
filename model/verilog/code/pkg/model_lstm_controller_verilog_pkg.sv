@@ -41,6 +41,7 @@ package model_lstm_controller_verilog_pkg;
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
+  import model_dnc_core_verilog_pkg::*;
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
@@ -60,48 +61,30 @@ package model_lstm_controller_verilog_pkg;
   //////////////////////////////////////////////////////////////////////////////
 
   function automatic matrix_buffer function_trainer_vector_differentiation(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [DATA_SIZE-1:0] LENGTH_IN, input matrix_buffer vector_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_output;
-
-    // Data Inputs
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        if (t == 0) begin
-          vector_output[matrix_index(t, l)] = ZERO_DATA;
-        end else begin
-          scalar_operation_int              = function_scalar_float_adder(1'b1, vector_input[matrix_index(t, l)], vector_input[matrix_index(t-1, l)]);
-
-          vector_output[matrix_index(t, l)] = function_scalar_float_multiplier(scalar_operation_int, LENGTH_IN);
-        end
+    matrix_buffer result;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        result[matrix_index(t, l)] = fp_mul(fp_sub(vector_input[matrix_index(t, l)], vector_input[matrix_index(t-1, l)]), LENGTH_IN);
       end
     end
-
-    return vector_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_trainer_matrix_differentiation(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [DATA_SIZE-1:0] LENGTH_IN,
                                                                            input tensor_buffer matrix_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    tensor_buffer                 matrix_output;
-
-    // Data Inputs
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int i = 0; i < SIZE_R_IN; i++) begin
-        for (int l = 0; l < SIZE_L_IN; l++) begin
-          if (t == 0) begin
-            matrix_output[tensor_index(t, i, l)] = ZERO_DATA;
-          end else begin
-            scalar_operation_int                 = function_scalar_float_adder(1'b1, matrix_input[tensor_index(t, i, l)], matrix_input[tensor_index(t-1, i, l)]);
-
-            matrix_output[tensor_index(t, i, l)] = function_scalar_float_multiplier(scalar_operation_int, LENGTH_IN);
-          end
+    tensor_buffer result;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+        for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+          result[tensor_index(t, i, l)] = fp_mul(fp_sub(matrix_input[tensor_index(t, i, l)], matrix_input[tensor_index(t-1, i, l)]), LENGTH_IN);
         end
       end
     end
-
-    return matrix_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_activation_convolutional_gate_vector(
@@ -630,242 +613,112 @@ package model_lstm_controller_verilog_pkg;
 
   function automatic matrix_buffer function_model_lstm_activation_w_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_x_input,
                                                                             input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_w_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_w_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dW(l;x) = summation(da(t;l) · x(t;x))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int x = 0; x < SIZE_X_IN; x++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_da_int[matrix_index(t, l)], vector_x_input[matrix_index(t, x)]);
-
-          matrix_w_output[matrix_index(l, x)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_w_output[matrix_index(l, x)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_X_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        for (int x = 0; x < int'(SIZE_X_IN); x++) begin
+          result[matrix_index(l, x)] = fp_add(result[matrix_index(l, x)], fp_mul(delta_t, vector_x_input[matrix_index(t, x)]));
         end
       end
     end
-
-    return matrix_w_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_activation_k_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_W_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN,
                                                                             input tensor_buffer matrix_r_input, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_k_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    tensor_k_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dK(l;i;k) = summation(da(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int k = 0; k < SIZE_W_IN; k++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_da_int[matrix_index(t, l)], matrix_r_input[tensor_index(t, i, k)]);
-
-            tensor_k_output[tensor_index(l, i, k)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_k_output[tensor_index(l, i, k)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_W_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int k = 0; k < int'(SIZE_W_IN); k++) begin
+            result[tensor_index(l, i, k)] = fp_add(result[tensor_index(l, i, k)], fp_mul(delta_t, matrix_r_input[tensor_index(t, i, k)]));
           end
         end
       end
     end
-
-    return tensor_k_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_activation_u_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input,
                                                                             input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_u_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_u_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dU(l;m) = summation(da(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int m = 0; m < SIZE_L_IN; m++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_da_int[matrix_index(t, l)], vector_h_input[matrix_index(t, m)]);
-
-          matrix_u_output[matrix_index(l, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_u_output[matrix_index(l, m)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        for (int p = 0; p < int'(SIZE_L_IN); p++) begin
+          result[matrix_index(l, p)] = fp_add(result[matrix_index(l, p)], fp_mul(delta_t, vector_h_input[matrix_index(t-1, p)]));
         end
       end
     end
-
-    return matrix_u_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_activation_d_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_M_IN,
                                                                             input tensor_buffer matrix_rho_input, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_d_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    tensor_d_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dD(l;i;m) = summation(da(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int m = 0; m < SIZE_M_IN; m++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_da_int[matrix_index(t, l)], matrix_rho_input[tensor_index(t, i, m)]);
-
-            tensor_d_output[tensor_index(l, i, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_d_output[tensor_index(l, i, m)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_M_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int m = 0; m < int'(SIZE_M_IN); m++) begin
+            result[tensor_index(l, i, m)] = fp_add(result[tensor_index(l, i, m)], fp_mul(delta_t, matrix_rho_input[tensor_index(t, i, m)]));
           end
         end
       end
     end
-
-    return tensor_d_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_activation_v_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_S_IN, input matrix_buffer vector_xi_input,
                                                                             input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_v_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    matrix_v_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dW(l;x) = summation(da(t;l) · xi(t;s))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int s = 0; s < SIZE_S_IN; s++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_da_int[matrix_index(t, l)], vector_xi_input[matrix_index(t, s)]);
-
-          matrix_v_output[matrix_index(l, s)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_v_output[matrix_index(l, s)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_S_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        for (int s = 0; s < int'(SIZE_S_IN); s++) begin
+          result[matrix_index(l, s)] = fp_add(result[matrix_index(l, s)], fp_mul(delta_t, vector_xi_input[matrix_index(t, s)]));
         end
       end
     end
-
-    return matrix_v_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_lstm_activation_b_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input,
                                                                             input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_da_int;
-    matrix_buffer                 vector_ds_int;
-    vector_buffer                 vector_b_output;
-
-    // da(t;l) = ds(t;l) o i(t;l) o (1 - a(t;l)^2)
-
-    vector_ds_int = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_da_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
+    vector_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(delta_t, vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, fp_mul(vector_a_input[matrix_index(t, l)], vector_a_input[matrix_index(t, l)])));
+        result[l] = fp_add(result[l], delta_t);
       end
     end
-
-    // db(l) = summation(da(t;l))[t in 0 to T]
-
-    vector_b_output = function_vector_summation(SIZE_L_IN, SIZE_T_IN, vector_da_int);
-
-    return vector_b_output;
-
+    return result;
   endfunction
 
   function automatic trainer_output function_model_lstm_activation_trainer(
@@ -907,241 +760,111 @@ package model_lstm_controller_verilog_pkg;
 
   function automatic matrix_buffer function_model_lstm_forget_w_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_x_input,
                                                                         input matrix_buffer vector_f_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_w_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_w_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dW(l;x) = summation(df(t;l) · x(t;x))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int x = 0; x < SIZE_X_IN; x++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_df_int[matrix_index(t, l)], vector_x_input[matrix_index(t, x)]);
-
-          matrix_w_output[matrix_index(l, x)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_w_output[matrix_index(l, x)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_X_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        for (int x = 0; x < int'(SIZE_X_IN); x++) begin
+          result[matrix_index(l, x)] = fp_add(result[matrix_index(l, x)], fp_mul(delta_t, vector_x_input[matrix_index(t, x)]));
         end
       end
     end
-
-    return matrix_w_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_forget_k_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_W_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN,
                                                                         input tensor_buffer matrix_r_input, input matrix_buffer vector_f_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_k_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    tensor_k_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dK(l;i;k) = summation(df(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int k = 0; k < SIZE_W_IN; k++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_df_int[matrix_index(t, l)], matrix_r_input[tensor_index(t, i, k)]);
-
-            tensor_k_output[tensor_index(l, i, k)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_k_output[tensor_index(l, i, k)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_W_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int k = 0; k < int'(SIZE_W_IN); k++) begin
+            result[tensor_index(l, i, k)] = fp_add(result[tensor_index(l, i, k)], fp_mul(delta_t, matrix_r_input[tensor_index(t, i, k)]));
           end
         end
       end
     end
-
-    return tensor_k_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_forget_u_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input, input matrix_buffer vector_f_input,
                                                                         input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_u_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_u_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dU(l;m) = summation(df(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int m = 0; m < SIZE_L_IN; m++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_df_int[matrix_index(t, l)], vector_h_input[matrix_index(t, m)]);
-
-          matrix_u_output[matrix_index(l, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_u_output[matrix_index(l, m)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        for (int p = 0; p < int'(SIZE_L_IN); p++) begin
+          result[matrix_index(l, p)] = fp_add(result[matrix_index(l, p)], fp_mul(delta_t, vector_h_input[matrix_index(t-1, p)]));
         end
       end
     end
-
-    return matrix_u_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_forget_v_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_S_IN, input matrix_buffer vector_xi_input,
                                                                         input matrix_buffer vector_f_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_v_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    matrix_v_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dV(l;s) = summation(df(t;l) · xi(t;s))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int s = 0; s < SIZE_S_IN; s++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_df_int[matrix_index(t, l)], vector_xi_input[matrix_index(t, s)]);
-
-          matrix_v_output[matrix_index(l, s)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_v_output[matrix_index(l, s)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_S_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        for (int s = 0; s < int'(SIZE_S_IN); s++) begin
+          result[matrix_index(l, s)] = fp_add(result[matrix_index(l, s)], fp_mul(delta_t, vector_xi_input[matrix_index(t, s)]));
         end
       end
     end
-
-    return matrix_v_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_forget_d_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_M_IN,
                                                                         input tensor_buffer matrix_rho_input, input matrix_buffer vector_f_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_d_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    tensor_d_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dD(l;i;m) = summation(df(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int m = 0; m < SIZE_M_IN; m++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_df_int[matrix_index(t, l)], matrix_rho_input[tensor_index(t, i, m)]);
-
-            tensor_d_output[tensor_index(l, i, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_d_output[tensor_index(l, i, m)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_M_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int m = 0; m < int'(SIZE_M_IN); m++) begin
+            result[tensor_index(l, i, m)] = fp_add(result[tensor_index(l, i, m)], fp_mul(delta_t, matrix_rho_input[tensor_index(t, i, m)]));
           end
         end
       end
     end
-
-    return tensor_d_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_lstm_forget_b_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_f_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_df_int;
-    matrix_buffer                 vector_ds_int;
-    vector_buffer                 vector_b_output;
-
-    // df(t;l) = ds(t;l) o s(t-1;l) o f(t;l) o (1 - f(t;l))
-
-    vector_ds_int = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_f_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_f_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_s_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_df_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
+    vector_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_s_input[matrix_index(t-1, l)]), vector_f_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_f_input[matrix_index(t, l)]));
+        result[l] = fp_add(result[l], delta_t);
       end
     end
-
-    // db(l) = summation(df(t;l))[t in 0 to T]
-
-    vector_b_output = function_vector_summation(SIZE_L_IN, SIZE_T_IN, vector_df_int);
-
-    return vector_b_output;
-
+    return result;
   endfunction
 
   function automatic trainer_output function_model_lstm_forget_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_Y_IN, input logic [CONTROL_SIZE-1:0] SIZE_N_IN,
@@ -1183,242 +906,112 @@ package model_lstm_controller_verilog_pkg;
 
   function automatic matrix_buffer function_model_lstm_input_w_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_x_input,
                                                                        input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_w_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_w_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dW(l;x) = summation(di(t;l) · x(t;x))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int x = 0; x < SIZE_X_IN; x++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_di_int[matrix_index(t, l)], vector_x_input[matrix_index(t, x)]);
-
-          matrix_w_output[matrix_index(l, x)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_w_output[matrix_index(l, x)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_X_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        for (int x = 0; x < int'(SIZE_X_IN); x++) begin
+          result[matrix_index(l, x)] = fp_add(result[matrix_index(l, x)], fp_mul(delta_t, vector_x_input[matrix_index(t, x)]));
         end
       end
     end
-
-    return matrix_w_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_input_k_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_W_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN,
                                                                        input tensor_buffer matrix_r_input, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_k_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    tensor_k_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dK(l;i;k) = summation(di(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int k = 0; k < SIZE_W_IN; k++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_di_int[matrix_index(t, l)], matrix_r_input[tensor_index(t, i, k)]);
-
-            tensor_k_output[tensor_index(l, i, k)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_k_output[tensor_index(l, i, k)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_W_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int k = 0; k < int'(SIZE_W_IN); k++) begin
+            result[tensor_index(l, i, k)] = fp_add(result[tensor_index(l, i, k)], fp_mul(delta_t, matrix_r_input[tensor_index(t, i, k)]));
           end
         end
       end
     end
-
-    return tensor_k_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_input_u_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input,
                                                                        input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_u_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_u_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dU(l;m) = summation(di(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int m = 0; m < SIZE_L_IN; m++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_di_int[matrix_index(t, l)], vector_h_input[matrix_index(t, m)]);
-
-          matrix_u_output[matrix_index(l, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_u_output[matrix_index(l, m)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        for (int p = 0; p < int'(SIZE_L_IN); p++) begin
+          result[matrix_index(l, p)] = fp_add(result[matrix_index(l, p)], fp_mul(delta_t, vector_h_input[matrix_index(t-1, p)]));
         end
       end
     end
-
-    return matrix_u_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_input_v_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_S_IN, input matrix_buffer vector_xi_input,
                                                                        input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    matrix_buffer                 matrix_v_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    matrix_v_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dV(l;s) = summation(di(t;l) · xi(t;s))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int s = 0; s < SIZE_S_IN; s++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_di_int[matrix_index(t, l)], vector_xi_input[matrix_index(t, s)]);
-
-          matrix_v_output[matrix_index(l, s)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_v_output[matrix_index(l, s)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_S_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        for (int s = 0; s < int'(SIZE_S_IN); s++) begin
+          result[matrix_index(l, s)] = fp_add(result[matrix_index(l, s)], fp_mul(delta_t, vector_xi_input[matrix_index(t, s)]));
         end
       end
     end
-
-    return matrix_v_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_input_d_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_M_IN,
                                                                        input tensor_buffer matrix_rho_input, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input, input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    tensor_buffer                 tensor_d_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    tensor_d_output = '0;
-
-    vector_ds_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
-      end
-    end
-
-    // dD(l;i;m) = summation(di(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int m = 0; m < SIZE_M_IN; m++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_di_int[matrix_index(t, l)], matrix_rho_input[tensor_index(t, i, m)]);
-
-            tensor_d_output[tensor_index(l, i, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_d_output[tensor_index(l, i, m)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_M_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int m = 0; m < int'(SIZE_M_IN); m++) begin
+            result[tensor_index(l, i, m)] = fp_add(result[tensor_index(l, i, m)], fp_mul(delta_t, matrix_rho_input[tensor_index(t, i, m)]));
           end
         end
       end
     end
-
-    return tensor_d_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_lstm_input_b_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_a_input, input matrix_buffer vector_i_input,
                                                                        input matrix_buffer vector_s_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    matrix_buffer                 vector_di_int;
-    matrix_buffer                 vector_ds_int;
-    vector_buffer                 vector_b_output;
-
-    // di(t;l) = ds(t;l) o a(t;l) o i(t;l) o (1 - i(t;l))
-
-    vector_ds_int = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_s_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_operation_int              = function_scalar_float_adder(1'b1, ONE_DATA, vector_i_input[matrix_index(t, l)]);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_i_input[matrix_index(t, l)], scalar_operation_int);
-
-        scalar_operation_int              = function_scalar_float_multiplier(vector_a_input[matrix_index(t, l)], scalar_operation_int);
-
-        vector_di_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_ds_int[matrix_index(t, l)], scalar_operation_int);
+    vector_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_s_input[matrix_index(t, l)], vector_s_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, vector_a_input[matrix_index(t, l)]), vector_i_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_i_input[matrix_index(t, l)]));
+        result[l] = fp_add(result[l], delta_t);
       end
     end
-
-    // db(l) = summation(di(t;l))[t in 0 to T]
-
-    vector_b_output = function_vector_summation(SIZE_L_IN, SIZE_T_IN, vector_di_int);
-
-    return vector_b_output;
-
+    return result;
   endfunction
 
   function automatic trainer_output function_model_lstm_input_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_Y_IN, input logic [CONTROL_SIZE-1:0] SIZE_N_IN,
@@ -1460,265 +1053,112 @@ package model_lstm_controller_verilog_pkg;
 
   function automatic matrix_buffer function_model_lstm_output_w_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_x_input,
                                                                         input matrix_buffer vector_h_input, input matrix_buffer vector_a_input, input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    matrix_buffer                 matrix_w_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_w_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
-      end
-    end
-
-    // dW(l;x) = summation(do(t;l) · x(t;x))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int x = 0; x < SIZE_X_IN; x++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_do_int[matrix_index(t, l)], vector_x_input[matrix_index(t, x)]);
-
-          matrix_w_output[matrix_index(l, x)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_w_output[matrix_index(l, x)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_X_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        for (int x = 0; x < int'(SIZE_X_IN); x++) begin
+          result[matrix_index(l, x)] = fp_add(result[matrix_index(l, x)], fp_mul(delta_t, vector_x_input[matrix_index(t, x)]));
         end
       end
     end
-
-    return matrix_w_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_output_k_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_W_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN,
                                                                         input tensor_buffer matrix_r_input, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input, input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    tensor_buffer                 tensor_k_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    tensor_k_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
-      end
-    end
-
-    // dK(l;i;k) = summation(do(t;l) · r(t;i;k))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int k = 0; k < SIZE_W_IN; k++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_do_int[matrix_index(t, l)], matrix_r_input[tensor_index(t, i, k)]);
-
-            tensor_k_output[tensor_index(l, i, k)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_k_output[tensor_index(l, i, k)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_W_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int k = 0; k < int'(SIZE_W_IN); k++) begin
+            result[tensor_index(l, i, k)] = fp_add(result[tensor_index(l, i, k)], fp_mul(delta_t, matrix_r_input[tensor_index(t, i, k)]));
           end
         end
       end
     end
-
-    return tensor_k_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_output_u_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input,
                                                                         input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    matrix_buffer                 matrix_u_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_u_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
-      end
-    end
-
-    // dU(l;m) = summation(do(t+1;l) · h(t;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int m = 0; m < SIZE_L_IN; m++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_do_int[matrix_index(t, l)], vector_h_input[matrix_index(t, m)]);
-
-          matrix_u_output[matrix_index(l, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_u_output[matrix_index(l, m)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        for (int p = 0; p < int'(SIZE_L_IN); p++) begin
+          result[matrix_index(l, p)] = fp_add(result[matrix_index(l, p)], fp_mul(delta_t, vector_h_input[matrix_index(t-1, p)]));
         end
       end
     end
-
-    return matrix_u_output;
-
+    return result;
   endfunction
 
   function automatic matrix_buffer function_model_lstm_output_v_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_S_IN, input matrix_buffer vector_xi_input,
                                                                         input matrix_buffer vector_h_input, input matrix_buffer vector_a_input, input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    matrix_buffer                 matrix_v_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    matrix_v_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
-      end
-    end
-
-    // dV(l;s) = summation(do(t;l) · xi(t;s))[t in 0 to T]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int s = 0; s < SIZE_S_IN; s++) begin
-          scalar_operation_int                = function_scalar_float_multiplier(vector_do_int[matrix_index(t, l)], vector_xi_input[matrix_index(t, s)]);
-
-          matrix_v_output[matrix_index(l, s)] = function_scalar_float_adder(1'b0, scalar_operation_int, matrix_v_output[matrix_index(l, s)]);
+    matrix_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_S_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        for (int s = 0; s < int'(SIZE_S_IN); s++) begin
+          result[matrix_index(l, s)] = fp_add(result[matrix_index(l, s)], fp_mul(delta_t, vector_xi_input[matrix_index(t, s)]));
         end
       end
     end
-
-    return matrix_v_output;
-
+    return result;
   endfunction
 
   function automatic tensor_buffer function_model_lstm_output_d_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input logic [CONTROL_SIZE-1:0] SIZE_R_IN, input logic [CONTROL_SIZE-1:0] SIZE_M_IN,
                                                                         input tensor_buffer matrix_rho_input, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input, input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    tensor_buffer                 tensor_d_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    tensor_d_output = '0;
-
-    vector_dh_int   = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
-      end
-    end
-
-    // dD(l;i;m) = summation(do(t;l) · rho(t;i;m))[t in 0 to T-1]
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        for (int i = 0; i < SIZE_R_IN; i++) begin
-          for (int m = 0; m < SIZE_M_IN; m++) begin
-            scalar_operation_int                   = function_scalar_float_multiplier(vector_do_int[matrix_index(t, l)], matrix_rho_input[tensor_index(t, i, m)]);
-
-            tensor_d_output[tensor_index(l, i, m)] = function_scalar_float_adder(1'b0, scalar_operation_int, tensor_d_output[tensor_index(l, i, m)]);
+    tensor_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE || SIZE_R_IN > CONTROL_SIZE || SIZE_M_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        for (int i = 0; i < int'(SIZE_R_IN); i++) begin
+          for (int m = 0; m < int'(SIZE_M_IN); m++) begin
+            result[tensor_index(l, i, m)] = fp_add(result[tensor_index(l, i, m)], fp_mul(delta_t, matrix_rho_input[tensor_index(t, i, m)]));
           end
         end
       end
     end
-
-    return tensor_d_output;
-
+    return result;
   endfunction
 
   function automatic vector_buffer function_model_lstm_output_b_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN, input matrix_buffer vector_h_input, input matrix_buffer vector_a_input,
                                                                         input matrix_buffer vector_o_input);
-    logic         [DATA_SIZE-1:0] scalar_first_operation_int;
-    logic         [DATA_SIZE-1:0] scalar_second_operation_int;
-    matrix_buffer                 vector_dh_int;
-    matrix_buffer                 vector_do_int;
-    vector_buffer                 vector_b_output;
-
-    // do(t;l) = dh(t;l) o tanh(a(t;l)) o o(t;l) o (1 - o(t;l))
-
-    vector_dh_int = function_trainer_vector_differentiation(SIZE_T_IN, SIZE_L_IN, ONE_DATA, vector_h_input);
-
-    for (int t = 0; t < SIZE_T_IN; t++) begin
-      for (int l = 0; l < SIZE_L_IN; l++) begin
-        scalar_first_operation_int        = function_scalar_float_adder(1'b1, ONE_DATA, vector_o_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(vector_o_input[matrix_index(t, l)], scalar_first_operation_int);
-
-        scalar_second_operation_int       = function_scalar_tanh(vector_a_input[matrix_index(t, l)]);
-
-        scalar_first_operation_int        = function_scalar_float_multiplier(scalar_first_operation_int, scalar_second_operation_int);
-
-        vector_do_int[matrix_index(t, l)] = function_scalar_float_multiplier(vector_dh_int[matrix_index(t, l)], scalar_first_operation_int);
+    vector_buffer result;
+    dnc_word delta_t;
+    result = '0;
+    if (SIZE_T_IN > CONTROL_SIZE || SIZE_L_IN > CONTROL_SIZE) $fatal(1, "Trainer buffer dimension exceeded");
+    for (int t = 1; t < int'(SIZE_T_IN); t++) begin
+      for (int l = 0; l < int'(SIZE_L_IN); l++) begin
+        delta_t = fp_sub(vector_h_input[matrix_index(t, l)], vector_h_input[matrix_index(t-1, l)]);
+        delta_t = fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input[matrix_index(t, l)])), vector_o_input[matrix_index(t, l)]), fp_sub(ONE_DATA, vector_o_input[matrix_index(t, l)]));
+        result[l] = fp_add(result[l], delta_t);
       end
     end
-
-    // db(l) = summation(do(t;l))[t in 0 to T]
-
-    vector_b_output = function_vector_summation(SIZE_L_IN, SIZE_T_IN, vector_do_int);
-
-    return vector_b_output;
-
+    return result;
   endfunction
 
   function automatic trainer_output function_model_lstm_output_trainer(input logic [CONTROL_SIZE-1:0] SIZE_T_IN, input logic [CONTROL_SIZE-1:0] SIZE_X_IN, input logic [CONTROL_SIZE-1:0] SIZE_W_IN, input logic [CONTROL_SIZE-1:0] SIZE_L_IN,

@@ -920,7 +920,9 @@ package accelerator_core_vhdl_pkg is
   component accelerator_top is
     generic (
       DATA_SIZE    : integer := 64;
-      CONTROL_SIZE : integer := 4
+      CONTROL_SIZE : integer := 4;
+      USE_LSTM     : boolean := false;
+      STORAGE_BITS : natural range 0 to 8 := 0
       );
     port (
       -- GLOBAL
@@ -1018,6 +1020,73 @@ package accelerator_core_vhdl_pkg is
   subtype dnc_word is std_logic_vector(63 downto 0);
   type dnc_buffer is array (natural range <>) of dnc_word;
 
+  subtype magnitude is unsigned(63 downto 0);
+  constant unit_q : magnitude := x"0040000000000000";
+
+  -- -ln(1 - 2**(-i)) in Q10.54. Each rotation uses one shift and subtraction.
+  type log_table is array (1 to 54) of magnitude;
+  constant step_q : log_table := (
+     1 => x"002C5C85FDF473DE",
+     2 => x"001269621134DB92",
+     3 => x"00088BC74113F23E",
+     4 => x"000421662D678E82",
+     5 => x"0002082BB13CE888",
+     6 => x"0001020565893584",
+     7 => x"00008080ABAC46F4",
+     8 => x"000040201565622D",
+     9 => x"0000200802ABAB11",
+    10 => x"0000100200556559",
+    11 => x"00000800800AABAB",
+    12 => x"0000040020015565",
+    13 => x"0000020008002AAC",
+    14 => x"0000010002000555",
+    15 => x"00000080008000AB",
+    16 => x"0000004000200015",
+    17 => x"0000002000080003",
+    18 => x"0000001000020000",
+    19 => x"0000000800008000",
+    20 => x"0000000400002000",
+    21 => x"0000000200000800",
+    22 => x"0000000100000200",
+    23 => x"0000000080000080",
+    24 => x"0000000040000020",
+    25 => x"0000000020000008",
+    26 => x"0000000010000002",
+    27 => x"0000000008000000",
+    28 => x"0000000004000000",
+    29 => x"0000000002000000",
+    30 => x"0000000001000000",
+    31 => x"0000000000800000",
+    32 => x"0000000000400000",
+    33 => x"0000000000200000",
+    34 => x"0000000000100000",
+    35 => x"0000000000080000",
+    36 => x"0000000000040000",
+    37 => x"0000000000020000",
+    38 => x"0000000000010000",
+    39 => x"0000000000008000",
+    40 => x"0000000000004000",
+    41 => x"0000000000002000",
+    42 => x"0000000000001000",
+    43 => x"0000000000000800",
+    44 => x"0000000000000400",
+    45 => x"0000000000000200",
+    46 => x"0000000000000100",
+    47 => x"0000000000000080",
+    48 => x"0000000000000040",
+    49 => x"0000000000000020",
+    50 => x"0000000000000010",
+    51 => x"0000000000000008",
+    52 => x"0000000000000004",
+    53 => x"0000000000000002",
+    54 => x"0000000000000001"
+    );
+
+  type dnc_operation is (DNC_IDLE, DNC_FETCH, DNC_ADD, DNC_SUB, DNC_MUL, DNC_DIV, DNC_SQRT, DNC_EXP, DNC_LOG);
+  function exponent(a : dnc_word) return natural;
+  function fraction(a : dnc_word) return unsigned;
+  function pack_word(sign_bit : std_logic; power : integer; value : magnitude) return dnc_word;
+  function select_sign(a, negative, positive_value : dnc_word) return dnc_word;
   function fp_less(a, b : dnc_word) return boolean;
   function fp_add(a, b : dnc_word) return dnc_word;
   function fp_sub(a, b : dnc_word) return dnc_word;
@@ -1032,8 +1101,11 @@ end package;
 
 package body accelerator_core_vhdl_pkg is
 
-  subtype magnitude is unsigned(63 downto 0);
-  constant unit_q : magnitude := x"0040000000000000";
+  function select_sign(a, negative, positive_value : dnc_word) return dnc_word is
+  begin
+    if a(63) = '1' then return negative; end if;
+    return positive_value;
+  end function;
 
   function fp_less(a, b : dnc_word) return boolean is
   begin
@@ -1061,10 +1133,11 @@ package body accelerator_core_vhdl_pkg is
       mantissa := shift_right(mantissa, 1);
       e := e + 1;
     end if;
-    for i in 0 to 54 loop
-      if mantissa(55) = '0' then
-        mantissa := shift_left(mantissa, 1);
-        e := e - 1;
+    -- Six normalization stages instead of a chain of 55 shifts.
+    for i in 5 downto 0 loop
+      if shift_right(mantissa, 56 - 2**i) = 0 then
+        mantissa := shift_left(mantissa, 2**i);
+        e := e - 2**i;
       end if;
     end loop;
     if mantissa(2) = '1' and (mantissa(3) or mantissa(1) or mantissa(0)) = '1' then
@@ -1158,64 +1231,6 @@ package body accelerator_core_vhdl_pkg is
     return pack_word('0', (exponent(a)+1023)/2, root);
   end function;
 
-  -- -ln(1 - 2**(-i)) in Q10.54. Each rotation uses one shift and subtraction.
-  type log_table is array (1 to 54) of magnitude;
-  constant step_q : log_table := (
-     1 => x"002C5C85FDF473DE",
-     2 => x"001269621134DB92",
-     3 => x"00088BC74113F23E",
-     4 => x"000421662D678E82",
-     5 => x"0002082BB13CE888",
-     6 => x"0001020565893584",
-     7 => x"00008080ABAC46F4",
-     8 => x"000040201565622D",
-     9 => x"0000200802ABAB11",
-    10 => x"0000100200556559",
-    11 => x"00000800800AABAB",
-    12 => x"0000040020015565",
-    13 => x"0000020008002AAC",
-    14 => x"0000010002000555",
-    15 => x"00000080008000AB",
-    16 => x"0000004000200015",
-    17 => x"0000002000080003",
-    18 => x"0000001000020000",
-    19 => x"0000000800008000",
-    20 => x"0000000400002000",
-    21 => x"0000000200000800",
-    22 => x"0000000100000200",
-    23 => x"0000000080000080",
-    24 => x"0000000040000020",
-    25 => x"0000000020000008",
-    26 => x"0000000010000002",
-    27 => x"0000000008000000",
-    28 => x"0000000004000000",
-    29 => x"0000000002000000",
-    30 => x"0000000001000000",
-    31 => x"0000000000800000",
-    32 => x"0000000000400000",
-    33 => x"0000000000200000",
-    34 => x"0000000000100000",
-    35 => x"0000000000080000",
-    36 => x"0000000000040000",
-    37 => x"0000000000020000",
-    38 => x"0000000000010000",
-    39 => x"0000000000008000",
-    40 => x"0000000000004000",
-    41 => x"0000000000002000",
-    42 => x"0000000000001000",
-    43 => x"0000000000000800",
-    44 => x"0000000000000400",
-    45 => x"0000000000000200",
-    46 => x"0000000000000100",
-    47 => x"0000000000000080",
-    48 => x"0000000000000040",
-    49 => x"0000000000000020",
-    50 => x"0000000000000010",
-    51 => x"0000000000000008",
-    52 => x"0000000000000004",
-    53 => x"0000000000000002",
-    54 => x"0000000000000001"
-    );
 
   function decay_q(a : dnc_word) return magnitude is
     variable residual, result : magnitude;

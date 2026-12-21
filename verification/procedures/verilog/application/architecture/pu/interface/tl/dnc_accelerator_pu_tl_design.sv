@@ -5,7 +5,8 @@ package dnc_accelerator_pu_tl_data;
   import dnc_accelerator_pu_steps::*;
   // A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   // A[35:32] overrides the full mask for PutPartial or Get. A[36] injects corruption.
-  localparam int BUS_COUNT = 56;
+  // A[38:37] selects word, byte or halfword.
+  localparam int BUS_COUNT = 62;
   localparam int COUNT = BUS_COUNT + DNC_STEPS + ARCH_COUNT;
   localparam int TOLERANCE = 0;
 
@@ -69,6 +70,12 @@ package dnc_accelerator_pu_tl_data;
       53: return {1'b1, 64'h0000000000000078, 64'h0000000000000001, 64'h0000000000000000, 1'b1};
       54: return {1'b0, 64'h0000000000000078, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
       55: return {1'b0, 64'h0000000000000030, 64'h0000000000000000, 64'h0000000000001357, 1'b0};
+      56: return {1'b1, 64'h0000002200000071, 64'h000000000000aa00, 64'h0000000000000000, 1'b0};
+      57: return {1'b0, 64'h0000002200000071, 64'h0000000000000000, 64'h0000000011adaaef, 1'b0};
+      58: return {1'b1, 64'h0000004c00000072, 64'h00000000beef0000, 64'h0000000000000000, 1'b0};
+      59: return {1'b0, 64'h0000004c00000072, 64'h0000000000000000, 64'h00000000beefaaef, 1'b0};
+      60: return {1'b1, 64'h0000002400000071, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
+      61: return {1'b0, 64'h0000000000000070, 64'h0000000000000000, 64'h00000000beefaaef, 1'b0};
       default: $fatal(1, "Invalid tl vector %0d", index);
     endcase
   endfunction
@@ -81,6 +88,7 @@ module dnc_accelerator_pu_tl_design (
   output logic [63:0] result,
   output logic flag
 );
+  wire [2:0] size = a[38:37] == 1 ? 3'd0 : a[38:37] == 2 ? 3'd1 : 3'd2;
   wire a_ready;
   wire d_valid;
   wire [2:0] d_opcode;
@@ -99,13 +107,17 @@ module dnc_accelerator_pu_tl_design (
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
 
-  accelerator_pu_tl dut (
+  accelerator_pu_tl
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .clk(clk),
     .rst(!rst_n),
     .a_valid(phase == 1),
     .a_opcode(!op ? 3'd4 : lanes == 4'hf ? 3'd0 : 3'd1),
     .a_param(3'b0),
-    .a_size(3'd2),
+    .a_size(size),
     .a_source(4'd3),
     .a_address(a[31:0]),
     .a_mask(lanes),
@@ -142,7 +154,7 @@ module dnc_accelerator_pu_tl_design (
       end else if (phase == 3) begin
         if (d_valid !== 1 || response !== held || d_param !== 0 || d_sink !== 0)
           $fatal(1, "Invalid or unstable TileLink D channel");
-        if (d_source !== 3 || d_opcode !== (op ? 0 : 1) || d_size !== 2 || d_corrupt !== (d_denied && !op))
+        if (d_source !== 3 || d_opcode !== (op ? 0 : 1) || d_size !== size || d_corrupt !== (d_denied && !op))
           $fatal(1, "Invalid TileLink response");
         flag <= d_denied;
         result <= d_data;

@@ -41,7 +41,8 @@
 // TileLink-UL. One outstanding Get, PutFullData or PutPartialData.
 module accelerator_pu_tl #(
   parameter ENABLE_ACCELERATOR_TOP = 1'b1,
-  parameter [31:0] BASE_ADDR = 32'h00000000
+  parameter [31:0] BASE_ADDR = 32'h00000000,
+  parameter USE_LSTM = 1'b0
 ) (
   input  wire clk,
   input  wire rst,
@@ -126,7 +127,8 @@ module accelerator_pu_tl #(
   end
 
   accelerator_pu #(
-    .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP)
+    .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP),
+    .USE_LSTM(USE_LSTM)
   ) registers (
     .clk(clk), .rst_n(rst_n), .access_en(access_en), .wr(wr),
     .addr(addr), .wdata(wdata), .strb(strb), .rdata(rdata), .error(error), .irq(irq)

@@ -5,9 +5,11 @@ use work.dnc_accelerator_vectors.all;
 use work.dnc_accelerator_soc_ahb4_data.all;
 
 entity dnc_accelerator_soc_ahb4_tasks_testbench is
+  generic (USE_LSTM : boolean := false);
 end entity;
 
 architecture sim of dnc_accelerator_soc_ahb4_tasks_testbench is
+  constant vectors : vector_array_t := test_vectors(USE_LSTM);
   signal clk, rst_n, start : std_logic := '0';
   signal ready : std_logic;
   signal request : request_t := idle;
@@ -16,6 +18,7 @@ architecture sim of dnc_accelerator_soc_ahb4_tasks_testbench is
 begin
   clock_i : entity work.dnc_accelerator_soc_tasks_clock port map (finished, clk);
   fixture : entity work.dnc_accelerator_soc_ahb4_design
+    generic map (USE_LSTM => USE_LSTM)
     port map (clk, rst_n, start, request.op, request.a, request.b, ready, actual.result, actual.flag);
 
   stimulus : process

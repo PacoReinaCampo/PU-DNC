@@ -55,7 +55,8 @@ use ieee.numeric_std.all;
 
 entity model_pu is
   generic (
-    ENABLE_ACCELERATOR_TOP : boolean := true
+    ENABLE_ACCELERATOR_TOP : boolean := true;
+    USE_LSTM : boolean := false
     );
   port (
     clk, rst_n, access_en, wr : in std_logic;
@@ -244,6 +245,7 @@ begin
 
   dnc : if ENABLE_ACCELERATOR_TOP generate
     core : entity work.model_top
+      generic map (USE_LSTM => USE_LSTM)
       port map (
         CLK => clk,
         RST => core_rst_n,

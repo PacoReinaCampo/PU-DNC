@@ -1,9 +1,18 @@
 TOP := dnc_accelerator_pu_wb_osvvm_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -gUSE_LSTM=true
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 OSVVM ?= ../../../../../../../../../../../../Peripheral/MPSoC-NoC/verification/osvvm/src
 export OSVVM
 OSVVM_FILES := $(addsuffix .vhd,OsvvmScriptSettingsPkg TextUtilPkg ResolutionPkg NamePkg OsvvmGlobalPkg VendorCovApiPkg TranscriptPkg AlertLogPkg NameStorePkg MessageListPkg SortListPkg_int RandomBasePkg RandomPkg RandomProcedurePkg CoveragePkg OsvvmScriptSettingsPkg_default)
 GHDL ?= $(or $(GHDL_OSVVM),$(shell command -v ghdl-llvm || echo ghdl))
 export GHDL
+# GHDL 1.0 mcode cannot elaborate OSVVM protected coverage objects.
+NATIVE_BINS ?= $(shell $(GHDL) --version | grep -qi mcode && echo false || echo true)
+export NATIVE_BINS
 
 .PHONY: all build simulate test check clean
 all: simulate
@@ -23,11 +32,12 @@ check:
 
 test: DUMP_FLAGS := --wave=system.ghw
 build: check
+	rm -f work-obj08.cf
 	sh system.g
 	$(GHDL) -e --std=08 -frelaxed $(TOP)
 
 simulate: build
-	$(GHDL) -r --std=08 -frelaxed $(TOP) --assert-level=error --ieee-asserts=disable-at-0 $(DUMP_FLAGS) > system.log || { cat system.log; exit 1; }
+	$(GHDL) -r --std=08 -frelaxed $(TOP) $(CONTROLLER) -gnative_bins=$(NATIVE_BINS) --assert-level=error --ieee-asserts=disable-at-0 $(DUMP_FLAGS) > system.log || { cat system.log; exit 1; }
 	@cat system.log
 	@grep -q 'PASS ' system.log && ! grep -Eq 'Fatal:|Failure:|FATAL_ERROR|ERROR:|assertion failure|UVM_(FATAL|ERROR) +: +[1-9]' system.log
 

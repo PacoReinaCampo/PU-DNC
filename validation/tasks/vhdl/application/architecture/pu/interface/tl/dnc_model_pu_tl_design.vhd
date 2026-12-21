@@ -8,7 +8,7 @@ package dnc_model_pu_tl_data is
   -- A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   -- A[35:32] overrides the full mask for PutPartial or Get. A[36] injects corruption.
   constant tolerance : natural := 0;
-  constant vectors : vector_array_t := vector_array_t'(
+  constant bus_vectors : vector_array_t := vector_array_t'(
     (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
     (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')),
     (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')),
@@ -65,14 +65,23 @@ package dnc_model_pu_tl_data is
     (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')),
     (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')),
     (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0'))
-  ) & dnc_steps(false) & arch_steps(false);
+  );
+  function test_vectors(use_lstm : boolean) return vector_array_t;
 end package;
+
+package body dnc_model_pu_tl_data is
+  function test_vectors(use_lstm : boolean) return vector_array_t is
+  begin
+    return bus_vectors & dnc_steps(false, use_lstm) & arch_steps(false);
+  end function;
+end package body;
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity dnc_model_pu_tl_design is
+  generic (USE_LSTM : boolean := false);
   port (
     clk, rst_n, start, op : in std_logic;
     a, b : in std_logic_vector(63 downto 0);
@@ -109,6 +118,7 @@ begin
   opcode <= "100" when op = '0' else "000" when lanes = x"F" else "001";
 
   dut : entity work.model_pu_tl
+    generic map (USE_LSTM => USE_LSTM)
     port map (
       clk => clk,
       rst => not rst_n,

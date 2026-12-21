@@ -9,3 +9,5 @@ GHDL=${GHDL:-ghdl}
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../verification/tasks/vhdl/library/dnc_accelerator_vectors.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../verification/tasks/vhdl/application/intelligence/dnc_accelerator_intelligence_design.vhd
 "$GHDL" -a --std=08 -frelaxed ../../../../../../../../verification/tasks/vhdl/library/intelligence/dnc_accelerator_intelligence_tasks_testbench.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../rtl/vhdl/code/intelligence/training/pnn/accelerator_trainer.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../verification/tasks/vhdl/library/intelligence/training/linear/accelerator_trainer_linear_testbench.vhd

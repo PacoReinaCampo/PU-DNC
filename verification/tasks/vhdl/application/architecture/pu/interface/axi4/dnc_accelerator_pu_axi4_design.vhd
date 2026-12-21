@@ -7,8 +7,9 @@ use work.dnc_accelerator_pu_steps.all;
 package dnc_accelerator_pu_axi4_data is
   -- A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   -- A[35:32] overrides WSTRB. Bits 36, 37 and 38 select W before AW, two beats and WRAP.
+  -- Bit 39 selects FIXED bursts. Bit 40 requests an unsupported halfword.
   constant tolerance : natural := 0;
-  constant vectors : vector_array_t := vector_array_t'(
+  constant bus_vectors : vector_array_t := vector_array_t'(
     (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
     (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')),
     (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')),
@@ -67,15 +68,30 @@ package dnc_accelerator_pu_axi4_data is
     (('0', x"0000000000000074", x"0000000000000000"), (x"0000000088776655", '0')),
     (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')),
     (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0'))
-  ) & dnc_steps(false) & arch_steps(false);
+    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')),
+    (('1', x"000000A000000070", x"DEADBEEF11223344"), (x"0000000000000000", '0')),
+    (('0', x"000000A000000070", x"0000000000000000"), (x"DEADBEEFDEADBEEF", '0')),
+    (('0', x"0000000000000074", x"0000000000000000"), (x"0000000088776655", '0')),
+    (('1', x"0000010000000070", x"0000000000000000"), (x"0000000000000000", '1')),
+    (('0', x"0000010000000070", x"0000000000000000"), (x"0000000000000000", '1')),
+    (('0', x"0000000000000070", x"0000000000000000"), (x"00000000DEADBEEF", '0'))
+  );
+  function test_vectors(use_lstm : boolean) return vector_array_t;
 end package;
+
+package body dnc_accelerator_pu_axi4_data is
+  function test_vectors(use_lstm : boolean) return vector_array_t is
+  begin
+    return bus_vectors & dnc_steps(false, use_lstm) & arch_steps(false);
+  end function;
+end package body;
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity dnc_accelerator_pu_axi4_design is
+  generic (USE_LSTM : boolean := false);
   port (
     clk, rst_n, start, op : in std_logic;
     a, b : in std_logic_vector(63 downto 0);
@@ -101,6 +117,7 @@ architecture sim of dnc_accelerator_pu_axi4_design is
   type phase_t is (idle, send_aw, send_w, send_ar, stall_rsp, accept_rsp);
   signal phase : phase_t := idle;
   signal aw, ar, wd, accept_b, accept_r, second, last, data_first, two_beats : std_logic;
+  signal size : std_logic_vector(2 downto 0);
   signal burst : std_logic_vector(1 downto 0);
   signal lanes : std_logic_vector(3 downto 0);
   signal payload : std_logic_vector(31 downto 0);
@@ -111,7 +128,8 @@ begin
   lanes <= x"F" when a(35 downto 32) = x"0" else a(35 downto 32);
   data_first <= a(36);
   two_beats <= a(37);
-  burst <= "10" when a(38) = '1' else "01";
+  size <= "001" when a(40) = '1' else "010";
+  burst <= "10" when a(38) = '1' else "00" when a(39) = '1' else "01";
   last <= not two_beats or second;
   payload <= b(63 downto 32) when second = '1' else b(31 downto 0);
   response <= bid & bresp & '0' & x"00000000" when op = '1' else rid & rresp & rlast & rdata;
@@ -122,13 +140,14 @@ begin
   accept_r <= not op when phase = accept_rsp else '0';
 
   dut : entity work.accelerator_pu_axi4
+    generic map (USE_LSTM => USE_LSTM)
     port map (
       aclk => clk,
       aresetn => rst_n,
       awid => x"5",
       awaddr => a(31 downto 0),
       awlen => "0000000" & two_beats,
-      awsize => "010",
+      awsize => size,
       awburst => burst,
       awlock => '0',
       awcache => "0000",
@@ -149,7 +168,7 @@ begin
       arid => x"7",
       araddr => a(31 downto 0),
       arlen => "0000000" & two_beats,
-      arsize => "010",
+      arsize => size,
       arburst => burst,
       arlock => '0',
       arcache => "0000",

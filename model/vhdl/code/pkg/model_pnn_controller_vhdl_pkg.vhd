@@ -42,6 +42,7 @@ use ieee.numeric_std.all;
 
 use work.model_arithmetic_vhdl_pkg.all;
 use work.model_math_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 package model_pnn_controller_vhdl_pkg is
   ------------------------------------------------------------------------------
@@ -320,33 +321,16 @@ package body model_pnn_controller_vhdl_pkg is
 
     vector_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_output : matrix_buffer;
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
   begin
-    -- Data Inputs
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        if (t = 0) then
-          vector_output(t, l) := ZERO_DATA;
-        else
-          scalar_operation_int := function_scalar_float_adder (
-            OPERATION => '1',
-
-            scalar_a_input => vector_input(t, l),
-            scalar_b_input => vector_input(t-1, l)
-            );
-
-          vector_output(t, l) := function_scalar_float_multiplier (
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => LENGTH_IN
-            );
-        end if;
+        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t-1, l)), LENGTH_IN);
       end loop;
     end loop;
-
-    return vector_output;
+    return result;
   end function function_trainer_vector_differentiation;
 
   function function_trainer_matrix_differentiation (
@@ -358,35 +342,18 @@ package body model_pnn_controller_vhdl_pkg is
 
     matrix_input : tensor_buffer
     ) return tensor_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable matrix_output : tensor_buffer;
+    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
   begin
-    -- Data Inputs
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
         for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          if (t = 0) then
-            matrix_output(t, i, l) := ZERO_DATA;
-          else
-            scalar_operation_int := function_scalar_float_adder (
-              OPERATION => '1',
-
-              scalar_a_input => matrix_input(t, i, l),
-              scalar_b_input => matrix_input(t-1, i, l)
-              );
-
-            matrix_output(t, i, l) := function_scalar_float_multiplier (
-              scalar_a_input => scalar_operation_int,
-              scalar_b_input => LENGTH_IN
-              );
-          end if;
+          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t-1, i, l)), LENGTH_IN);
         end loop;
       end loop;
     end loop;
-
-    return matrix_output;
+    return result;
   end function function_trainer_matrix_differentiation;
 
   ------------------------------------------------------------------------------
@@ -513,47 +480,20 @@ package body model_pnn_controller_vhdl_pkg is
     vector_x_input : matrix_buffer;
     vector_h_input : matrix_buffer
     ) return matrix_buffer is
-
-    variable scalar_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
-
-    variable vector_dh_int : matrix_buffer;
-
-    variable matrix_w_output : matrix_buffer;
-
+    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+    variable delta_t : dnc_word;
   begin
-
-    -- dW(l;x) = summation(d*(t;l) · x(t;x))[t in 0 to T]
-
-    matrix_w_output := (others => (others => ZERO_DATA));
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
         for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
-          scalar_operation_int := function_scalar_float_multiplier (
-            scalar_a_input => vector_dh_int(t, l),
-            scalar_b_input => vector_x_input(t, x)
-            );
-
-          matrix_w_output(l, x) := function_scalar_float_adder (
-            OPERATION => '0',
-
-            scalar_a_input => scalar_operation_int,
-            scalar_b_input => matrix_w_output(l, x)
-            );
+          result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
         end loop;
       end loop;
     end loop;
-
-    return matrix_w_output;
+    return result;
   end function function_model_pnn_w_trainer;
 
   function function_model_pnn_b_trainer (
@@ -562,38 +502,18 @@ package body model_pnn_controller_vhdl_pkg is
 
     vector_h_input : matrix_buffer
     ) return vector_buffer is
-
-    variable vector_dh_int : matrix_buffer;
-
-    variable vector_b_output : vector_buffer;
-
+    variable result : vector_buffer := (others => ZERO_DATA);
+    variable delta_t : dnc_word;
   begin
-
-    -- db(l) = summation(d*(t+1;l))[t in 0 to T]
-
-    vector_b_output := (others => ZERO_DATA);
-
-    vector_dh_int := function_trainer_vector_differentiation (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-
-      LENGTH_IN => ONE_DATA,
-
-      vector_input => vector_h_input
-      );
-
-    for t in 0 to to_integer(unsigned(SIZE_T_IN))-1 loop
+    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+      report "Trainer buffer dimension exceeded" severity failure;
+    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
       for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        vector_b_output(l) := function_scalar_float_adder (
-          OPERATION => '0',
-
-          scalar_a_input => vector_dh_int(t, l),
-          scalar_b_input => vector_b_output(l)
-          );
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+        result(l) := fp_add(result(l), delta_t);
       end loop;
     end loop;
-
-    return vector_b_output;
+    return result;
   end function function_model_pnn_b_trainer;
 
   function function_model_pnn_trainer (

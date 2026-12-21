@@ -3,6 +3,9 @@ setlocal
 cd /d "%~dp0"
 call "..\..\..\..\..\..\..\..\..\settings64_ghdl.bat"
 set "top=dnc_model_soc_apb4_osvvm_testbench"
+set "controller="
+if not defined USE_LSTM set "USE_LSTM=0"
+if "%USE_LSTM%"=="1" (set "controller=-gUSE_LSTM=true") else if not "%USE_LSTM%"=="0" exit /b 1
 if defined GHDL_OSVVM set "GHDL=%GHDL_OSVVM%"
 if not defined GHDL set "GHDL=ghdl"
 if not defined OSVVM set "OSVVM=..\..\..\..\..\..\..\..\..\..\..\..\Peripheral\MPSoC-NoC\verification\osvvm\src"
@@ -13,7 +16,7 @@ for /f "tokens=5" %%F in (system.g) do (
   if "%%~xF"==".vhd" "%GHDL%" -a --std=08 -frelaxed "%%F" || exit /b 1
 )
 "%GHDL%" -e --std=08 -frelaxed %top% || exit /b 1
-"%GHDL%" -r --std=08 -frelaxed %top% --assert-level=error --ieee-asserts=disable-at-0 --wave=system.ghw > system.log || exit /b 1
+"%GHDL%" -r --std=08 -frelaxed %top% %controller% --assert-level=error --ieee-asserts=disable-at-0 --wave=system.ghw > system.log || exit /b 1
 type system.log
 findstr /c:"PASS " system.log >nul || exit /b 1
 findstr /c:"Fatal:" /c:"Failure:" /c:"ERROR:" /c:"FATAL_ERROR" /r /c:"UVM_ERROR *: *[1-9]" /c:"UVM_FATAL *: *[1-9]" system.log >nul && exit /b 1

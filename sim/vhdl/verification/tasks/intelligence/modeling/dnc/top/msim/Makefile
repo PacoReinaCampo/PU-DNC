@@ -1,4 +1,10 @@
 TOP := dnc_accelerator_intelligence_tasks_testbench
+USE_LSTM ?= 0
+ifeq ($(USE_LSTM),1)
+CONTROLLER := -gUSE_LSTM=true
+else ifneq ($(USE_LSTM),0)
+$(error USE_LSTM must be 0 or 1)
+endif
 SETTINGS := ../../../../../../../../../settings64_msim.sh
 export PATH := $(shell . "$(SETTINGS)" && printf '%s' "$$PATH")
 
@@ -22,7 +28,7 @@ build: check
 	vcom -2008 -f system.f
 
 simulate: build
-	vsim -c -onfinish stop -l system.log work.$(TOP) -do "onerror {quit -code 1}; run -all; quit -code 0"
+	vsim -c $(CONTROLLER) -onfinish stop -l system.log work.$(TOP) -do "onerror {quit -code 1}; run -all; quit -code 0"
 	@grep -q 'PASS ' system.log && ! grep -Eq 'Fatal:|Failure:|FATAL_ERROR|ERROR:|assertion failure|UVM_(FATAL|ERROR) +: +[1-9]' system.log
 
 clean:

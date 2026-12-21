@@ -5,7 +5,8 @@ package dnc_accelerator_pu_axi4_data;
   import dnc_accelerator_pu_steps::*;
   // A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   // A[35:32] overrides WSTRB. Bits 36, 37 and 38 select W before AW, two beats and WRAP.
-  localparam int BUS_COUNT = 59;
+  // Bit 39 selects FIXED bursts. Bit 40 requests an unsupported halfword.
+  localparam int BUS_COUNT = 65;
   localparam int COUNT = BUS_COUNT + DNC_STEPS + ARCH_COUNT;
   localparam int TOLERANCE = 0;
 
@@ -72,6 +73,12 @@ package dnc_accelerator_pu_axi4_data;
       56: return {1'b1, 64'h0000000000000078, 64'h0000000000000001, 64'h0000000000000000, 1'b1};
       57: return {1'b0, 64'h0000000000000078, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
       58: return {1'b0, 64'h0000000000000030, 64'h0000000000000000, 64'h0000000000001357, 1'b0};
+      59: return {1'b1, 64'h000000a000000070, 64'hdeadbeef11223344, 64'h0000000000000000, 1'b0};
+      60: return {1'b0, 64'h000000a000000070, 64'h0000000000000000, 64'hdeadbeefdeadbeef, 1'b0};
+      61: return {1'b0, 64'h0000000000000074, 64'h0000000000000000, 64'h0000000088776655, 1'b0};
+      62: return {1'b1, 64'h0000010000000070, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
+      63: return {1'b0, 64'h0000010000000070, 64'h0000000000000000, 64'h0000000000000000, 1'b1};
+      64: return {1'b0, 64'h0000000000000070, 64'h0000000000000000, 64'h00000000deadbeef, 1'b0};
       default: $fatal(1, "Invalid axi4 vector %0d", index);
     endcase
   endfunction
@@ -106,19 +113,23 @@ module dnc_accelerator_pu_axi4_design (
   logic second;
   wire data_first = a[36];
   wire two_beats = a[37];
-  wire [1:0] burst = a[38] ? 2'd2 : 2'd1;
+  wire [1:0] burst = a[38] ? 2'd2 : a[39] ? 2'd0 : 2'd1;
   wire last = !two_beats || second;
   wire [38:0] response = op ? {bid, bresp, 33'b0} : {rid, rresp, rlast, rdata};
   logic [38:0] held;
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
-  accelerator_pu_axi4 dut (
+  accelerator_pu_axi4
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .aclk(clk),
     .aresetn(rst_n),
     .awid(4'd5),
     .awaddr(a[31:0]),
     .awlen({7'b0, two_beats}),
-    .awsize(3'd2),
+    .awsize(a[40] ? 3'd1 : 3'd2),
     .awburst(burst),
     .awlock(1'b0),
     .awcache(4'b0),
@@ -139,7 +150,7 @@ module dnc_accelerator_pu_axi4_design (
     .arid(4'd7),
     .araddr(a[31:0]),
     .arlen({7'b0, two_beats}),
-    .arsize(3'd2),
+    .arsize(a[40] ? 3'd1 : 3'd2),
     .arburst(burst),
     .arlock(1'b0),
     .arcache(4'b0),

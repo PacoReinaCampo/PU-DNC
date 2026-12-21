@@ -38,157 +38,119 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.model_math_pkg.all;
-use work.model_dnc_core_pkg.all;
-use work.model_write_heads_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_write_heads_testbench is
-  generic (
-    -- SYSTEM-SIZE
-    DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64;
+end entity;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
-
-    -- FUNCTIONALITY
-    ENABLE_DNC_WRITE_HEADS_TEST   : boolean := false;
-    ENABLE_DNC_WRITE_HEADS_CASE_0 : boolean := false;
-    ENABLE_DNC_WRITE_HEADS_CASE_1 : boolean := false
-    );
-end model_write_heads_testbench;
-
-architecture model_write_heads_testbench_architecture of model_write_heads_testbench is
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
-
-  -- WRITE HEADS
-  -- CONTROL
-  signal start_write_heads : std_logic;
-  signal ready_WRITE_HEADS : std_logic;
-
-  signal xi_in_enable_write_heads : std_logic;
-
-  signal xi_out_enable_write_heads : std_logic;
-
-  signal k_out_enable_write_heads : std_logic;
-  signal e_out_enable_write_heads : std_logic;
-  signal v_out_enable_write_heads : std_logic;
-
-  -- DATA
-  signal size_s_in_write_heads : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_write_heads : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal xi_in_write_heads : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal k_out_write_heads    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_out_write_heads : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal e_out_write_heads    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_out_write_heads    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal ga_out_write_heads   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal gw_out_write_heads   : std_logic_vector(DATA_SIZE-1 downto 0);
-
+architecture test of model_write_heads_testbench is
+  -- Write and allocation gates, data, erase, strength and keys in XI order.
+  signal CLK, RST, START, valid : std_logic := '0';
+  signal sample_in : dnc_word := (others => '0');
+  signal dut0_ready : std_logic;
+  signal dut0_k_out_enable : std_logic;
+  signal dut0_e_out_enable : std_logic;
+  signal dut0_v_out_enable : std_logic;
+  signal dut0_k_out : dnc_word;
+  signal dut0_beta_out : dnc_word;
+  signal dut0_e_out : dnc_word;
+  signal dut0_v_out : dnc_word;
+  signal dut0_ga_out : dnc_word;
+  signal dut0_gw_out : dnc_word;
 begin
+  CLK <= not CLK after 5 ns;
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  dut0 : entity work.model_write_heads port map (
+    CLK => CLK,
+    RST => RST,
+    START => START,
+    READY => dut0_ready,
+    XI_IN_ENABLE => valid,
+    XI_OUT_ENABLE => open,
+    K_OUT_ENABLE => dut0_k_out_enable,
+    E_OUT_ENABLE => dut0_e_out_enable,
+    V_OUT_ENABLE => dut0_v_out_enable,
+    SIZE_S_IN => x"9",
+    SIZE_W_IN => x"2",
+    XI_IN => sample_in,
+    K_OUT => dut0_k_out,
+    BETA_OUT => dut0_beta_out,
+    E_OUT => dut0_e_out,
+    V_OUT => dut0_v_out,
+    GA_OUT => dut0_ga_out,
+    GW_OUT => dut0_gw_out
+  );
 
-  -- STIMULUS
-  write_heads_stimulus : model_write_heads_stimulus
-    generic map (
-      -- SYSTEM-SIZE
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE,
-
-      X => X,
-      Y => Y,
-      N => N,
-      W => W,
-      L => L,
-      R => R
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- WRITE HEADS
-      -- CONTROL
-      DNC_WRITE_HEADS_START => start_write_heads,
-      DNC_WRITE_HEADS_READY => ready_WRITE_HEADS,
-
-      DNC_WRITE_HEADS_XI_IN_ENABLE => xi_in_enable_write_heads,
-
-      DNC_WRITE_HEADS_XI_OUT_ENABLE => xi_out_enable_write_heads,
-
-      DNC_WRITE_HEADS_K_OUT_ENABLE => k_out_enable_write_heads,
-      DNC_WRITE_HEADS_E_OUT_ENABLE => e_out_enable_write_heads,
-      DNC_WRITE_HEADS_V_OUT_ENABLE => v_out_enable_write_heads,
-
-      -- DATA
-      DNC_WRITE_HEADS_SIZE_S_IN => size_s_in_write_heads,
-      DNC_WRITE_HEADS_SIZE_W_IN => size_w_in_write_heads,
-
-      DNC_WRITE_HEADS_XI_IN => xi_in_write_heads,
-
-      DNC_WRITE_HEADS_K_OUT    => k_out_write_heads,
-      DNC_WRITE_HEADS_BETA_OUT => beta_out_write_heads,
-      DNC_WRITE_HEADS_E_OUT    => e_out_write_heads,
-      DNC_WRITE_HEADS_V_OUT    => v_out_write_heads,
-      DNC_WRITE_HEADS_GA_OUT   => ga_out_write_heads,
-      DNC_WRITE_HEADS_GW_OUT   => gw_out_write_heads
-      );
-
-  -- WRITE HEADS
-  model_write_heads_test : if (ENABLE_DNC_WRITE_HEADS_TEST) generate
-    WRITE_HEADS : model_write_heads
-      generic map (
-        DATA_SIZE    => DATA_SIZE,
-        CONTROL_SIZE => CONTROL_SIZE
-        )
-      port map (
-        -- GLOBAL
-        CLK => CLK,
-        RST => RST,
-
-        -- CONTROL
-        START => start_write_heads,
-        READY => ready_WRITE_HEADS,
-
-        XI_IN_ENABLE => xi_in_enable_write_heads,
-
-        XI_OUT_ENABLE => xi_out_enable_write_heads,
-
-        K_OUT_ENABLE => k_out_enable_write_heads,
-        E_OUT_ENABLE => e_out_enable_write_heads,
-        V_OUT_ENABLE => v_out_enable_write_heads,
-
-        -- DATA
-        SIZE_S_IN => size_s_in_write_heads,
-        SIZE_W_IN => size_w_in_write_heads,
-
-        XI_IN => xi_in_write_heads,
-
-        K_OUT    => k_out_write_heads,
-        BETA_OUT => beta_out_write_heads,
-        E_OUT    => e_out_write_heads,
-        V_OUT    => v_out_write_heads,
-        GA_OUT   => ga_out_write_heads,
-        GW_OUT   => gw_out_write_heads
-        );
-  end generate model_write_heads_test;
-
-end model_write_heads_testbench_architecture;
+  stimulus : process
+    variable dut0_k_count : natural := 0;
+    variable dut0_e_count : natural := 0;
+    variable dut0_v_count : natural := 0;
+    variable dut0_ga_count : natural := 0;
+    variable dut0_gw_count : natural := 0;
+    variable dut0_beta_count : natural := 0;
+    variable dut0_ready_count : natural := 0;
+  begin
+    wait until falling_edge(CLK);
+    wait until falling_edge(CLK);
+    RST <= '1';
+    START <= '1';
+    wait until falling_edge(CLK);
+    START <= '0';
+    for cycle in 0 to 127 loop
+      valid <= '1' when cycle /= 1 and cycle <= 9 else '0';
+      case cycle is
+        when 0 => sample_in <= x"3ff0000000000000";
+        when 2 => sample_in <= x"bff0000000000000";
+        when 3 => sample_in <= x"4000000000000000";
+        when 4 => sample_in <= x"c000000000000000";
+        when 5 => sample_in <= x"bff0000000000000";
+        when 6 => sample_in <= x"3ff0000000000000";
+        when 7 => sample_in <= x"0000000000000000";
+        when 8 => sample_in <= x"bff0000000000000";
+        when 9 => sample_in <= x"3ff0000000000000";
+        when others => sample_in <= (others => '0');
+      end case;
+      wait until falling_edge(CLK);
+      if dut0_k_out_enable = '1' then
+        assert dut0_k_count /= 0 or dut0_k_out = x"bff0000000000000" report "model_write_heads K[0] " & to_hstring(dut0_k_out) severity failure;
+        assert dut0_k_count /= 1 or dut0_k_out = x"3ff0000000000000" report "model_write_heads K[1] " & to_hstring(dut0_k_out) severity failure;
+        dut0_k_count := dut0_k_count+1;
+      end if;
+      if dut0_e_out_enable = '1' then
+        assert dut0_e_count /= 0 or dut0_e_out = x"3fd136561454ba8a" report "model_write_heads E[0] " & to_hstring(dut0_e_out) severity failure;
+        assert dut0_e_count /= 1 or dut0_e_out = x"3fe764d4f5d5a2bb" report "model_write_heads E[1] " & to_hstring(dut0_e_out) severity failure;
+        dut0_e_count := dut0_e_count+1;
+      end if;
+      if dut0_v_out_enable = '1' then
+        assert dut0_v_count /= 0 or dut0_v_out = x"4000000000000000" report "model_write_heads V[0] " & to_hstring(dut0_v_out) severity failure;
+        assert dut0_v_count /= 1 or dut0_v_out = x"c000000000000000" report "model_write_heads V[1] " & to_hstring(dut0_v_out) severity failure;
+        dut0_v_count := dut0_v_count+1;
+      end if;
+      if dut0_ready = '1' then
+        assert dut0_ga_count /= 0 or dut0_ga_out = x"3fd136561454ba8a" report "model_write_heads GA[0] " & to_hstring(dut0_ga_out) severity failure;
+        dut0_ga_count := dut0_ga_count+1;
+      end if;
+      if dut0_ready = '1' then
+        assert dut0_gw_count /= 0 or dut0_gw_out = x"3fe764d4f5d5a2bb" report "model_write_heads GW[0] " & to_hstring(dut0_gw_out) severity failure;
+        dut0_gw_count := dut0_gw_count+1;
+      end if;
+      if dut0_ready = '1' then
+        assert dut0_beta_count /= 0 or dut0_beta_out = x"3ffb17217f7d1cf8" report "model_write_heads BETA[0] " & to_hstring(dut0_beta_out) severity failure;
+        dut0_beta_count := dut0_beta_count+1;
+      end if;
+      if dut0_ready = '1' then
+        dut0_ready_count := dut0_ready_count+1;
+      end if;
+    end loop;
+    assert dut0_k_count = 2 report "model_write_heads K count " & integer'image(dut0_k_count) severity failure;
+    assert dut0_e_count = 2 report "model_write_heads E count " & integer'image(dut0_e_count) severity failure;
+    assert dut0_v_count = 2 report "model_write_heads V count " & integer'image(dut0_v_count) severity failure;
+    assert dut0_ga_count = 1 report "model_write_heads GA count " & integer'image(dut0_ga_count) severity failure;
+    assert dut0_gw_count = 1 report "model_write_heads GW count " & integer'image(dut0_gw_count) severity failure;
+    assert dut0_beta_count = 1 report "model_write_heads BETA count " & integer'image(dut0_beta_count) severity failure;
+    assert dut0_ready_count = 1 report "model_write_heads READY count " & integer'image(dut0_ready_count) severity failure;
+    report "PASS model_write_heads_testbench";
+    std.env.finish;
+    wait;
+  end process;
+end architecture;

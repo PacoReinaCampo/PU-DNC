@@ -99,7 +99,11 @@ module dnc_accelerator_mpsoc_tl_design (
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
 
-  accelerator_mpsoc_tl dut (
+  accelerator_mpsoc_tl
+`ifndef DNC_NETLIST
+    #(.USE_LSTM(dnc_accelerator_vectors::LSTM_TEST))
+`endif
+  dut (
     .clk(clk),
     .rst(!rst_n),
     .a_valid(phase == 1),

@@ -53,3 +53,4 @@
 ../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
 ../../../../../../../../validation/tasks/verilog/application/intelligence/dnc_model_intelligence_design.sv
 ../../../../../../../../validation/tasks/verilog/library/intelligence/dnc_model_intelligence_tasks_testbench.sv
+../../../../../../../../validation/tasks/verilog/library/intelligence/training/fnn/model_trainer_fnn_testbench.sv

@@ -37,9 +37,96 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// The DNC shares its input sums and sigmoid with the standard FNN path.
+// As in lstm/standard, the three sigmoid gates share one set of weights.
+// C = gate*Cprev + gate*tanh(activation), H = gate*tanh(C).
+// Reuse the parent operator for both tanh passes. Hold inputs until READY.
+module accelerator_dnc_lstm_cell (
+  input wire CLK, RST, START,
+  input wire [63:0] ACTIVATION_IN, GATE_IN, CELL_IN,
+  input wire COMPLETED,
+  input wire [63:0] RESULT,
+  output logic [3:0] OP,
+  output logic [63:0] A, B,
+  output wire READY,
+  output wire [63:0] CELL_OUT, H_OUT
+);
+  import accelerator_arithmetic_verilog_pkg::*;
+  import accelerator_core_verilog_pkg::*;
+
+  typedef enum logic [3:0] {
+    DOUBLE_ARG, DECAY_ARG, DENOMINATOR, SIGMOID, SCALE, OFFSET,
+    INPUT_GATE, FORGET_GATE, UPDATE_CELL, OUTPUT_GATE, FINISH
+  } phase_t;
+  phase_t phase;
+  logic second_pass;
+  dnc_word arg, temp, decay, candidate;
+
+  assign READY = phase == FINISH;
+  assign CELL_OUT = arg;
+  assign H_OUT = temp;
+
+  always @* begin
+    OP = DNC_IDLE;
+    A = ZERO_DATA;
+    B = ZERO_DATA;
+    case (phase)
+      DOUBLE_ARG: begin OP = DNC_ADD; A = arg; B = arg; end
+      DECAY_ARG: begin OP = DNC_EXP; A = temp; end
+      DENOMINATOR: begin OP = DNC_ADD; A = ONE_DATA; B = decay; end
+      SIGMOID: begin OP = DNC_DIV; A = select_sign(arg, decay, ONE_DATA); B = temp; end
+      SCALE: begin OP = DNC_MUL; A = TWO_DATA; B = temp; end
+      OFFSET: begin OP = DNC_SUB; A = temp; B = ONE_DATA; end
+      INPUT_GATE: begin OP = DNC_MUL; A = GATE_IN; B = temp; end
+      FORGET_GATE: begin OP = DNC_MUL; A = GATE_IN; B = CELL_IN; end
+      UPDATE_CELL: begin OP = DNC_ADD; A = candidate; B = temp; end
+      OUTPUT_GATE: begin OP = DNC_MUL; A = GATE_IN; B = temp; end
+      default: OP = DNC_IDLE;
+    endcase
+  end
+
+  always @(posedge CLK) begin
+    if (!RST || !START) begin
+      phase <= DOUBLE_ARG;
+      second_pass <= 0;
+      arg <= ACTIVATION_IN;
+    end else if (COMPLETED) begin
+      temp <= RESULT;
+      case (phase)
+        DOUBLE_ARG: phase <= DECAY_ARG;
+        DECAY_ARG: begin
+          decay <= RESULT;
+          phase <= DENOMINATOR;
+        end
+        DENOMINATOR: phase <= SIGMOID;
+        SIGMOID: phase <= SCALE;
+        SCALE: phase <= OFFSET;
+        OFFSET: begin
+          if (second_pass) phase <= OUTPUT_GATE;
+          else phase <= INPUT_GATE;
+        end
+        INPUT_GATE: begin
+          candidate <= RESULT;
+          phase <= FORGET_GATE;
+        end
+        FORGET_GATE: phase <= UPDATE_CELL;
+        UPDATE_CELL: begin
+          arg <= RESULT;
+          second_pass <= 1;
+          phase <= DOUBLE_ARG;
+        end
+        OUTPUT_GATE: phase <= FINISH;
+        default: phase <= DOUBLE_ARG;
+      endcase
+    end
+  end
+endmodule
+
 module accelerator_top #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 4
+  parameter CONTROL_SIZE = 4,
+  parameter USE_LSTM     = 1'b0,
+  parameter integer STORAGE_BITS = 0
 ) (
   // GLOBAL
   input  wire  CLK,
@@ -114,7 +201,7 @@ module accelerator_top #(
   // Functionality
   //////////////////////////////////////////////////////////////////////////////
 
-  // Recurrent DNC with the standard FNN controller. M = W+5, S = 3*W+3.
+  // Recurrent DNC with FNN (default) or shared-weight LSTM controller. M = W+5, S = 3*W+3.
   // W arrives in X,L order. The other streams use the port order, last index fastest.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
@@ -122,7 +209,16 @@ module accelerator_top #(
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Zero follows CONTROL_SIZE through 8 bits. Wider control ports default
+  // to the bus profile unless storage is explicitly sized.
+  localparam integer INDEX_BITS = STORAGE_BITS == 0 ? (CONTROL_SIZE > 8 ? 4 : CONTROL_SIZE) :
+                                  (STORAGE_BITS < CONTROL_SIZE ? STORAGE_BITS : CONTROL_SIZE);
+  localparam integer MAX_DIM = 2**INDEX_BITS-1;
+  generate
+    if (STORAGE_BITS < 0 || STORAGE_BITS > 8 || CONTROL_SIZE < 1) begin : invalid_dimensions
+      initial $fatal(1, "Invalid DNC control or storage width");
+    end
+  endgenerate
   typedef enum logic [4:0] {
     STARTER_STATE,
     INPUT_STATE,
@@ -151,6 +247,7 @@ module accelerator_top #(
     HIDDEN_XI_STATE,
     HIDDEN_RECURRENT_STATE,
     HIDDEN_STORE_STATE,
+    LSTM_STATE,
     OUTPUT_START_STATE,
     OUTPUT_READ_STATE,
     OUTPUT_HIDDEN_STATE,
@@ -263,7 +360,7 @@ module accelerator_top #(
   assign e_write_sample = e_write_buf[e_write_pos];
   assign v_write_sample = v_write_buf[v_write_pos];
   assign address_rst = RST && (initialized || state == ADDRESS_WAIT_STATE);
-  accelerator_addressing #(.DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(CONTROL_SIZE)) memory (
+  accelerator_addressing #(.DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(INDEX_BITS)) memory (
     .CLK(CLK),
     .RST(address_rst),
     .START(address_start),
@@ -271,9 +368,9 @@ module accelerator_top #(
     .R_OUT_I_ENABLE(),
     .R_OUT_K_ENABLE(read_valid),
     .R_OUT(read_data),
-    .SIZE_R_IN(CONTROL_SIZE'(len_r)),
-    .SIZE_N_IN(CONTROL_SIZE'(len_n)),
-    .SIZE_W_IN(CONTROL_SIZE'(len_w)),
+    .SIZE_R_IN(INDEX_BITS'(len_r)),
+    .SIZE_N_IN(INDEX_BITS'(len_n)),
+    .SIZE_W_IN(INDEX_BITS'(len_w)),
     .BETA_WRITE_IN(beta_write_buf),
     .GA_WRITE_IN(ga_buf),
     .GW_WRITE_IN(gw_buf),
@@ -304,7 +401,228 @@ module accelerator_top #(
     .V_WRITE_IN(v_write_sample)
   );
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
+  // Hold the controller indices until all operations in this state retire.
+  logic [3:0] op, stage;
+  dnc_word operand_a, operand_b;
+  dnc_word term [0:8];
+  wire [63:0] result;
+  wire completed;
+
+  dnc_word w_sample;
+  wire load_w = count_w < len_x*len_l && W_IN_L_ENABLE == 1'b1 && (W_IN_X_ENABLE == 1'b1 || pos_w_1 != 0);
+  dnc_word k_sample;
+  wire load_k = count_k < len_r*len_l*len_w && K_IN_K_ENABLE == 1'b1 && (K_IN_I_ENABLE == 1'b1 || pos_k_1 != 0 || pos_k_2 != 0) && (K_IN_L_ENABLE == 1'b1 || pos_k_2 != 0);
+  dnc_word u_sample;
+  wire load_u = count_u < len_l*len_l && U_IN_P_ENABLE == 1'b1 && (U_IN_L_ENABLE == 1'b1 || pos_u_1 != 0);
+  dnc_word v_sample;
+  wire load_v = count_v < len_l*len_s && V_IN_S_ENABLE == 1'b1 && (V_IN_L_ENABLE == 1'b1 || pos_v_1 != 0);
+  dnc_word d_sample;
+  wire load_d = count_d < len_r*len_l*len_m && D_IN_M_ENABLE == 1'b1 && (D_IN_I_ENABLE == 1'b1 || pos_d_1 != 0 || pos_d_2 != 0) && (D_IN_L_ENABLE == 1'b1 || pos_d_2 != 0);
+  dnc_word p_sample;
+  wire load_p = count_p < len_r*len_y*len_w && P_IN_K_ENABLE == 1'b1 && (P_IN_I_ENABLE == 1'b1 || pos_p_1 != 0 || pos_p_2 != 0) && (P_IN_Y_ENABLE == 1'b1 || pos_p_2 != 0);
+  dnc_word q_sample;
+  wire load_q = count_q < len_y*len_l && Q_IN_L_ENABLE == 1'b1 && (Q_IN_Y_ENABLE == 1'b1 || pos_q_1 != 0);
+
+  // Separate synchronous weight RAMs. No reset on the storage array.
+  // FETCH registers a single read before the corresponding multiply.
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_w) w_buf[count_w] <= W_IN;
+    if (op == DNC_FETCH && state == HIDDEN_INPUT_STATE)
+      w_sample <= w_buf[int'(idx_x)*int'(len_l) + int'(idx_l)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_k) k_buf[count_k] <= K_IN;
+    if (op == DNC_FETCH && state == HIDDEN_READ_STATE)
+      k_sample <= k_buf[(int'(idx_i)*int'(len_l) + int'(idx_l))*int'(len_w) + int'(idx_k)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_u) u_buf[count_u] <= U_IN;
+    if (op == DNC_FETCH && state == HIDDEN_RECURRENT_STATE)
+      u_sample <= u_buf[int'(idx_l)*int'(len_l) + int'(idx_p)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_v) v_buf[count_v] <= V_IN;
+    if (op == DNC_FETCH && (state == XI_SUM_STATE || state == HIDDEN_XI_STATE))
+      v_sample <= v_buf[int'(idx_l)*int'(len_s) + int'(idx_s)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_d) d_buf[count_d] <= D_IN;
+    if (op == DNC_FETCH && (state == RHO_SUM_STATE || state == HIDDEN_RHO_STATE))
+      d_sample <= d_buf[(int'(idx_i)*int'(len_l) + int'(idx_l))*int'(len_m) + int'(idx_m)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_p) p_buf[count_p] <= P_IN;
+    if (op == DNC_FETCH && state == OUTPUT_READ_STATE)
+      p_sample <= p_buf[(int'(idx_i)*int'(len_y) + int'(idx_y))*int'(len_w) + int'(idx_k)];
+  end
+
+  always @(posedge CLK) begin
+    if (RST && state == INPUT_STATE && load_q) q_buf[count_q] <= Q_IN;
+    if (op == DNC_FETCH && state == OUTPUT_HIDDEN_STATE)
+      q_sample <= q_buf[int'(idx_y)*int'(len_l) + int'(idx_l)];
+  end
+
+  // The gate in term[2] stays stable while the cell owns the operator.
+  wire [3:0] cell_op;
+  wire [63:0] cell_a, cell_b, hidden;
+  wire cell_ready;
+  generate
+    if (USE_LSTM) begin : lstm
+      dnc_word cell_buf [0:MAX_DIM-1];
+      wire [63:0] next_cell;
+      wire active = state == LSTM_STATE;
+      accelerator_dnc_lstm_cell cell_i (
+        .CLK(CLK), .RST(RST), .START(active),
+        .ACTIVATION_IN(activation), .GATE_IN(term[2]), .CELL_IN(cell_buf[idx_l]),
+        .COMPLETED(completed), .RESULT(result), .OP(cell_op), .A(cell_a), .B(cell_b),
+        .READY(cell_ready), .CELL_OUT(next_cell), .H_OUT(hidden)
+      );
+      always @(posedge CLK) begin
+        if (state == PREVIOUS_STATE && !initialized) cell_buf[idx_l] <= ZERO_DATA;
+        else if (state == LSTM_STATE && cell_ready) cell_buf[idx_l] <= next_cell;
+      end
+    end else begin : fnn
+      assign cell_op = DNC_IDLE;
+      assign cell_a = ZERO_DATA;
+      assign cell_b = ZERO_DATA;
+      assign cell_ready = 1'b1;
+      assign hidden = term[2];
+    end
+  endgenerate
+
+  accelerator_dnc_operator operator_i (
+    .clk(CLK), .rst_n(RST), .op(op), .a(operand_a), .b(operand_b),
+    .done(completed), .value(result)
+  );
+
+  always @(posedge CLK) begin
+    if (!RST || state == LSTM_STATE || op == DNC_IDLE) stage <= 0;
+    else if (op == DNC_FETCH || completed) begin
+      if (completed) term[stage] <= result;
+      stage <= stage + 1'b1;
+    end
+  end
+
+  always @* begin
+    op = DNC_IDLE;
+    operand_a = ZERO_DATA;
+    operand_b = ZERO_DATA;
+    case (state)
+      XI_SUM_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = v_sample; operand_b = prev_buf[idx_l]; end
+        2: begin op = DNC_ADD; operand_a = acc_xi; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      RHO_SUM_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = d_sample; operand_b = prev_buf[idx_l]; end
+        2: begin op = DNC_ADD; operand_a = acc_rho; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      MODES_START_STATE: case (stage)
+        0: begin op = DNC_EXP; operand_a = rho_buf[int'(idx_i)*int'(len_m) + 3]; end
+        1: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_DIV; operand_a = select_sign(rho_buf[int'(idx_i)*int'(len_m) + 3], term[0], ONE_DATA); operand_b = term[1]; end
+        3: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = select_sign(rho_buf[int'(idx_i)*int'(len_m) + 4], ZERO_DATA, rho_buf[int'(idx_i)*int'(len_m) + 4]); end
+        4: begin op = DNC_LOG; operand_a = rho_buf[int'(idx_i)*int'(len_m) + 4]; end
+        5: begin op = DNC_ADD; operand_a = term[3]; operand_b = term[4]; end
+        default: op = DNC_IDLE;
+      endcase
+      MODES_EXPONENT_STATE: case (stage)
+        0: begin op = DNC_SUB; operand_a = mode_max; operand_b = rho_buf[int'(idx_i)*int'(len_m) + int'(idx_p)]; end
+        1: begin op = DNC_EXP; operand_a = term[0]; end
+        default: op = DNC_IDLE;
+      endcase
+      MODES_SUM_STATE: case (stage)
+        0: begin op = DNC_ADD; operand_a = mode_total; operand_b = pi_buf[int'(idx_i)*3 + int'(idx_p)]; end
+        default: op = DNC_IDLE;
+      endcase
+      MODES_NORMALIZE_STATE: case (stage)
+        0: begin op = DNC_DIV; operand_a = pi_buf[int'(idx_i)*3 + int'(idx_p)]; operand_b = mode_total; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_GATE_STATE: case (stage)
+        0: begin op = DNC_EXP; operand_a = xi_buf[0]; end
+        1: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_DIV; operand_a = select_sign(xi_buf[0], term[0], ONE_DATA); operand_b = term[1]; end
+        3: begin op = DNC_EXP; operand_a = xi_buf[1]; end
+        4: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = term[3]; end
+        5: begin op = DNC_DIV; operand_a = select_sign(xi_buf[1], term[3], ONE_DATA); operand_b = term[4]; end
+        6: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = select_sign(xi_buf[2 * int'(len_w) + 2], ZERO_DATA, xi_buf[2 * int'(len_w) + 2]); end
+        7: begin op = DNC_LOG; operand_a = xi_buf[2 * int'(len_w) + 2]; end
+        8: begin op = DNC_ADD; operand_a = term[6]; operand_b = term[7]; end
+        default: op = DNC_IDLE;
+      endcase
+      WRITE_KEY_STATE: case (stage)
+        0: begin op = DNC_EXP; operand_a = xi_buf[int'(len_w) + int'(idx_k) + 2]; end
+        1: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_DIV; operand_a = select_sign(xi_buf[int'(len_w) + int'(idx_k) + 2], term[0], ONE_DATA); operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_INPUT_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = w_sample; operand_b = x_buf[idx_x]; end
+        2: begin op = DNC_ADD; operand_a = activation; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_READ_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = k_sample; operand_b = r_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]; end
+        2: begin op = DNC_ADD; operand_a = activation; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_RHO_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = d_sample; operand_b = rho_buf[int'(idx_i)*int'(len_m) + int'(idx_m)]; end
+        2: begin op = DNC_ADD; operand_a = activation; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_XI_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = v_sample; operand_b = xi_buf[idx_s]; end
+        2: begin op = DNC_ADD; operand_a = activation; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_RECURRENT_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = u_sample; operand_b = prev_buf[idx_p]; end
+        2: begin op = DNC_ADD; operand_a = activation; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      HIDDEN_STORE_STATE: case (stage)
+        0: begin op = DNC_EXP; operand_a = activation; end
+        1: begin op = DNC_ADD; operand_a = ONE_DATA; operand_b = term[0]; end
+        2: begin op = DNC_DIV; operand_a = select_sign(activation, term[0], ONE_DATA); operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      LSTM_STATE: begin
+        op = cell_op;
+        operand_a = cell_a;
+        operand_b = cell_b;
+      end
+      OUTPUT_READ_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = p_sample; operand_b = r_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]; end
+        2: begin op = DNC_ADD; operand_a = projection; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      OUTPUT_HIDDEN_STATE: case (stage)
+        0: begin op = DNC_FETCH; end
+        1: begin op = DNC_MUL; operand_a = q_sample; operand_b = h_buf[idx_l]; end
+        2: begin op = DNC_ADD; operand_a = projection; operand_b = term[1]; end
+        default: op = DNC_IDLE;
+      endcase
+      default: op = DNC_IDLE;
+    endcase
+  end
+
+  always @(posedge CLK) begin : ctrl_fsm
     if (RST == 1'b0) begin
       state <= STARTER_STATE;
       READY <= 1'b0;
@@ -396,18 +714,23 @@ module accelerator_top #(
       Q_OUT_Y_ENABLE <= 1'b0;
       Q_OUT_L_ENABLE <= 1'b0;
       Y_OUT_ENABLE <= 1'b0;
-      case (state)
+      if (op == DNC_IDLE && (state != LSTM_STATE || cell_ready)) case (state)
 
         STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_x <= SIZE_X_IN;
-            len_y <= SIZE_Y_IN;
-            len_n <= SIZE_N_IN;
-            len_w <= SIZE_W_IN;
-            len_l <= SIZE_L_IN;
-            len_r <= SIZE_R_IN;
-            len_s <= 3*SIZE_W_IN + 3;
-            len_m <= SIZE_W_IN + 5;
+          if (START && (SIZE_X_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_Y_IN > CONTROL_SIZE'(MAX_DIM) ||
+                        SIZE_N_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_W_IN > CONTROL_SIZE'(MAX_DIM) ||
+                        SIZE_L_IN > CONTROL_SIZE'(MAX_DIM) || SIZE_R_IN > CONTROL_SIZE'(MAX_DIM))) begin
+            // Reject oversized frames before narrowing a dimension or changing state.
+            READY <= 1'b1;
+          end else if (START == 1'b1) begin
+            len_x <= SIZE_X_IN[INDEX_BITS-1:0];
+            len_y <= SIZE_Y_IN[INDEX_BITS-1:0];
+            len_n <= SIZE_N_IN[INDEX_BITS-1:0];
+            len_w <= SIZE_W_IN[INDEX_BITS-1:0];
+            len_l <= SIZE_L_IN[INDEX_BITS-1:0];
+            len_r <= SIZE_R_IN[INDEX_BITS-1:0];
+            len_s <= 3*SIZE_W_IN[INDEX_BITS-1:0] + 3;
+            len_m <= SIZE_W_IN[INDEX_BITS-1:0] + 5;
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
@@ -416,7 +739,7 @@ module accelerator_top #(
             idx_s <= 0;
             idx_x <= 0;
             idx_y <= 0;
-            if (len_x != SIZE_X_IN || len_y != SIZE_Y_IN || len_n != SIZE_N_IN || len_w != SIZE_W_IN || len_l != SIZE_L_IN || len_r != SIZE_R_IN) begin
+            if (len_x != SIZE_X_IN[INDEX_BITS-1:0] || len_y != SIZE_Y_IN[INDEX_BITS-1:0] || len_n != SIZE_N_IN[INDEX_BITS-1:0] || len_w != SIZE_W_IN[INDEX_BITS-1:0] || len_l != SIZE_L_IN[INDEX_BITS-1:0] || len_r != SIZE_R_IN[INDEX_BITS-1:0]) begin
               initialized <= 1'b0;
             end
             if (SIZE_X_IN == 0 || SIZE_Y_IN == 0 || SIZE_N_IN == 0 || SIZE_W_IN == 0 || SIZE_L_IN == 0 || SIZE_R_IN == 0) begin
@@ -466,8 +789,7 @@ module accelerator_top #(
         end
 
         INPUT_STATE: begin
-          if (count_w < len_x*len_l && W_IN_L_ENABLE == 1'b1 && (W_IN_X_ENABLE == 1'b1 || pos_w_1 != 0)) begin
-            w_buf[count_w] <= W_IN;
+          if (load_w) begin
             count_w <= count_w + 1;
             if (count_w + 1 < len_x*len_l) begin
               if (pos_w_1 + 1 == len_l) begin
@@ -481,8 +803,7 @@ module accelerator_top #(
               pos_w_1 <= pos_w_1 + 1;
             end
           end
-          if (count_k < len_r*len_l*len_w && K_IN_K_ENABLE == 1'b1 && (K_IN_I_ENABLE == 1'b1 || pos_k_1 != 0 || pos_k_2 != 0) && (K_IN_L_ENABLE == 1'b1 || pos_k_2 != 0)) begin
-            k_buf[count_k] <= K_IN;
+          if (load_k) begin
             count_k <= count_k + 1;
             if (count_k + 1 < len_r*len_l*len_w) begin
               if (pos_k_1 + 1 == len_l && pos_k_2 + 1 == len_w) begin
@@ -504,8 +825,7 @@ module accelerator_top #(
               pos_k_2 <= pos_k_2 + 1;
             end
           end
-          if (count_u < len_l*len_l && U_IN_P_ENABLE == 1'b1 && (U_IN_L_ENABLE == 1'b1 || pos_u_1 != 0)) begin
-            u_buf[count_u] <= U_IN;
+          if (load_u) begin
             count_u <= count_u + 1;
             if (count_u + 1 < len_l*len_l) begin
               if (pos_u_1 + 1 == len_l) begin
@@ -519,8 +839,7 @@ module accelerator_top #(
               pos_u_1 <= pos_u_1 + 1;
             end
           end
-          if (count_v < len_l*len_s && V_IN_S_ENABLE == 1'b1 && (V_IN_L_ENABLE == 1'b1 || pos_v_1 != 0)) begin
-            v_buf[count_v] <= V_IN;
+          if (load_v) begin
             count_v <= count_v + 1;
             if (count_v + 1 < len_l*len_s) begin
               if (pos_v_1 + 1 == len_s) begin
@@ -534,8 +853,7 @@ module accelerator_top #(
               pos_v_1 <= pos_v_1 + 1;
             end
           end
-          if (count_d < len_r*len_l*len_m && D_IN_M_ENABLE == 1'b1 && (D_IN_I_ENABLE == 1'b1 || pos_d_1 != 0 || pos_d_2 != 0) && (D_IN_L_ENABLE == 1'b1 || pos_d_2 != 0)) begin
-            d_buf[count_d] <= D_IN;
+          if (load_d) begin
             count_d <= count_d + 1;
             if (count_d + 1 < len_r*len_l*len_m) begin
               if (pos_d_1 + 1 == len_l && pos_d_2 + 1 == len_m) begin
@@ -571,8 +889,7 @@ module accelerator_top #(
               X_OUT_ENABLE <= 1'b1;
             end
           end
-          if (count_p < len_r*len_y*len_w && P_IN_K_ENABLE == 1'b1 && (P_IN_I_ENABLE == 1'b1 || pos_p_1 != 0 || pos_p_2 != 0) && (P_IN_Y_ENABLE == 1'b1 || pos_p_2 != 0)) begin
-            p_buf[count_p] <= P_IN;
+          if (load_p) begin
             count_p <= count_p + 1;
             if (count_p + 1 < len_r*len_y*len_w) begin
               if (pos_p_1 + 1 == len_y && pos_p_2 + 1 == len_w) begin
@@ -594,8 +911,7 @@ module accelerator_top #(
               pos_p_2 <= pos_p_2 + 1;
             end
           end
-          if (count_q < len_y*len_l && Q_IN_L_ENABLE == 1'b1 && (Q_IN_Y_ENABLE == 1'b1 || pos_q_1 != 0)) begin
-            q_buf[count_q] <= Q_IN;
+          if (load_q) begin
             count_q <= count_q + 1;
             if (count_q + 1 < len_y*len_l) begin
               if (pos_q_1 + 1 == len_l) begin
@@ -635,7 +951,7 @@ module accelerator_top #(
         end
 
         XI_SUM_STATE: begin
-          acc_xi <= fp_add(acc_xi, fp_mul(v_buf[int'(idx_l)*int'(len_s) + int'(idx_s)], prev_buf[idx_l]));
+          acc_xi <= term[2];
           if (idx_l + 1 == len_l) begin
             idx_l <= 0;
             state <= XI_STORE_STATE;
@@ -661,7 +977,7 @@ module accelerator_top #(
         end
 
         RHO_SUM_STATE: begin
-          acc_rho <= fp_add(acc_rho, fp_mul(d_buf[(int'(idx_i)*int'(len_l) + int'(idx_l))*int'(len_m) + int'(idx_m)], prev_buf[idx_l]));
+          acc_rho <= term[2];
           if (idx_l + 1 == len_l) begin
             idx_l <= 0;
             state <= RHO_STORE_STATE;
@@ -691,8 +1007,8 @@ module accelerator_top #(
           // Rho layout per head: three modes, free gate, strength, then key.
           mode_max <= rho_buf[int'(idx_i)*int'(len_m) + 0];
           mode_total <= ZERO_DATA;
-          f_buf[idx_i] <= logistic(rho_buf[int'(idx_i)*int'(len_m) + 3]);
-          beta_read_buf[idx_i] <= oneplus(rho_buf[int'(idx_i)*int'(len_m) + 4]);
+          f_buf[idx_i] <= term[2];
+          beta_read_buf[idx_i] <= term[5];
           state <= MODES_MAXIMUM_STATE;
         end
 
@@ -709,7 +1025,7 @@ module accelerator_top #(
         end
 
         MODES_EXPONENT_STATE: begin
-          pi_buf[int'(idx_i)*3 + int'(idx_p)] <= exp_negative(fp_sub(mode_max, rho_buf[int'(idx_i)*int'(len_m) + int'(idx_p)]));
+          pi_buf[int'(idx_i)*3 + int'(idx_p)] <= term[1];
           if (idx_p + 1 == 3) begin
             idx_p <= 0;
             state <= MODES_SUM_STATE;
@@ -719,7 +1035,7 @@ module accelerator_top #(
         end
 
         MODES_SUM_STATE: begin
-          mode_total <= fp_add(mode_total, pi_buf[int'(idx_i)*3 + int'(idx_p)]);
+          mode_total <= term[0];
           if (idx_p + 1 == 3) begin
             idx_p <= 0;
             state <= MODES_NORMALIZE_STATE;
@@ -729,7 +1045,7 @@ module accelerator_top #(
         end
 
         MODES_NORMALIZE_STATE: begin
-          pi_buf[int'(idx_i)*3 + int'(idx_p)] <= fp_div(pi_buf[int'(idx_i)*3 + int'(idx_p)], mode_total);
+          pi_buf[int'(idx_i)*3 + int'(idx_p)] <= term[0];
           if (idx_p + 1 == 3) begin
             idx_p <= 0;
             state <= MODES_NEXT_STATE;
@@ -765,15 +1081,15 @@ module accelerator_top #(
 
         WRITE_GATE_STATE: begin
           // Xi layout: write gate, allocation gate, value, erase, strength, key.
-          gw_buf <= logistic(xi_buf[0]);
-          ga_buf <= logistic(xi_buf[1]);
-          beta_write_buf <= oneplus(xi_buf[2 * int'(len_w) + 2]);
+          gw_buf <= term[2];
+          ga_buf <= term[5];
+          beta_write_buf <= term[8];
           state <= WRITE_KEY_STATE;
         end
 
         WRITE_KEY_STATE: begin
           v_write_buf[idx_k] <= xi_buf[int'(idx_k) + 2];
-          e_write_buf[idx_k] <= logistic(xi_buf[int'(len_w) + int'(idx_k) + 2]);
+          e_write_buf[idx_k] <= term[2];
           k_write_buf[idx_k] <= xi_buf[2 * int'(len_w) + int'(idx_k) + 3];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
@@ -832,13 +1148,13 @@ module accelerator_top #(
         end
 
         HIDDEN_BIAS_STATE: begin
-          // Accumulate one term per cycle before applying the activation.
+          // Accumulate one term at a time before applying the activation.
           activation <= b_buf[idx_l];
           state <= HIDDEN_INPUT_STATE;
         end
 
         HIDDEN_INPUT_STATE: begin
-          activation <= fp_add(activation, fp_mul(w_buf[int'(idx_x)*int'(len_l) + int'(idx_l)], x_buf[idx_x]));
+          activation <= term[2];
           if (idx_x + 1 == len_x) begin
             idx_x <= 0;
             state <= HIDDEN_READ_STATE;
@@ -848,7 +1164,7 @@ module accelerator_top #(
         end
 
         HIDDEN_READ_STATE: begin
-          activation <= fp_add(activation, fp_mul(k_buf[(int'(idx_i)*int'(len_l) + int'(idx_l))*int'(len_w) + int'(idx_k)], r_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]));
+          activation <= term[2];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             if (idx_i + 1 == len_r) begin
@@ -863,7 +1179,7 @@ module accelerator_top #(
         end
 
         HIDDEN_RHO_STATE: begin
-          activation <= fp_add(activation, fp_mul(d_buf[(int'(idx_i)*int'(len_l) + int'(idx_l))*int'(len_m) + int'(idx_m)], rho_buf[int'(idx_i)*int'(len_m) + int'(idx_m)]));
+          activation <= term[2];
           if (idx_m + 1 == len_m) begin
             idx_m <= 0;
             if (idx_i + 1 == len_r) begin
@@ -878,7 +1194,7 @@ module accelerator_top #(
         end
 
         HIDDEN_XI_STATE: begin
-          activation <= fp_add(activation, fp_mul(v_buf[int'(idx_l)*int'(len_s) + int'(idx_s)], xi_buf[idx_s]));
+          activation <= term[2];
           if (idx_s + 1 == len_s) begin
             idx_s <= 0;
             state <= HIDDEN_RECURRENT_STATE;
@@ -888,7 +1204,7 @@ module accelerator_top #(
         end
 
         HIDDEN_RECURRENT_STATE: begin
-          activation <= fp_add(activation, fp_mul(u_buf[int'(idx_l)*int'(len_l) + int'(idx_p)], prev_buf[idx_p]));
+          activation <= term[2];
           if (idx_p + 1 == len_l) begin
             idx_p <= 0;
             state <= HIDDEN_STORE_STATE;
@@ -897,14 +1213,18 @@ module accelerator_top #(
           end
         end
 
-        HIDDEN_STORE_STATE: begin
-          h_buf[idx_l] <= logistic(activation);
-          if (idx_l + 1 == len_l) begin
-            idx_l <= 0;
-            state <= OUTPUT_START_STATE;
+        HIDDEN_STORE_STATE, LSTM_STATE: begin
+          if (USE_LSTM && state == HIDDEN_STORE_STATE) begin
+            state <= LSTM_STATE;
           end else begin
-            idx_l <= idx_l + 1;
-            state <= HIDDEN_BIAS_STATE;
+            h_buf[idx_l] <= hidden;
+            if (idx_l + 1 == len_l) begin
+              idx_l <= 0;
+              state <= OUTPUT_START_STATE;
+            end else begin
+              idx_l <= idx_l + 1;
+              state <= HIDDEN_BIAS_STATE;
+            end
           end
         end
 
@@ -915,7 +1235,7 @@ module accelerator_top #(
         end
 
         OUTPUT_READ_STATE: begin
-          projection <= fp_add(projection, fp_mul(p_buf[(int'(idx_i)*int'(len_y) + int'(idx_y))*int'(len_w) + int'(idx_k)], r_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]));
+          projection <= term[2];
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             if (idx_i + 1 == len_r) begin
@@ -930,7 +1250,7 @@ module accelerator_top #(
         end
 
         OUTPUT_HIDDEN_STATE: begin
-          projection <= fp_add(projection, fp_mul(q_buf[int'(idx_y)*int'(len_l) + int'(idx_l)], h_buf[idx_l]));
+          projection <= term[2];
           if (idx_l + 1 == len_l) begin
             idx_l <= 0;
             state <= OUTPUT_VALID_STATE;

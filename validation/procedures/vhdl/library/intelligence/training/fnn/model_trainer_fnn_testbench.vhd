@@ -38,527 +38,154 @@
 
 library ieee;
 use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_math_vhdl_pkg.all;
-use work.model_fnn_controller_vhdl_pkg.all;
-use work.model_trainer_fnn_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_trainer_fnn_testbench is
-  generic (
-    -- SYSTEM-SIZE
-    DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 4;
+end entity;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-    );
-end model_trainer_fnn_testbench;
-
-architecture model_trainer_fnn_testbench_architecture of model_trainer_fnn_testbench is
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
-
-  -- CONTROLLER
-  -- CONTROL
-  signal start_controller : std_logic;
-  signal ready_controller : std_logic;
-
-  signal w_in_l_enable_controller : std_logic;
-  signal w_in_x_enable_controller : std_logic;
-
-  signal w_out_l_enable_controller : std_logic;
-  signal w_out_x_enable_controller : std_logic;
-
-  signal k_in_i_enable_controller : std_logic;
-  signal k_in_l_enable_controller : std_logic;
-  signal k_in_k_enable_controller : std_logic;
-
-  signal k_out_i_enable_controller : std_logic;
-  signal k_out_l_enable_controller : std_logic;
-  signal k_out_k_enable_controller : std_logic;
-
-  signal d_in_i_enable_controller : std_logic;
-  signal d_in_l_enable_controller : std_logic;
-  signal d_in_m_enable_controller : std_logic;
-
-  signal d_out_i_enable_controller : std_logic;
-  signal d_out_l_enable_controller : std_logic;
-  signal d_out_m_enable_controller : std_logic;
-
-  signal u_in_l_enable_controller : std_logic;
-  signal u_in_p_enable_controller : std_logic;
-
-  signal u_out_l_enable_controller : std_logic;
-  signal u_out_p_enable_controller : std_logic;
-
-  signal v_in_l_enable_controller : std_logic;
-  signal v_in_s_enable_controller : std_logic;
-
-  signal v_out_l_enable_controller : std_logic;
-  signal v_out_s_enable_controller : std_logic;
-
-  signal b_in_enable_controller : std_logic;
-
-  signal b_out_enable_controller : std_logic;
-
-  signal x_in_enable_controller : std_logic;
-
-  signal x_out_enable_controller : std_logic;
-
-  signal r_in_i_enable_controller : std_logic;
-  signal r_in_k_enable_controller : std_logic;
-
-  signal r_out_i_enable_controller : std_logic;
-  signal r_out_k_enable_controller : std_logic;
-
-  signal rho_in_i_enable_controller : std_logic;
-  signal rho_in_m_enable_controller : std_logic;
-
-  signal rho_out_i_enable_controller : std_logic;
-  signal rho_out_m_enable_controller : std_logic;
-
-  signal xi_in_enable_controller : std_logic;
-
-  signal xi_out_enable_controller : std_logic;
-
-  signal h_in_enable_controller : std_logic;
-
-  signal h_out_enable_controller : std_logic;
-
-  -- DATA
-  signal size_x_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_l_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_r_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_s_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_m_in_controller : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal w_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal d_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal k_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal u_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal b_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal x_in_controller   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal r_in_controller   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal rho_in_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal xi_in_controller  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal h_in_controller   : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal w_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal d_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal k_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal u_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal b_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal h_out_controller : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  -- TRAINER
-  -- CONTROL
-  signal start_trainer : std_logic;
-  signal ready_trainer : std_logic;
-
-  signal x_in_t_enable_trainer : std_logic;
-  signal x_in_x_enable_trainer : std_logic;
-
-  signal x_out_t_enable_trainer : std_logic;
-  signal x_out_x_enable_trainer : std_logic;
-
-  signal r_in_t_enable_trainer : std_logic;
-  signal r_in_i_enable_trainer : std_logic;
-  signal r_in_k_enable_trainer : std_logic;
-
-  signal r_out_t_enable_trainer : std_logic;
-  signal r_out_i_enable_trainer : std_logic;
-  signal r_out_k_enable_trainer : std_logic;
-
-  signal rho_in_t_enable_trainer : std_logic;
-  signal rho_in_i_enable_trainer : std_logic;
-  signal rho_in_m_enable_trainer : std_logic;
-
-  signal rho_out_t_enable_trainer : std_logic;
-  signal rho_out_i_enable_trainer : std_logic;
-  signal rho_out_m_enable_trainer : std_logic;
-
-  signal xi_in_t_enable_trainer : std_logic;
-  signal xi_in_s_enable_trainer : std_logic;
-
-  signal xi_out_t_enable_trainer : std_logic;
-  signal xi_out_l_enable_trainer : std_logic;
-
-  signal h_in_t_enable_trainer : std_logic;
-  signal h_in_l_enable_trainer : std_logic;
-
-  signal h_out_t_enable_trainer : std_logic;
-  signal h_out_l_enable_trainer : std_logic;
-
-  signal w_out_l_enable_trainer : std_logic;
-  signal w_out_x_enable_trainer : std_logic;
-
-  signal k_out_l_enable_trainer : std_logic;
-  signal k_out_i_enable_trainer : std_logic;
-  signal k_out_k_enable_trainer : std_logic;
-
-  signal d_out_l_enable_trainer : std_logic;
-  signal d_out_i_enable_trainer : std_logic;
-  signal d_out_m_enable_trainer : std_logic;
-
-  signal u_out_l_enable_trainer : std_logic;
-  signal u_out_p_enable_trainer : std_logic;
-
-  signal v_out_l_enable_trainer : std_logic;
-  signal v_out_s_enable_trainer : std_logic;
-
-  signal b_out_l_enable_trainer : std_logic;
-
-  -- DATA
-  signal size_t_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_x_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_l_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_r_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_s_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_m_in_trainer : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal x_in_trainer   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal r_in_trainer   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal rho_in_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal xi_in_trainer  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal h_in_trainer   : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal w_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal d_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal k_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal u_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal b_out_trainer : std_logic_vector(DATA_SIZE-1 downto 0);
-
+architecture test of model_trainer_fnn_testbench is
+  -- Unit dimensions. H and S ramp from 1 to 3, gate inputs are 0.5. dU uses H(t-1).
+  signal CLK, RST, START, valid : std_logic := '0';
+  signal sample_in : dnc_word := (others => '0');
+  signal dut0_ready : std_logic;
+  signal dut0_w_out_x_enable : std_logic;
+  signal dut0_k_out_k_enable : std_logic;
+  signal dut0_d_out_m_enable : std_logic;
+  signal dut0_u_out_p_enable : std_logic;
+  signal dut0_v_out_s_enable : std_logic;
+  signal dut0_b_out_l_enable : std_logic;
+  signal dut0_w_out : dnc_word;
+  signal dut0_d_out : dnc_word;
+  signal dut0_k_out : dnc_word;
+  signal dut0_u_out : dnc_word;
+  signal dut0_v_out : dnc_word;
+  signal dut0_b_out : dnc_word;
 begin
-
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- STIMULUS
-  model_trainer_fnn_stimulus_i : model_trainer_fnn_stimulus
-    generic map (
-      -- SYSTEM-SIZE
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE,
-
-      X => X,
-      Y => Y,
-      N => N,
-      W => W,
-      L => L,
-      R => R
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      ACCELERATOR_TRAINER_FNN_START => start_controller,
-      ACCELERATOR_TRAINER_FNN_READY => ready_controller,
-
-      ACCELERATOR_TRAINER_FNN_W_IN_L_ENABLE => w_in_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_W_IN_X_ENABLE => w_in_x_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_W_OUT_L_ENABLE => w_out_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_W_OUT_X_ENABLE => w_out_x_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_K_IN_I_ENABLE => k_in_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_K_IN_L_ENABLE => k_in_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_K_IN_K_ENABLE => k_in_k_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_K_OUT_I_ENABLE => k_out_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_K_OUT_L_ENABLE => k_out_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_K_OUT_K_ENABLE => k_out_k_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_D_IN_I_ENABLE => d_in_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_D_IN_L_ENABLE => d_in_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_D_IN_M_ENABLE => d_in_m_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_D_OUT_I_ENABLE => d_out_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_D_OUT_L_ENABLE => d_out_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_D_OUT_M_ENABLE => d_out_m_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_U_IN_L_ENABLE => u_in_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_U_IN_P_ENABLE => u_in_p_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_U_OUT_L_ENABLE => u_out_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_U_OUT_P_ENABLE => u_out_p_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_V_IN_L_ENABLE => v_in_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_V_IN_S_ENABLE => v_in_s_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_V_OUT_L_ENABLE => v_out_l_enable_controller,
-      ACCELERATOR_TRAINER_FNN_V_OUT_S_ENABLE => v_out_s_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_B_IN_ENABLE => b_in_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_B_OUT_ENABLE => b_out_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_X_IN_ENABLE => x_in_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_X_OUT_ENABLE => x_out_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_R_IN_I_ENABLE => r_in_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_R_IN_K_ENABLE => r_in_k_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_R_OUT_I_ENABLE => r_out_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_R_OUT_K_ENABLE => r_out_k_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_RHO_IN_I_ENABLE => rho_in_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_RHO_IN_M_ENABLE => rho_in_m_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_RHO_OUT_I_ENABLE => rho_out_i_enable_controller,
-      ACCELERATOR_TRAINER_FNN_RHO_OUT_M_ENABLE => rho_out_m_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_XI_IN_ENABLE => xi_in_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_XI_OUT_ENABLE => xi_out_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_H_IN_ENABLE => h_in_enable_controller,
-
-      ACCELERATOR_TRAINER_FNN_H_OUT_ENABLE => h_out_enable_controller,
-
-      -- DATA
-      ACCELERATOR_TRAINER_FNN_SIZE_X_IN => size_x_in_controller,
-      ACCELERATOR_TRAINER_FNN_SIZE_W_IN => size_w_in_controller,
-      ACCELERATOR_TRAINER_FNN_SIZE_L_IN => size_l_in_controller,
-      ACCELERATOR_TRAINER_FNN_SIZE_R_IN => size_r_in_controller,
-      ACCELERATOR_TRAINER_FNN_SIZE_S_IN => size_s_in_controller,
-      ACCELERATOR_TRAINER_FNN_SIZE_M_IN => size_m_in_controller,
-
-      ACCELERATOR_TRAINER_FNN_W_IN => w_in_controller,
-      ACCELERATOR_TRAINER_FNN_D_IN => d_in_controller,
-      ACCELERATOR_TRAINER_FNN_K_IN => k_in_controller,
-      ACCELERATOR_TRAINER_FNN_U_IN => u_in_controller,
-      ACCELERATOR_TRAINER_FNN_V_IN => v_in_controller,
-      ACCELERATOR_TRAINER_FNN_B_IN => b_in_controller,
-
-      ACCELERATOR_TRAINER_FNN_X_IN   => x_in_controller,
-      ACCELERATOR_TRAINER_FNN_R_IN   => r_in_controller,
-      ACCELERATOR_TRAINER_FNN_RHO_IN => rho_in_controller,
-      ACCELERATOR_TRAINER_FNN_XI_IN  => xi_in_controller,
-      ACCELERATOR_TRAINER_FNN_H_IN   => h_in_controller,
-
-      ACCELERATOR_TRAINER_FNN_W_OUT => w_out_controller,
-      ACCELERATOR_TRAINER_FNN_D_OUT => d_out_controller,
-      ACCELERATOR_TRAINER_FNN_K_OUT => k_out_controller,
-      ACCELERATOR_TRAINER_FNN_U_OUT => u_out_controller,
-      ACCELERATOR_TRAINER_FNN_V_OUT => v_out_controller,
-      ACCELERATOR_TRAINER_FNN_B_OUT => b_out_controller,
-
-      ACCELERATOR_TRAINER_FNN_H_OUT => h_out_controller
-      );
-
-  -- CONTROLLER
-  controller : model_controller
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_controller,
-      READY => ready_controller,
-
-      W_IN_L_ENABLE => w_in_l_enable_controller,
-      W_IN_X_ENABLE => w_in_x_enable_controller,
-
-      W_OUT_L_ENABLE => w_out_l_enable_controller,
-      W_OUT_X_ENABLE => w_out_x_enable_controller,
-
-      K_IN_I_ENABLE => k_in_i_enable_controller,
-      K_IN_L_ENABLE => k_in_l_enable_controller,
-      K_IN_K_ENABLE => k_in_k_enable_controller,
-
-      K_OUT_I_ENABLE => k_out_i_enable_controller,
-      K_OUT_L_ENABLE => k_out_l_enable_controller,
-      K_OUT_K_ENABLE => k_out_k_enable_controller,
-
-      D_IN_I_ENABLE => d_in_i_enable_controller,
-      D_IN_L_ENABLE => d_in_l_enable_controller,
-      D_IN_M_ENABLE => d_in_m_enable_controller,
-
-      D_OUT_I_ENABLE => d_out_i_enable_controller,
-      D_OUT_L_ENABLE => d_out_l_enable_controller,
-      D_OUT_M_ENABLE => d_out_m_enable_controller,
-
-      U_IN_L_ENABLE => u_in_l_enable_controller,
-      U_IN_P_ENABLE => u_in_p_enable_controller,
-
-      U_OUT_L_ENABLE => u_out_l_enable_controller,
-      U_OUT_P_ENABLE => u_out_p_enable_controller,
-
-      V_IN_L_ENABLE => v_in_l_enable_controller,
-      V_IN_S_ENABLE => v_in_s_enable_controller,
-
-      V_OUT_L_ENABLE => v_out_l_enable_controller,
-      V_OUT_S_ENABLE => v_out_s_enable_controller,
-
-      B_IN_ENABLE => b_in_enable_controller,
-
-      B_OUT_ENABLE => b_out_enable_controller,
-
-      X_IN_ENABLE => x_in_enable_controller,
-
-      X_OUT_ENABLE => x_out_enable_controller,
-
-      R_IN_I_ENABLE => r_in_i_enable_controller,
-      R_IN_K_ENABLE => r_in_k_enable_controller,
-
-      R_OUT_I_ENABLE => r_out_i_enable_controller,
-      R_OUT_K_ENABLE => r_out_k_enable_controller,
-
-      RHO_IN_I_ENABLE => rho_in_i_enable_controller,
-      RHO_IN_M_ENABLE => rho_in_m_enable_controller,
-
-      RHO_OUT_I_ENABLE => rho_out_i_enable_controller,
-      RHO_OUT_M_ENABLE => rho_out_m_enable_controller,
-
-      XI_IN_ENABLE => xi_in_enable_controller,
-
-      XI_OUT_ENABLE => xi_out_enable_controller,
-
-      H_IN_ENABLE => h_in_enable_controller,
-
-      H_OUT_ENABLE => h_out_enable_controller,
-
-      -- DATA
-      SIZE_X_IN => size_x_in_controller,
-      SIZE_W_IN => size_w_in_controller,
-      SIZE_L_IN => size_l_in_controller,
-      SIZE_R_IN => size_r_in_controller,
-      SIZE_S_IN => size_s_in_controller,
-      SIZE_M_IN => size_m_in_controller,
-
-      W_IN => w_in_controller,
-      D_IN => d_in_controller,
-      K_IN => k_in_controller,
-      U_IN => u_in_controller,
-      V_IN => v_in_controller,
-      B_IN => b_in_controller,
-
-      X_IN   => x_in_controller,
-      R_IN   => r_in_controller,
-      RHO_IN => rho_in_controller,
-      XI_IN  => xi_in_controller,
-      H_IN   => h_in_controller,
-
-      H_OUT => h_out_controller
-      );
-
-  -- TRAINER
-  trainer : model_trainer
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_trainer,
-      READY => ready_trainer,
-
-      X_IN_T_ENABLE => x_in_t_enable_trainer,
-      X_IN_X_ENABLE => x_in_x_enable_trainer,
-
-      X_OUT_T_ENABLE => x_out_t_enable_trainer,
-      X_OUT_X_ENABLE => x_out_x_enable_trainer,
-
-      R_IN_T_ENABLE => r_in_t_enable_trainer,
-      R_IN_I_ENABLE => r_in_i_enable_trainer,
-      R_IN_K_ENABLE => r_in_k_enable_trainer,
-
-      R_OUT_T_ENABLE => r_out_t_enable_trainer,
-      R_OUT_I_ENABLE => r_out_i_enable_trainer,
-      R_OUT_K_ENABLE => r_out_k_enable_trainer,
-
-      RHO_IN_T_ENABLE => rho_in_t_enable_trainer,
-      RHO_IN_I_ENABLE => rho_in_i_enable_trainer,
-      RHO_IN_M_ENABLE => rho_in_m_enable_trainer,
-
-      RHO_OUT_T_ENABLE => rho_out_t_enable_trainer,
-      RHO_OUT_I_ENABLE => rho_out_i_enable_trainer,
-      RHO_OUT_M_ENABLE => rho_out_m_enable_trainer,
-
-      XI_IN_T_ENABLE => xi_in_t_enable_trainer,
-      XI_IN_S_ENABLE => xi_in_s_enable_trainer,
-
-      XI_OUT_T_ENABLE => xi_out_t_enable_trainer,
-      XI_OUT_S_ENABLE => xi_out_l_enable_trainer,
-
-      H_IN_T_ENABLE => h_in_t_enable_trainer,
-      H_IN_L_ENABLE => h_in_l_enable_trainer,
-
-      H_OUT_T_ENABLE => h_out_t_enable_trainer,
-      H_OUT_L_ENABLE => h_out_l_enable_trainer,
-
-      W_OUT_L_ENABLE => w_out_l_enable_trainer,
-      W_OUT_X_ENABLE => w_out_x_enable_trainer,
-
-      K_OUT_L_ENABLE => k_out_l_enable_trainer,
-      K_OUT_I_ENABLE => k_out_i_enable_trainer,
-      K_OUT_K_ENABLE => k_out_k_enable_trainer,
-
-      D_OUT_L_ENABLE => d_out_l_enable_trainer,
-      D_OUT_I_ENABLE => d_out_i_enable_trainer,
-      D_OUT_M_ENABLE => d_out_m_enable_trainer,
-
-      U_OUT_L_ENABLE => u_out_l_enable_trainer,
-      U_OUT_P_ENABLE => u_out_p_enable_trainer,
-
-      V_OUT_L_ENABLE => v_out_l_enable_trainer,
-      V_OUT_S_ENABLE => v_out_s_enable_trainer,
-
-      B_OUT_L_ENABLE => b_out_l_enable_trainer,
-
-      -- DATA
-      SIZE_T_IN => size_t_in_trainer,
-      SIZE_X_IN => size_x_in_trainer,
-      SIZE_W_IN => size_w_in_trainer,
-      SIZE_L_IN => size_l_in_trainer,
-      SIZE_R_IN => size_r_in_trainer,
-      SIZE_S_IN => size_s_in_trainer,
-      SIZE_M_IN => size_m_in_trainer,
-
-      X_IN   => x_in_trainer,
-      R_IN   => h_in_trainer,
-      RHO_IN => rho_in_trainer,
-      XI_IN  => xi_in_trainer,
-      H_IN   => h_in_trainer,
-
-      W_OUT => w_out_trainer,
-      K_OUT => k_out_trainer,
-      D_OUT => d_out_trainer,
-      U_OUT => u_out_trainer,
-      V_OUT => v_out_trainer,
-      B_OUT => b_out_trainer
-      );
-
-end model_trainer_fnn_testbench_architecture;
+  CLK <= not CLK after 5 ns;
+
+  dut0 : entity work.model_trainer port map (
+    CLK => CLK,
+    RST => RST,
+    START => START,
+    READY => dut0_ready,
+    X_IN_T_ENABLE => valid,
+    X_IN_X_ENABLE => valid,
+    X_OUT_T_ENABLE => open,
+    X_OUT_X_ENABLE => open,
+    R_IN_T_ENABLE => valid,
+    R_IN_I_ENABLE => valid,
+    R_IN_K_ENABLE => valid,
+    R_OUT_T_ENABLE => open,
+    R_OUT_I_ENABLE => open,
+    R_OUT_K_ENABLE => open,
+    RHO_IN_T_ENABLE => valid,
+    RHO_IN_I_ENABLE => valid,
+    RHO_IN_M_ENABLE => valid,
+    RHO_OUT_T_ENABLE => open,
+    RHO_OUT_I_ENABLE => open,
+    RHO_OUT_M_ENABLE => open,
+    XI_IN_T_ENABLE => valid,
+    XI_IN_S_ENABLE => valid,
+    XI_OUT_T_ENABLE => open,
+    XI_OUT_S_ENABLE => open,
+    H_IN_T_ENABLE => valid,
+    H_IN_L_ENABLE => valid,
+    H_OUT_T_ENABLE => open,
+    H_OUT_L_ENABLE => open,
+    W_OUT_L_ENABLE => open,
+    W_OUT_X_ENABLE => dut0_w_out_x_enable,
+    K_OUT_L_ENABLE => open,
+    K_OUT_I_ENABLE => open,
+    K_OUT_K_ENABLE => dut0_k_out_k_enable,
+    D_OUT_L_ENABLE => open,
+    D_OUT_I_ENABLE => open,
+    D_OUT_M_ENABLE => dut0_d_out_m_enable,
+    U_OUT_L_ENABLE => open,
+    U_OUT_P_ENABLE => dut0_u_out_p_enable,
+    V_OUT_L_ENABLE => open,
+    V_OUT_S_ENABLE => dut0_v_out_s_enable,
+    B_OUT_L_ENABLE => dut0_b_out_l_enable,
+    SIZE_T_IN => x"3",
+    SIZE_X_IN => x"1",
+    SIZE_W_IN => x"1",
+    SIZE_L_IN => x"1",
+    SIZE_R_IN => x"1",
+    SIZE_S_IN => x"1",
+    SIZE_M_IN => x"1",
+    X_IN => x"4000000000000000",
+    R_IN => x"4008000000000000",
+    RHO_IN => x"4010000000000000",
+    XI_IN => x"4014000000000000",
+    H_IN => sample_in,
+    W_OUT => dut0_w_out,
+    D_OUT => dut0_d_out,
+    K_OUT => dut0_k_out,
+    U_OUT => dut0_u_out,
+    V_OUT => dut0_v_out,
+    B_OUT => dut0_b_out
+  );
+
+  stimulus : process
+    variable dut0_w_count : natural := 0;
+    variable dut0_k_count : natural := 0;
+    variable dut0_d_count : natural := 0;
+    variable dut0_v_count : natural := 0;
+    variable dut0_b_count : natural := 0;
+    variable dut0_u_count : natural := 0;
+    variable dut0_ready_count : natural := 0;
+  begin
+    wait until falling_edge(CLK);
+    wait until falling_edge(CLK);
+    RST <= '1';
+    START <= '1';
+    wait until falling_edge(CLK);
+    START <= '0';
+    for cycle in 0 to 127 loop
+      valid <= '1' when cycle /= 1 and cycle <= 3 else '0';
+      case cycle is
+        when 0 => sample_in <= x"3ff0000000000000";
+        when 2 => sample_in <= x"4000000000000000";
+        when 3 => sample_in <= x"4008000000000000";
+        when others => sample_in <= (others => '0');
+      end case;
+      wait until falling_edge(CLK);
+      if dut0_w_out_x_enable = '1' then
+        assert dut0_w_count /= 0 or dut0_w_out = x"4010000000000000" report "model_trainer W[0] " & to_hstring(dut0_w_out) severity failure;
+        dut0_w_count := dut0_w_count+1;
+      end if;
+      if dut0_k_out_k_enable = '1' then
+        assert dut0_k_count /= 0 or dut0_k_out = x"4018000000000000" report "model_trainer K[0] " & to_hstring(dut0_k_out) severity failure;
+        dut0_k_count := dut0_k_count+1;
+      end if;
+      if dut0_d_out_m_enable = '1' then
+        assert dut0_d_count /= 0 or dut0_d_out = x"4020000000000000" report "model_trainer D[0] " & to_hstring(dut0_d_out) severity failure;
+        dut0_d_count := dut0_d_count+1;
+      end if;
+      if dut0_v_out_s_enable = '1' then
+        assert dut0_v_count /= 0 or dut0_v_out = x"4024000000000000" report "model_trainer V[0] " & to_hstring(dut0_v_out) severity failure;
+        dut0_v_count := dut0_v_count+1;
+      end if;
+      if dut0_b_out_l_enable = '1' then
+        assert dut0_b_count /= 0 or dut0_b_out = x"4000000000000000" report "model_trainer B[0] " & to_hstring(dut0_b_out) severity failure;
+        dut0_b_count := dut0_b_count+1;
+      end if;
+      if dut0_u_out_p_enable = '1' then
+        assert dut0_u_count /= 0 or dut0_u_out = x"4008000000000000" report "model_trainer U[0] " & to_hstring(dut0_u_out) severity failure;
+        dut0_u_count := dut0_u_count+1;
+      end if;
+      if dut0_ready = '1' then
+        dut0_ready_count := dut0_ready_count+1;
+      end if;
+    end loop;
+    assert dut0_w_count = 1 report "model_trainer W count " & integer'image(dut0_w_count) severity failure;
+    assert dut0_k_count = 1 report "model_trainer K count " & integer'image(dut0_k_count) severity failure;
+    assert dut0_d_count = 1 report "model_trainer D count " & integer'image(dut0_d_count) severity failure;
+    assert dut0_v_count = 1 report "model_trainer V count " & integer'image(dut0_v_count) severity failure;
+    assert dut0_b_count = 1 report "model_trainer B count " & integer'image(dut0_b_count) severity failure;
+    assert dut0_u_count = 1 report "model_trainer U count " & integer'image(dut0_u_count) severity failure;
+    assert dut0_ready_count = 1 report "model_trainer READY count " & integer'image(dut0_ready_count) severity failure;
+    report "PASS model_trainer_fnn_testbench";
+    std.env.finish;
+    wait;
+  end process;
+end architecture;

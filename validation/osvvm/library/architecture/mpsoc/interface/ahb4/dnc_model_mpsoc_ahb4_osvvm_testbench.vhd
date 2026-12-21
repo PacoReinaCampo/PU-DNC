@@ -8,9 +8,11 @@ use osvvm.CoveragePkg.all;
 use work.dnc_model_coverage_pkg.all;
 
 entity dnc_model_mpsoc_ahb4_osvvm_testbench is
+  generic (USE_LSTM : boolean := false);
 end entity;
 
 architecture sim of dnc_model_mpsoc_ahb4_osvvm_testbench is
+  constant vectors : vector_array_t := test_vectors(USE_LSTM);
   signal clk, rst_n, start : std_logic := '0';
   signal ready : std_logic;
   signal request : request_t := idle;
@@ -19,6 +21,7 @@ architecture sim of dnc_model_mpsoc_ahb4_osvvm_testbench is
 begin
   clock_i : entity work.dnc_model_mpsoc_osvvm_clock port map (finished, clk);
   binding_i : entity work.dnc_model_mpsoc_ahb4_osvvm_design
+    generic map (USE_LSTM => USE_LSTM)
     port map (clk, rst_n, start, request, ready, actual);
 
   stimulus : process

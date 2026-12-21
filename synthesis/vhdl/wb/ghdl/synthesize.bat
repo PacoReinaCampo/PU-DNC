@@ -46,7 +46,9 @@
 cd /d "%~dp0" || exit /b 1
 call ..\..\..\..\settings64_ghdl.bat
 
-ghdl --synth --std=08 ^
+if not defined USE_LSTM set USE_LSTM=0
+if "%USE_LSTM%"=="1" (set CONTROLLER=true) else if "%USE_LSTM%"=="0" (set CONTROLLER=false) else exit /b 1
+ghdl --synth --std=08 -gUSE_LSTM=%CONTROLLER% ^
   ../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd ^
   ../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd ^
   ../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd ^

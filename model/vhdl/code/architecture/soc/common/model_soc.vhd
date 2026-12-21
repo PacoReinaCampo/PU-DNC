@@ -47,7 +47,8 @@ use ieee.numeric_std.all;
 -- Byte address bit 8 selects the bank (0x000 or 0x100). Keep upper bits for range checks.
 entity model_soc is
   generic (
-    ENABLE_ACCELERATOR_TOP : boolean := true
+    ENABLE_ACCELERATOR_TOP : boolean := true;
+    USE_LSTM : boolean := false
     );
   port (
     clk, rst_n, access_en, wr : in std_logic;
@@ -77,7 +78,8 @@ begin
     enable(i) <= access_en and not error when broadcast = '1' or bank = i else '0';
     registers : entity work.model_pu
       generic map (
-        ENABLE_ACCELERATOR_TOP => ENABLE_ACCELERATOR_TOP
+        ENABLE_ACCELERATOR_TOP => ENABLE_ACCELERATOR_TOP,
+        USE_LSTM => USE_LSTM
         )
       port map (
         clk => clk, rst_n => rst_n, access_en => enable(i), wr => wr,

@@ -38,3 +38,32 @@ package body dnc_accelerator_coverage_pkg is
     ICover(id, (boolean'pos(a = '1'), boolean'pos(b = '1')));
   end procedure;
 end package body;
+
+library ieee;
+use ieee.std_logic_1164.all;
+library osvvm;
+use osvvm.CoveragePkg.all;
+use work.dnc_accelerator_coverage_pkg.all;
+
+-- Keep the protected coverage models in their own elaboration unit.
+entity dnc_accelerator_bus_bins is
+  generic (bus_name : string; count : positive; has_flag : boolean);
+  port (clk, ready, op, flag : in std_logic; complete : out boolean);
+end entity;
+
+architecture sim of dnc_accelerator_bus_bins is
+begin
+  sample : process
+    variable coverage, functional : CoverageIDType;
+  begin
+    coverage := create_coverage("dnc_accelerator_pu_" & bus_name, count);
+    functional := create_cross(bus_name & "_write_error", has_flag);
+    for i in 0 to count - 1 loop
+      wait until falling_edge(clk) and ready = '1';
+      ICover(coverage, i);
+      sample_cross(functional, op, flag);
+    end loop;
+    complete <= IsCovered(functional) and IsCovered(coverage);
+    wait;
+  end process;
+end architecture;

@@ -11,3 +11,4 @@
 ../../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
 ../../../../../../../../../verification/tasks/verilog/application/intelligence/dnc_accelerator_intelligence_design.sv
 ../../../../../../../../../verification/tasks/verilog/library/intelligence/dnc_accelerator_intelligence_tasks_testbench.sv
+../../../../../../../../../verification/tasks/verilog/library/intelligence/modeling/dnc/read_heads/accelerator_read_heads_testbench.sv

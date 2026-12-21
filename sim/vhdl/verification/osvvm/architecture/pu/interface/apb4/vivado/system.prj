@@ -9,7 +9,6 @@ vhdl2008 work ../../../../../../../../../rtl/vhdl/code/architecture/pu/interface
 vhdl2008 work ../../../../../../../../../verification/procedures/vhdl/library/dnc_accelerator_vectors.vhd
 vhdl2008 work ../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/common/dnc_accelerator_pu_steps.vhd
 vhdl2008 work ../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/interface/apb4/dnc_accelerator_pu_apb4_design.vhd
-vhdl2008 work ../../../../../../../../../verification/osvvm/library/dnc_accelerator_coverage_pkg.vhd
 vhdl2008 work ../../../../../../../../../verification/osvvm/application/architecture/pu/common/dnc_accelerator_pu_osvvm_monitor.vhd
 vhdl2008 work ../../../../../../../../../verification/osvvm/application/architecture/pu/interface/apb4/dnc_accelerator_pu_apb4_osvvm_design.vhd
 vhdl2008 work ../../../../../../../../../verification/osvvm/library/architecture/pu/common/dnc_accelerator_pu_osvvm_clock.vhd

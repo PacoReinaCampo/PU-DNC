@@ -87,7 +87,7 @@ module dnc_model_mpsoc_wb_design (
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
   wire active = phase == 1;
 
-  model_mpsoc_wb dut (
+  model_mpsoc_wb #(.USE_LSTM(dnc_model_vectors::LSTM_TEST)) dut (
     .clk_i(clk),
     .rst_i(!rst_n),
     .adr_i(a[31:0]),

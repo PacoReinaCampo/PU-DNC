@@ -99,7 +99,7 @@ module dnc_model_mpsoc_tl_design (
   wire [3:0] lanes = a[35:32] == 0 ? 4'hf : a[35:32];
 
 
-  model_mpsoc_tl dut (
+  model_mpsoc_tl #(.USE_LSTM(dnc_model_vectors::LSTM_TEST)) dut (
     .clk(clk),
     .rst(!rst_n),
     .a_valid(phase == 1),

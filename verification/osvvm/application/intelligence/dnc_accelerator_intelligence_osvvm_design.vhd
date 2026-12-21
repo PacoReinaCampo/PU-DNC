@@ -5,6 +5,7 @@ use work.dnc_accelerator_vectors.all;
 
 -- Bind the shared procedures fixture to typed transactions.
 entity dnc_accelerator_intelligence_osvvm_design is
+  generic (USE_LSTM : boolean := false);
   port (
     clk, rst_n, start : in std_logic;
     request : in request_t;
@@ -16,5 +17,6 @@ end entity;
 architecture sim of dnc_accelerator_intelligence_osvvm_design is
 begin
   fixture : entity work.dnc_accelerator_intelligence_design
+    generic map (USE_LSTM => USE_LSTM)
     port map (clk, rst_n, start, request.op, request.a, request.b, ready, actual.result, actual.flag);
 end architecture;
