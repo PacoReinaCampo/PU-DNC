@@ -37,14 +37,11 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+-- Declare the unsigned reference adder and its extra output bit for the carry.
 package accelerator_model_pkg is
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
 
   ------------------------------------------------------------------------------
   -- Components
@@ -52,16 +49,19 @@ package accelerator_model_pkg is
 
   component accelerator_model is
     generic (
+      -- Width of the data and control fields in bits.
       DATA_SIZE : positive := 4
-      );
+    );
     port (
-      RST : in std_logic;
-      CLK : in std_logic;
+      -- Reset and transfer control for the fixture.
+      rst : in    std_logic;
+      clk : in    std_logic;
 
-      DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-      );
+      -- Sample words for the operand datapath.
+      data_a_in : in    unsigned(DATA_SIZE - 1 downto 0);
+      data_b_in : in    unsigned(DATA_SIZE - 1 downto 0);
+      data_out  : out   unsigned(DATA_SIZE downto 0)
+    );
   end component accelerator_model;
 
 end accelerator_model_pkg;

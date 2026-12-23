@@ -37,12 +37,16 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Send randomized requests to the driver through the transaction mailbox.
 class accelerator_generator;
-  int                    count;
-  mailbox                generator_to_driver;
+  // Sequence length for this test.
+  int                     count;
+  mailbox                 generator_to_driver;
   accelerator_transaction transaction;
 
-  function new(mailbox generator_to_driver);
+  function new(
+  // Queue of generated requests for the driver.
+               mailbox generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
@@ -53,4 +57,4 @@ class accelerator_generator;
       generator_to_driver.put(transaction);
     end
   endtask
-endclass
+endclass : accelerator_generator

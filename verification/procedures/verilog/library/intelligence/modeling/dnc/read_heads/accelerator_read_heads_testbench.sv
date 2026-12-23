@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the read heads stimulus source and selected test instances.
 module accelerator_read_heads_testbench;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ module accelerator_read_heads_testbench;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 64;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -63,31 +65,36 @@ module accelerator_read_heads_testbench;
   //////////////////////////////////////////////////////////////////////////////
 
   // GLOBAL
-  wire                 CLK;
-  wire                 RST;
+  // Clock for the driver and monitor.
+  wire clk;
+  wire rst;
 
   // FREE GATES
   // CONTROL
-  wire                 f_in_enable_free_gates;
-  wire                 f_out_enable_free_gates;
-  wire                 start_free_gates;
-  wire                 ready_free_gates;
+  // Qualify input samples for free gates.
+  wire f_in_enable_free_gates;
+  wire f_out_enable_free_gates;
+  wire start_free_gates;
+  wire ready_free_gates;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_r_in_free_gates;
   wire [DATA_SIZE-1:0] f_in_free_gates;
   wire                 f_out_free_gates;
 
   // READ KEYS
   // CONTROL
-  wire                 k_in_i_enable_read_keys;
-  wire                 k_in_k_enable_read_keys;
-  wire                 k_out_i_enable_read_keys;
-  wire                 k_out_k_enable_read_keys;
-  wire                 start_read_keys;
-  wire                 ready_read_keys;
+  // Qualify input samples on the KEYS stream for read.
+  wire k_in_i_enable_read_keys;
+  wire k_in_k_enable_read_keys;
+  wire k_out_i_enable_read_keys;
+  wire k_out_k_enable_read_keys;
+  wire start_read_keys;
+  wire ready_read_keys;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_r_in_read_keys;
   wire [DATA_SIZE-1:0] size_w_in_read_keys;
   wire [DATA_SIZE-1:0] k_in_read_keys;
@@ -95,26 +102,30 @@ module accelerator_read_heads_testbench;
 
   // READ MODES
   // CONTROL
-  wire                 pi_in_i_enable_read_modes;
-  wire                 pi_in_p_enable_read_modes;
-  wire                 pi_out_i_enable_read_modes;
-  wire                 pi_out_p_enable_read_modes;
-  wire                 start_read_modes;
-  wire                 ready_read_modes;
+  // Qualify input samples for read modes.
+  wire pi_in_i_enable_read_modes;
+  wire pi_in_p_enable_read_modes;
+  wire pi_out_i_enable_read_modes;
+  wire pi_out_p_enable_read_modes;
+  wire start_read_modes;
+  wire ready_read_modes;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_r_in_read_modes;
   wire [DATA_SIZE-1:0] pi_in_read_modes;
   wire [DATA_SIZE-1:0] pi_out_read_modes;
 
   // READ STRENGTHS
   // CONTROL
-  wire                 beta_in_enable_read_strengths;
-  wire                 beta_out_enable_read_strengths;
-  wire                 start_read_strengths;
-  wire                 ready_read_strengths;
+  // Qualify input samples for read strengths.
+  wire beta_in_enable_read_strengths;
+  wire beta_out_enable_read_strengths;
+  wire start_read_strengths;
+  wire ready_read_strengths;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_r_in_read_strengths;
   wire [DATA_SIZE-1:0] beta_in_read_strengths;
   wire [DATA_SIZE-1:0] beta_out_read_strengths;
@@ -124,80 +135,81 @@ module accelerator_read_heads_testbench;
   //////////////////////////////////////////////////////////////////////////////
 
   // STIMULUS
+  // Supply test vectors and handshake controls for read heads memory.
   accelerator_read_heads_memory_stimulus #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_heads_memory_stimulus (
+  ) u_read_heads_memory_stimulus (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // FREE GATES
     // CONTROL
-    .ACCELERATOR_FREE_GATES_START(start_free_gates),
-    .ACCELERATOR_FREE_GATES_READY(ready_free_gates),
+    .accelerator_free_gates_start(start_free_gates),
+    .accelerator_free_gates_ready(ready_free_gates),
 
-    .ACCELERATOR_FREE_GATES_F_IN_ENABLE (f_in_enable_free_gates),
-    .ACCELERATOR_FREE_GATES_F_OUT_ENABLE(f_out_enable_free_gates),
+    .accelerator_free_gates_f_in_enable (f_in_enable_free_gates),
+    .accelerator_free_gates_f_out_enable(f_out_enable_free_gates),
 
     // DATA
-    .ACCELERATOR_FREE_GATES_SIZE_R_IN(size_r_in_free_gates),
-    .ACCELERATOR_FREE_GATES_F_IN     (f_in_free_gates),
-    .ACCELERATOR_FREE_GATES_F_OUT    (f_out_free_gates),
+    .accelerator_free_gates_size_r_in(size_r_in_free_gates),
+    .accelerator_free_gates_f_in     (f_in_free_gates),
+    .accelerator_free_gates_f_out    (f_out_free_gates),
 
     // READ KEYS
     // CONTROL
-    .ACCELERATOR_READ_KEYS_START(start_read_keys),
-    .ACCELERATOR_READ_KEYS_READY(ready_read_keys),
+    .accelerator_read_keys_start(start_read_keys),
+    .accelerator_read_keys_ready(ready_read_keys),
 
-    .ACCELERATOR_READ_KEYS_K_IN_I_ENABLE (k_in_i_enable_read_keys),
-    .ACCELERATOR_READ_KEYS_K_IN_K_ENABLE (k_in_k_enable_read_keys),
-    .ACCELERATOR_READ_KEYS_K_OUT_I_ENABLE(k_out_i_enable_read_keys),
-    .ACCELERATOR_READ_KEYS_K_OUT_K_ENABLE(k_out_k_enable_read_keys),
+    .accelerator_read_keys_k_in_i_enable (k_in_i_enable_read_keys),
+    .accelerator_read_keys_k_in_k_enable (k_in_k_enable_read_keys),
+    .accelerator_read_keys_k_out_i_enable(k_out_i_enable_read_keys),
+    .accelerator_read_keys_k_out_k_enable(k_out_k_enable_read_keys),
 
     // DATA
-    .ACCELERATOR_READ_KEYS_SIZE_R_IN(size_r_in_read_keys),
-    .ACCELERATOR_READ_KEYS_SIZE_W_IN(size_w_in_read_keys),
-    .ACCELERATOR_READ_KEYS_K_IN     (k_in_read_keys),
-    .ACCELERATOR_READ_KEYS_K_OUT    (k_out_read_keys),
+    .accelerator_read_keys_size_r_in(size_r_in_read_keys),
+    .accelerator_read_keys_size_w_in(size_w_in_read_keys),
+    .accelerator_read_keys_k_in     (k_in_read_keys),
+    .accelerator_read_keys_k_out    (k_out_read_keys),
 
     // READ MODES
     // CONTROL
-    .ACCELERATOR_READ_MODES_START(start_read_modes),
-    .ACCELERATOR_READ_MODES_READY(ready_read_modes),
+    .accelerator_read_modes_start(start_read_modes),
+    .accelerator_read_modes_ready(ready_read_modes),
 
-    .ACCELERATOR_READ_MODES_PI_IN_I_ENABLE (pi_in_i_enable_read_modes),
-    .ACCELERATOR_READ_MODES_PI_IN_P_ENABLE (pi_in_p_enable_read_modes),
-    .ACCELERATOR_READ_MODES_PI_OUT_I_ENABLE(pi_out_i_enable_read_modes),
-    .ACCELERATOR_READ_MODES_PI_OUT_P_ENABLE(pi_out_p_enable_read_modes),
+    .accelerator_read_modes_pi_in_i_enable (pi_in_i_enable_read_modes),
+    .accelerator_read_modes_pi_in_p_enable (pi_in_p_enable_read_modes),
+    .accelerator_read_modes_pi_out_i_enable(pi_out_i_enable_read_modes),
+    .accelerator_read_modes_pi_out_p_enable(pi_out_p_enable_read_modes),
 
     // DATA
-    .ACCELERATOR_READ_MODES_SIZE_R_IN(size_r_in_free_gates),
-    .ACCELERATOR_READ_MODES_PI_IN    (pi_in_read_modes),
-    .ACCELERATOR_READ_MODES_PI_OUT   (pi_out_read_modes),
+    .accelerator_read_modes_size_r_in(size_r_in_free_gates),
+    .accelerator_read_modes_pi_in    (pi_in_read_modes),
+    .accelerator_read_modes_pi_out   (pi_out_read_modes),
 
     // READ STRENGTHS
     // CONTROL
-    .ACCELERATOR_READ_STRENGTHS_START(start_read_strengths),
-    .ACCELERATOR_READ_STRENGTHS_READY(ready_read_strengths),
+    .accelerator_read_strengths_start(start_read_strengths),
+    .accelerator_read_strengths_ready(ready_read_strengths),
 
-    .ACCELERATOR_READ_STRENGTHS_BETA_IN_ENABLE (beta_in_enable_read_strengths),
-    .ACCELERATOR_READ_STRENGTHS_BETA_OUT_ENABLE(beta_out_enable_read_strengths),
+    .accelerator_read_strengths_beta_in_enable (beta_in_enable_read_strengths),
+    .accelerator_read_strengths_beta_out_enable(beta_out_enable_read_strengths),
 
     // DATA
-    .ACCELERATOR_READ_STRENGTHS_SIZE_R_IN(size_r_in_free_gates),
-    .ACCELERATOR_READ_STRENGTHS_BETA_IN  (beta_in_read_strengths),
-    .ACCELERATOR_READ_STRENGTHS_BETA_OUT (beta_out_read_strengths)
+    .accelerator_read_strengths_size_r_in(size_r_in_free_gates),
+    .accelerator_read_strengths_beta_in  (beta_in_read_strengths),
+    .accelerator_read_strengths_beta_out (beta_out_read_strengths)
   );
 
   // FREE GATES
   accelerator_free_gates #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) free_gates (
+  ) u_free_gates (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_free_gates),
@@ -216,10 +228,10 @@ module accelerator_read_heads_testbench;
   accelerator_read_keys #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_keys (
+  ) u_read_keys (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_read_keys),
@@ -241,10 +253,10 @@ module accelerator_read_heads_testbench;
   accelerator_read_modes #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_modes (
+  ) u_read_modes (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_read_modes),
@@ -265,10 +277,10 @@ module accelerator_read_heads_testbench;
   accelerator_read_strengths #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_strengths (
+  ) u_read_strengths (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_read_strengths),
@@ -283,4 +295,4 @@ module accelerator_read_heads_testbench;
     .BETA_OUT (beta_out_read_strengths)
   );
 
-endmodule
+endmodule : accelerator_read_heads_testbench

@@ -37,149 +37,149 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the precedence weighting from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_precedence_weighting #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  W_IN_ENABLE,
-  input  wire  P_IN_ENABLE,
-  output logic W_OUT_ENABLE,
-  output logic P_OUT_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  w_in_enable,
+  input  wire  p_in_enable,
+  output logic w_out_enable,
+  output logic p_out_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
-  input  wire  [DATA_SIZE-1:0] W_IN,
-  input  wire  [DATA_SIZE-1:0] P_IN,
-  output logic [DATA_SIZE-1:0] P_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_n_in,
+  input  wire  [   DATA_SIZE-1:0] w_in,
+  input  wire  [   DATA_SIZE-1:0] p_in,
+  output logic [   DATA_SIZE-1:0] p_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_dnc_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // p[j] = (1-sum(w))*p[j]+w[j]. P_OUT_ENABLE qualifies results.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    CLEAR_STATE,
-    SUM_STATE,
-    OUTPUT_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_CLEAR,
+    STATE_SUM,
+    STATE_OUTPUT
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_n;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
-  logic [$clog2(MAX_DIM+1)-1:0] count_w;
-  logic [$clog2(MAX_DIM+1)-1:0] count_p;
+  // Controller state and working registers.
+  controller_fsm_t                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [$clog2(MAX_DIM+1)-1:0] len_n;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_j;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_w;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_p;
 
+  // Accumulators for the input reduction.
   dnc_word total;
   dnc_word w_buf [0:MAX_DIM-1];
   dnc_word p_buf [0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      W_OUT_ENABLE <= 1'b0;
-      P_OUT_ENABLE <= 1'b0;
-      P_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      len_n <= 0;
-      count_w <= 0;
-      count_p <= 0;
+  // Sequence the precedence weighting datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state <= STATE_STARTER;
+      ready         <= 1'b0;
+      w_out_enable  <= 1'b0;
+      p_out_enable  <= 1'b0;
+      p_out         <= ZERO_DATA;
+      idx_j         <= 0;
+      len_n         <= 0;
+      count_w       <= 0;
+      count_p       <= 0;
     end else begin
-      READY <= 1'b0;
-      W_OUT_ENABLE <= 1'b0;
-      P_OUT_ENABLE <= 1'b0;
-      case (state)
+      ready        <= 1'b0;
+      w_out_enable <= 1'b0;
+      p_out_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_n <= SIZE_N_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_n <= size_n_in;
             idx_j <= 0;
-            if (SIZE_N_IN == 0) begin
-              READY <= 1'b1;
+            if (size_n_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_w <= 0;
-              W_OUT_ENABLE <= 1'b1;
-              count_p <= 0;
-              state <= INPUT_STATE;
+              count_w       <= 0;
+              w_out_enable  <= 1'b1;
+              count_p       <= 0;
+              current_state <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_w < len_n && W_IN_ENABLE == 1'b1) begin
-            w_buf[count_w] <= W_IN;
-            count_w <= count_w + 1;
+        STATE_INPUT: begin
+          if (count_w < len_n && w_in_enable == 1'b1) begin
+            w_buf[count_w] <= w_in;
+            count_w        <= count_w + 1;
             if (count_w + 1 < len_n) begin
-              W_OUT_ENABLE <= 1'b1;
+              w_out_enable <= 1'b1;
             end
           end
-          if (count_p < len_n && P_IN_ENABLE == 1'b1) begin
-            p_buf[count_p] <= P_IN;
-            count_p <= count_p + 1;
+          if (count_p < len_n && p_in_enable == 1'b1) begin
+            p_buf[count_p] <= p_in;
+            count_p        <= count_p + 1;
           end
           if (count_w == len_n && count_p == len_n) begin
-            state <= CLEAR_STATE;
+            current_state <= STATE_CLEAR;
           end
         end
 
-        CLEAR_STATE: begin
-          total <= ZERO_DATA;
-          state <= SUM_STATE;
+        STATE_CLEAR: begin
+          total         <= ZERO_DATA;
+          current_state <= STATE_SUM;
         end
 
-        SUM_STATE: begin
+        STATE_SUM: begin
           total <= fp_add(total, w_buf[idx_j]);
           if (idx_j + 1 == len_n) begin
-            idx_j <= 0;
-            state <= OUTPUT_STATE;
+            idx_j         <= 0;
+            current_state <= STATE_OUTPUT;
           end else begin
             idx_j <= idx_j + 1;
           end
         end
 
-        OUTPUT_STATE: begin
-          P_OUT <= fp_add(fp_mul(fp_sub(ONE_DATA, total), p_buf[idx_j]), w_buf[idx_j]);
-          P_OUT_ENABLE <= 1'b1;
+        STATE_OUTPUT: begin
+          p_out        <= fp_add(fp_mul(fp_sub(ONE_DATA, total), p_buf[idx_j]), w_buf[idx_j]);
+          p_out_enable <= 1'b1;
           if (idx_j + 1 == len_n) begin
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= 1'b1;
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= 1'b1;
           end else begin
             idx_j <= idx_j + 1;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : model_precedence_weighting

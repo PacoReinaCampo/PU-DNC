@@ -37,11 +37,12 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_math_vhdl_pkg.all;
+  use work.accelerator_function_pkg.all;
 
-use work.accelerator_math_vhdl_pkg.all;
-use work.accelerator_function_pkg.all;
+-- Connect the function stimulus source to the selected test configurations.
 
 entity accelerator_function_testbench is
   generic (
@@ -49,20 +50,22 @@ entity accelerator_function_testbench is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
     -- SCALAR-FUNCTIONALITY
     ENABLE_ACCELERATOR_SCALAR_LOGISTIC_TEST : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_ONEPLUS_TEST  : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_SCALAR_LOGISTIC_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_ONEPLUS_CASE_0  : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_SCALAR_LOGISTIC_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_ONEPLUS_CASE_1  : boolean := false;
 
@@ -70,9 +73,11 @@ entity accelerator_function_testbench is
     ENABLE_ACCELERATOR_VECTOR_LOGISTIC_TEST : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_ONEPLUS_TEST  : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_VECTOR_LOGISTIC_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_ONEPLUS_CASE_0  : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_VECTOR_LOGISTIC_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_ONEPLUS_CASE_1  : boolean := false;
 
@@ -80,13 +85,17 @@ entity accelerator_function_testbench is
     ENABLE_ACCELERATOR_MATRIX_LOGISTIC_TEST : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_ONEPLUS_TEST  : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_LOGISTIC_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_ONEPLUS_CASE_0  : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_LOGISTIC_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_ONEPLUS_CASE_1  : boolean := false
-    );
+  );
 end accelerator_function_testbench;
+
+-- Connect the test fixture and check the observed responses.
 
 architecture accelerator_function_testbench_architecture of accelerator_function_testbench is
 
@@ -94,114 +103,124 @@ architecture accelerator_function_testbench_architecture of accelerator_function
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
+  -- Clock and reset for the test fixture.
+  signal clk : std_logic;
+  signal rst : std_logic;
 
   ------------------------------------------------------------------------------
   -- SCALAR
   ------------------------------------------------------------------------------
 
   -- SCALAR LOGISTIC
-  -- CONTROL
+  -- Launch and completion handshake for scalar logistic.
   signal start_scalar_logistic : std_logic;
   signal ready_scalar_logistic : std_logic;
 
-  -- DATA
-  signal data_in_scalar_logistic  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_scalar_logistic : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar logistic datapath.
+  signal data_in_scalar_logistic  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_scalar_logistic : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- SCALAR ONEPLUS
-  -- CONTROL
+  -- Launch and completion handshake for scalar oneplus.
   signal start_scalar_oneplus : std_logic;
   signal ready_scalar_oneplus : std_logic;
 
-  -- DATA
-  signal data_in_scalar_oneplus  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_scalar_oneplus : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar oneplus datapath.
+  signal data_in_scalar_oneplus  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_scalar_oneplus : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  -- CONTROL
+  -- Launch and completion handshake for scalar summation.
   signal start_scalar_summation : std_logic;
   signal ready_scalar_summation : std_logic;
 
+  -- Qualify input transfers for the scalar summation path.
   signal data_in_enable_scalar_summation : std_logic;
 
+  -- Qualify output transfers for the scalar summation path.
   signal data_out_enable_scalar_summation : std_logic;
 
-  -- DATA
-  signal length_in_scalar_summation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_scalar_summation   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_scalar_summation  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for scalar summation.
+  signal length_in_scalar_summation : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_scalar_summation   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_scalar_summation  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- VECTOR
   ------------------------------------------------------------------------------
 
   -- VECTOR LOGISTIC
-  -- CONTROL
+  -- Launch and completion handshake for vector logistic.
   signal start_vector_logistic : std_logic;
   signal ready_vector_logistic : std_logic;
 
+  -- Qualify input transfers for the vector logistic path.
   signal data_in_enable_vector_logistic : std_logic;
 
+  -- Qualify output transfers for the vector logistic path.
   signal data_out_enable_vector_logistic : std_logic;
 
-  -- DATA
-  signal size_in_vector_logistic  : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_vector_logistic  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_logistic : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector logistic.
+  signal size_in_vector_logistic  : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_vector_logistic  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_logistic : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR ONEPLUS
-  -- CONTROL
+  -- Launch and completion handshake for vector oneplus.
   signal start_vector_oneplus : std_logic;
   signal ready_vector_oneplus : std_logic;
 
+  -- Qualify input transfers for the vector oneplus path.
   signal data_in_enable_vector_oneplus : std_logic;
 
+  -- Qualify output transfers for the vector oneplus path.
   signal data_out_enable_vector_oneplus : std_logic;
 
-  -- DATA
-  signal size_in_vector_oneplus  : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_vector_oneplus  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_oneplus : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector oneplus.
+  signal size_in_vector_oneplus  : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_vector_oneplus  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_oneplus : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- MATRIX
   ------------------------------------------------------------------------------
 
   -- MATRIX LOGISTIC
-  -- CONTROL
+  -- Launch and completion handshake for matrix logistic.
   signal start_matrix_logistic : std_logic;
   signal ready_matrix_logistic : std_logic;
 
+  -- Qualify input transfers for the matrix logistic path.
   signal data_in_i_enable_matrix_logistic : std_logic;
   signal data_in_j_enable_matrix_logistic : std_logic;
 
+  -- Qualify output transfers for the matrix logistic path.
   signal data_out_i_enable_matrix_logistic : std_logic;
   signal data_out_j_enable_matrix_logistic : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_logistic : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_logistic : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_logistic   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_logistic  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix logistic.
+  signal size_i_in_matrix_logistic : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_logistic : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_logistic   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_logistic  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX ONEPLUS
-  -- CONTROL
+  -- Launch and completion handshake for matrix oneplus.
   signal start_matrix_oneplus : std_logic;
   signal ready_matrix_oneplus : std_logic;
 
+  -- Qualify input transfers for the matrix oneplus path.
   signal data_in_i_enable_matrix_oneplus : std_logic;
   signal data_in_j_enable_matrix_oneplus : std_logic;
 
+  -- Qualify output transfers for the matrix oneplus path.
   signal data_out_i_enable_matrix_oneplus : std_logic;
   signal data_out_j_enable_matrix_oneplus : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_oneplus : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_oneplus : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_oneplus   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_oneplus  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix oneplus.
+  signal size_i_in_matrix_oneplus : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_oneplus : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_oneplus   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_oneplus  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
 begin
 
@@ -209,7 +228,8 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  function_stimulus : accelerator_function_stimulus
+  -- Drive the function stimulus and observe completion.
+  u_function_stimulus : accelerator_function_stimulus
     generic map (
       -- SYSTEM-SIZE
       DATA_SIZE    => DATA_SIZE,
@@ -221,11 +241,11 @@ begin
       W => W,
       L => L,
       R => R
-      )
+    )
     port map (
       -- GLOBAL
-      CLK => CLK,
-      RST => RST,
+      clk => clk,
+      rst => rst,
 
       ------------------------------------------------------------------------------
       -- STIMULUS SCALAR
@@ -318,23 +338,26 @@ begin
       MATRIX_ONEPLUS_SIZE_J_IN => size_j_in_matrix_oneplus,
       MATRIX_ONEPLUS_DATA_IN   => data_in_matrix_oneplus,
       MATRIX_ONEPLUS_DATA_OUT  => data_out_matrix_oneplus
-      );
+    );
 
   ------------------------------------------------------------------------------
   -- SCALAR
   ------------------------------------------------------------------------------
 
   -- SCALAR LOGISTIC
-  accelerator_scalar_logistic_function_test : if (ENABLE_ACCELERATOR_SCALAR_LOGISTIC_TEST) generate
-    scalar_logistic_function : accelerator_scalar_logistic_function
+
+  gen_accelerator_scalar_logistic_function_test : if (ENABLE_ACCELERATOR_SCALAR_LOGISTIC_TEST) generate
+
+    -- Connect the scalar logistic function to the test signals.
+    u_scalar_logistic_function : accelerator_scalar_logistic_function
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_scalar_logistic,
@@ -343,20 +366,24 @@ begin
         -- DATA
         DATA_IN  => data_in_scalar_logistic,
         DATA_OUT => data_out_scalar_logistic
-        );
-  end generate accelerator_scalar_logistic_function_test;
+      );
+
+  end generate gen_accelerator_scalar_logistic_function_test;
 
   -- SCALAR ONEPLUS
-  accelerator_scalar_oneplus_function_test : if (ENABLE_ACCELERATOR_SCALAR_ONEPLUS_TEST) generate
-    scalar_oneplus_function : accelerator_scalar_oneplus_function
+
+  gen_accelerator_scalar_oneplus_function_test : if (ENABLE_ACCELERATOR_SCALAR_ONEPLUS_TEST) generate
+
+    -- Connect the scalar oneplus function to the test signals.
+    u_scalar_oneplus_function : accelerator_scalar_oneplus_function
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_scalar_oneplus,
@@ -365,24 +392,28 @@ begin
         -- DATA
         DATA_IN  => data_in_scalar_oneplus,
         DATA_OUT => data_out_scalar_oneplus
-        );
-  end generate accelerator_scalar_oneplus_function_test;
+      );
+
+  end generate gen_accelerator_scalar_oneplus_function_test;
 
   ------------------------------------------------------------------------------
   -- VECTOR
   ------------------------------------------------------------------------------
 
   -- VECTOR LOGISTIC
-  accelerator_vector_logistic_function_test : if (ENABLE_ACCELERATOR_VECTOR_LOGISTIC_TEST) generate
-    vector_logistic_function : accelerator_vector_logistic_function
+
+  gen_accelerator_vector_logistic_function_test : if (ENABLE_ACCELERATOR_VECTOR_LOGISTIC_TEST) generate
+
+    -- Connect the vector logistic function to the test signals.
+    u_vector_logistic_function : accelerator_vector_logistic_function
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_logistic,
@@ -396,21 +427,25 @@ begin
         SIZE_IN  => size_in_vector_logistic,
         DATA_IN  => data_in_vector_logistic,
         DATA_OUT => data_out_vector_logistic
-        );
-  end generate accelerator_vector_logistic_function_test;
+      );
+
+  end generate gen_accelerator_vector_logistic_function_test;
 
   -- VECTOR ONEPLUS
-  accelerator_vector_oneplus_function_test : if (ENABLE_ACCELERATOR_VECTOR_ONEPLUS_TEST) generate
-    vector_oneplus_function : accelerator_vector_oneplus_function
+
+  gen_accelerator_vector_oneplus_function_test : if (ENABLE_ACCELERATOR_VECTOR_ONEPLUS_TEST) generate
+
+    -- Connect the vector oneplus function to the test signals.
+    u_vector_oneplus_function : accelerator_vector_oneplus_function
       generic map (
 
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_oneplus,
@@ -424,24 +459,28 @@ begin
         SIZE_IN  => size_in_vector_oneplus,
         DATA_IN  => data_in_vector_oneplus,
         DATA_OUT => data_out_vector_oneplus
-        );
-  end generate accelerator_vector_oneplus_function_test;
+      );
+
+  end generate gen_accelerator_vector_oneplus_function_test;
 
   ------------------------------------------------------------------------------
   -- MATRIX
   ------------------------------------------------------------------------------
 
   -- MATRIX LOGISTIC
-  accelerator_matrix_logistic_function_test : if (ENABLE_ACCELERATOR_MATRIX_LOGISTIC_TEST) generate
-    matrix_logistic_function : accelerator_matrix_logistic_function
+
+  gen_accelerator_matrix_logistic_function_test : if (ENABLE_ACCELERATOR_MATRIX_LOGISTIC_TEST) generate
+
+    -- Connect the matrix logistic function to the test signals.
+    u_matrix_logistic_function : accelerator_matrix_logistic_function
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_logistic,
@@ -458,20 +497,24 @@ begin
         SIZE_J_IN => size_j_in_matrix_logistic,
         DATA_IN   => data_in_matrix_logistic,
         DATA_OUT  => data_out_matrix_logistic
-        );
-  end generate accelerator_matrix_logistic_function_test;
+      );
+
+  end generate gen_accelerator_matrix_logistic_function_test;
 
   -- MATRIX ONEPLUS
-  accelerator_matrix_oneplus_function_test : if (ENABLE_ACCELERATOR_MATRIX_ONEPLUS_TEST) generate
-    matrix_oneplus_function : accelerator_matrix_oneplus_function
+
+  gen_accelerator_matrix_oneplus_function_test : if (ENABLE_ACCELERATOR_MATRIX_ONEPLUS_TEST) generate
+
+    -- Connect the matrix oneplus function to the test signals.
+    u_matrix_oneplus_function : accelerator_matrix_oneplus_function
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_oneplus,
@@ -488,7 +531,8 @@ begin
         SIZE_J_IN => size_j_in_matrix_oneplus,
         DATA_IN   => data_in_matrix_oneplus,
         DATA_OUT  => data_out_matrix_oneplus
-        );
-  end generate accelerator_matrix_oneplus_function_test;
+      );
+
+  end generate gen_accelerator_matrix_oneplus_function_test;
 
 end accelerator_function_testbench_architecture;

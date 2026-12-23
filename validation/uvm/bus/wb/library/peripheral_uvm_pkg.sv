@@ -1,11 +1,14 @@
+// Group UVM sequence, driver, monitor and comparison types for the simulation.
 package peripheral_uvm_pkg;
 
   import uvm_pkg::*;
 
   `include "uvm_macros.svh"
 
-  typedef uvm_config_db#(virtual peripheral_uvm_if) ubus_vif_config;
-  typedef virtual peripheral_uvm_if ubus_vif;
+  // Configuration database for the virtual peripheral interface.
+  typedef uvm_config_db#(virtual peripheral_uvm_if) ubus_vif_config_t;
+  // Reference to the interface shared by the UVM components.
+  typedef virtual peripheral_uvm_if ubus_vif_t;
 
   `include "peripheral_uvm_transfer.sv"
 

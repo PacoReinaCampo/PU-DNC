@@ -1,39 +1,60 @@
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
+// Run the WB test sequence and check completed transfers against the reference vectors.
 module dnc_model_pu_wb_tasks_testbench;
 `ifdef DNC_DUMP
-  initial begin
+  // Record the test hierarchy for waveform inspection.
+  initial begin : p_dump_waveforms
     $dumpfile("system.vcd");
     $dumpvars(0, dnc_model_pu_wb_tasks_testbench);
   end
 `endif
-  import dnc_model_vectors::*;
-  import dnc_model_pu_wb_data::*;
+  import dnc_model_vectors_pkg::*;
+  import dnc_model_pu_wb_data_pkg::*;
 
+  // Clock for the driver and monitor.
   wire clk;
-  bit finished = 0;
-  dnc_model_pu_tasks_clock clock_i (finished, clk);
-
-  dnc_model_if vif (clk);
-  dnc_model_pu_wb_design fixture (
-    .clk(clk), .rst_n(vif.rst_n), .start(vif.start), .op(vif.op),
-    .a(vif.a), .b(vif.b), .ready(vif.ready), .result(vif.result), .flag(vif.flag)
+  // Stop the clock once all responses have been checked.
+  bit  finished = 0;
+  // Generate clock edges until the test finishes.
+  dnc_model_pu_tasks_clock u_clock (
+    finished,
+    clk
   );
 
+  // Access the physical bus signals through the virtual interface.
+  dnc_model_if u_vif (clk);
+  // Connect the transaction driver to the shared test fixture.
+  dnc_model_pu_wb_design u_fixture (
+    .clk   (clk),
+    .rst_n (u_vif.rst_n),
+    .start (u_vif.start),
+    .op    (u_vif.op),
+    .a     (u_vif.a),
+    .b     (u_vif.b),
+    .ready (u_vif.ready),
+    .result(u_vif.result),
+    .flag  (u_vif.flag)
+  );
+
+  // Reset the interface and check the response to each request.
   task automatic run_vectors();
+    // Current vector or sample used by this test.
     vector_t v;
-    vif.reset_dut();
+    u_vif.reset_dut();
     for (int i = 0; i < COUNT; i++) begin
       v = get_vector(i);
-      vif.present(v);
-      check_sample(i, v, vif.snapshot(), TOLERANCE);
-      vif.retire();
+      u_vif.present(v);
+      check_sample(i, v, u_vif.snapshot(), TOLERANCE);
+      u_vif.retire();
     end
   endtask
 
-  initial begin
+  // Reset the interface and check the response to each request.
+  initial begin : p_check_vectors
+    // Reset the interface and check the response to each request.
     run_vectors();
     $display("PASS dnc_model_pu_wb_tasks %0d vectors", COUNT);
     finished = 1;
   end
-endmodule
+endmodule : dnc_model_pu_wb_tasks_testbench

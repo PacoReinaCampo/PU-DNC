@@ -1,36 +1,43 @@
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 // Compile the DUT, tasks/verilog/library/dnc_model_vectors.sv, tasks/verilog/application/intelligence/dnc_model_intelligence_design.sv,
 // classes/library/dnc_model_classes_pkg.sv and classes/application/intelligence/dnc_model_intelligence_classes_design.sv first.
 module dnc_model_intelligence_classes_testbench;
-  import dnc_model_vectors::*;
-  import dnc_model_intelligence_data::*;
+  import dnc_model_vectors_pkg::*;
+  import dnc_model_intelligence_data_pkg::*;
   import dnc_model_classes_pkg::*;
 
+  // Clock for the driver and monitor.
   bit clk = 0;
   bit finished = 0;
-  initial while (!finished) #5 clk = ~clk;
+  // Clock the fixture until the test completes.
+  initial begin : p_clock
+    while (!finished) #5 clk = ~clk;
+  end
 
-  dnc_model_if vif (clk);
-  dnc_model_intelligence_classes_design binding_i (vif);
+  // Access the physical bus signals through the virtual interface.
+  dnc_model_if u_vif (clk);
+  // Route typed transactions to the implementation under test.
+  dnc_model_intelligence_classes_design u_binding (u_vif);
 
-  initial begin
-    dnc_driver driver;
-    dnc_monitor monitor;
+  initial begin : p_check_vectors
+    // Agents responsible for driving and checking test transactions.
+    dnc_driver     driver;
+    dnc_monitor    monitor;
     dnc_scoreboard scoreboard;
-    vector_t v;
-    driver = new(vif);
-    monitor = new(vif);
+    vector_t       v;
+    driver     = new(u_vif);
+    monitor    = new(u_vif);
     scoreboard = new();
-    vif.reset_dut();
+    u_vif.reset_dut();
     for (int i = 0; i < COUNT; i++) begin
       v = get_vector(i);
       driver.drive(v);
       scoreboard.compare(v, monitor.observe(v), TOLERANCE);
-      vif.retire();
+      u_vif.retire();
     end
     if (scoreboard.checked != COUNT) $fatal(1, "Incomplete scoreboard");
     $display("PASS dnc_model_intelligence_classes %0d vectors", COUNT);
     finished = 1;
   end
-endmodule
+endmodule : dnc_model_intelligence_classes_testbench

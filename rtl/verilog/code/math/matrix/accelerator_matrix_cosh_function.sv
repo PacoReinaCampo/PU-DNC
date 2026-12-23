@@ -37,202 +37,201 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Evaluate the matrix cosh function on the input stream.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_matrix_cosh_function #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input DATA_IN_I_ENABLE,
-  input DATA_IN_J_ENABLE,
+  // Input transfer strobes.
+  input data_in_i_enable,
+  input data_in_j_enable,
 
-  output reg DATA_OUT_I_ENABLE,
-  output reg DATA_OUT_J_ENABLE,
+  // Result transfer strobes.
+  output reg data_out_i_enable,
+  output reg data_out_j_enable,
 
-  // DATA
-  input [CONTROL_SIZE-1:0] SIZE_I_IN,
-  input [CONTROL_SIZE-1:0] SIZE_J_IN,
-  input [   DATA_SIZE-1:0] DATA_IN,
+  // Active dimensions and data words for the transfer.
+  input [CONTROL_SIZE-1:0] size_i_in,
+  input [CONTROL_SIZE-1:0] size_j_in,
+  input [   DATA_SIZE-1:0] data_in,
 
-  output reg [DATA_SIZE-1:0] DATA_OUT
+  // Output payload for the completed element.
+  output reg [DATA_SIZE-1:0] data_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_math_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // State encoding for the cosh sequence.
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_I_STATE,
-    INPUT_J_STATE,
-    ENDER_I_STATE,
-    ENDER_J_STATE
-  } cosh_ctrl_fsm;
+    STATE_STARTER,
+    STATE_INPUT_I,
+    STATE_INPUT_J,
+    STATE_ENDER_I,
+    STATE_ENDER_J
+  } cosh_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  cosh_ctrl_fsm                    cosh_ctrl_fsm_int;
+  cosh_ctrl_fsm_t cosh_ctrl_fsm_int;
 
   // Data Internal
-  reg           [CONTROL_SIZE-1:0] index_i_loop;
-  reg           [CONTROL_SIZE-1:0] index_j_loop;
+  reg [CONTROL_SIZE-1:0] index_i_loop;
+  reg [CONTROL_SIZE-1:0] index_j_loop;
 
   // SCALAR COSH
-  // CONTROL
-  reg                              start_scalar_cosh_function;
-  wire                             ready_scalar_cosh_function;
+  // Launch and completion handshake for the scalar cosh function.
+  reg  start_scalar_cosh_function;
+  // Completion flag from the scalar cosh stage.
+  wire ready_scalar_cosh_function;
 
-  // DATA
-  reg           [   DATA_SIZE-1:0] data_in_scalar_cosh_function;
-  reg           [   DATA_SIZE-1:0] data_b_in_scalar_cosh_function;
+  // Operands and results for the scalar cosh stage.
+  reg [DATA_SIZE-1:0] data_in_scalar_cosh_function;
+  reg [DATA_SIZE-1:0] data_b_in_scalar_cosh_function;
 
-  wire          [   DATA_SIZE-1:0] data_out_scalar_cosh_function;
+  // Result and status from the arithmetic stage.
+  wire [DATA_SIZE-1:0] data_out_scalar_cosh_function;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = cosh(DATA_IN)
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      cosh_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the matrix cosh datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      cosh_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT                     <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
       // Control Outputs
-      READY                        <= 1'b0;
+      ready <= 1'b0;
 
-      DATA_OUT_I_ENABLE            <= 1'b0;
-      DATA_OUT_J_ENABLE            <= 1'b0;
+      data_out_i_enable <= 1'b0;
+      data_out_j_enable <= 1'b0;
 
       // Control Internal
-      start_scalar_cosh_function   <= 1'b0;
+      start_scalar_cosh_function <= 1'b0;
 
-      index_i_loop                 <= ZERO_CONTROL;
-      index_j_loop                 <= ZERO_CONTROL;
+      index_i_loop <= ZERO_CONTROL;
+      index_j_loop <= ZERO_CONTROL;
 
       // Data Internal
       data_in_scalar_cosh_function <= ZERO_DATA;
 
     end else begin
       case (cosh_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY <= 1'b0;
+          ready <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Control Outputs
-            DATA_OUT_I_ENABLE <= 1'b1;
-            DATA_OUT_J_ENABLE <= 1'b1;
+            data_out_i_enable <= 1'b1;
+            data_out_j_enable <= 1'b1;
 
             // Assignations
-            index_i_loop      <= ZERO_CONTROL;
-            index_j_loop      <= ZERO_CONTROL;
+            index_i_loop <= ZERO_CONTROL;
+            index_j_loop <= ZERO_CONTROL;
 
             // FSM Control
-            cosh_ctrl_fsm_int <= INPUT_I_STATE;
+            cosh_ctrl_fsm_int <= STATE_INPUT_I;
           end else begin
             // Control Outputs
-            DATA_OUT_I_ENABLE <= 1'b0;
-            DATA_OUT_J_ENABLE <= 1'b0;
+            data_out_i_enable <= 1'b0;
+            data_out_j_enable <= 1'b0;
           end
 
         end
-        INPUT_I_STATE: begin  // STEP 1
+        STATE_INPUT_I: begin  // STEP 1
 
-          if ((DATA_IN_I_ENABLE == 1'b1) && (DATA_IN_J_ENABLE == 1'b1)) begin
+          if ((data_in_i_enable == 1'b1) && (data_in_j_enable == 1'b1)) begin
             // Data Inputs
-            data_in_scalar_cosh_function <= DATA_IN;
+            data_in_scalar_cosh_function <= data_in;
 
             // Control Internal
-            start_scalar_cosh_function   <= 1'b1;
+            start_scalar_cosh_function <= 1'b1;
 
             // FSM Control
-            if (index_j_loop == SIZE_J_IN - ONE_CONTROL) begin
-              cosh_ctrl_fsm_int <= ENDER_I_STATE;
+            if (index_j_loop == size_j_in - ONE_CONTROL) begin
+              cosh_ctrl_fsm_int <= STATE_ENDER_I;
             end else begin
-              cosh_ctrl_fsm_int <= ENDER_J_STATE;
+              cosh_ctrl_fsm_int <= STATE_ENDER_J;
             end
           end
 
           // Control Outputs
-          DATA_OUT_I_ENABLE <= 1'b0;
-          DATA_OUT_J_ENABLE <= 1'b0;
+          data_out_i_enable <= 1'b0;
+          data_out_j_enable <= 1'b0;
 
         end
-        INPUT_J_STATE: begin  // STEP 2
+        STATE_INPUT_J: begin  // STEP 2
 
-          if (DATA_IN_J_ENABLE == 1'b1) begin
+          if (data_in_j_enable == 1'b1) begin
             // Data Inputs
-            data_in_scalar_cosh_function <= DATA_IN;
+            data_in_scalar_cosh_function <= data_in;
 
             // Control Internal
-            start_scalar_cosh_function   <= 1'b1;
+            start_scalar_cosh_function <= 1'b1;
 
             // FSM Control
-            if (index_j_loop == SIZE_J_IN - ONE_CONTROL) begin
-              cosh_ctrl_fsm_int <= ENDER_I_STATE;
+            if (index_j_loop == size_j_in - ONE_CONTROL) begin
+              cosh_ctrl_fsm_int <= STATE_ENDER_I;
             end else begin
-              cosh_ctrl_fsm_int <= ENDER_J_STATE;
+              cosh_ctrl_fsm_int <= STATE_ENDER_J;
             end
           end
 
           // Control Outputs
-          DATA_OUT_J_ENABLE <= 1'b0;
+          data_out_j_enable <= 1'b0;
 
         end
-        ENDER_I_STATE: begin  // STEP 3
+        STATE_ENDER_I: begin  // STEP 3
 
           if (ready_scalar_cosh_function == 1'b1) begin
-            if ((index_i_loop == SIZE_I_IN - ONE_CONTROL) && (index_j_loop == SIZE_J_IN - ONE_CONTROL)) begin
+            if ((index_i_loop == size_i_in - ONE_CONTROL) && (index_j_loop == size_j_in - ONE_CONTROL)) begin
               // Data Outputs
-              DATA_OUT          <= data_out_scalar_cosh_function;
+              data_out <= data_out_scalar_cosh_function;
 
               // Control Outputs
-              DATA_OUT_I_ENABLE <= 1'b1;
-              DATA_OUT_J_ENABLE <= 1'b1;
+              data_out_i_enable <= 1'b1;
+              data_out_j_enable <= 1'b1;
 
-              READY             <= 1'b1;
+              ready <= 1'b1;
 
               // Control Internal
-              index_i_loop      <= ZERO_CONTROL;
-              index_j_loop      <= ZERO_CONTROL;
+              index_i_loop <= ZERO_CONTROL;
+              index_j_loop <= ZERO_CONTROL;
 
               // FSM Control
-              cosh_ctrl_fsm_int <= STARTER_STATE;
-            end else if ((index_i_loop < SIZE_I_IN - ONE_CONTROL) && (index_j_loop == SIZE_J_IN - ONE_CONTROL)) begin
+              cosh_ctrl_fsm_int <= STATE_STARTER;
+            end else if ((index_i_loop < size_i_in - ONE_CONTROL) && (index_j_loop == size_j_in - ONE_CONTROL)) begin
               // Data Outputs
-              DATA_OUT          <= data_out_scalar_cosh_function;
+              data_out <= data_out_scalar_cosh_function;
 
               // Control Outputs
-              DATA_OUT_I_ENABLE <= 1'b1;
-              DATA_OUT_J_ENABLE <= 1'b1;
+              data_out_i_enable <= 1'b1;
+              data_out_j_enable <= 1'b1;
 
               // Control Internal
-              index_i_loop      <= index_i_loop + ONE_CONTROL;
-              index_j_loop      <= ZERO_CONTROL;
+              index_i_loop <= index_i_loop + ONE_CONTROL;
+              index_j_loop <= ZERO_CONTROL;
 
               // FSM Control
-              cosh_ctrl_fsm_int <= INPUT_I_STATE;
+              cosh_ctrl_fsm_int <= STATE_INPUT_I;
             end
           end else begin
             // Control Internal
@@ -240,21 +239,21 @@ module accelerator_matrix_cosh_function #(
           end
 
         end
-        ENDER_J_STATE: begin  // STEP 3
+        STATE_ENDER_J: begin  // STEP 3
 
           if (ready_scalar_cosh_function == 1'b1) begin
-            if (index_j_loop < SIZE_J_IN - ONE_CONTROL) begin
+            if (index_j_loop < size_j_in - ONE_CONTROL) begin
               // Data Outputs
-              DATA_OUT          <= data_out_scalar_cosh_function;
+              data_out <= data_out_scalar_cosh_function;
 
               // Control Outputs
-              DATA_OUT_J_ENABLE <= 1'b1;
+              data_out_j_enable <= 1'b1;
 
               // Control Internal
-              index_j_loop      <= index_j_loop + ONE_CONTROL;
+              index_j_loop <= index_j_loop + ONE_CONTROL;
 
               // FSM Control
-              cosh_ctrl_fsm_int <= INPUT_J_STATE;
+              cosh_ctrl_fsm_int <= STATE_INPUT_J;
             end
           end else begin
             // Control Internal
@@ -264,7 +263,7 @@ module accelerator_matrix_cosh_function #(
         end
         default: begin
           // FSM Control
-          cosh_ctrl_fsm_int <= STARTER_STATE;
+          cosh_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
@@ -274,18 +273,18 @@ module accelerator_matrix_cosh_function #(
   accelerator_scalar_cosh_function #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) scalar_cosh_function (
+  ) u_scalar_cosh_function (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_scalar_cosh_function),
-    .READY(ready_scalar_cosh_function),
+    .start(start_scalar_cosh_function),
+    .ready(ready_scalar_cosh_function),
 
     // DATA
-    .DATA_IN (data_in_scalar_cosh_function),
-    .DATA_OUT(data_out_scalar_cosh_function)
+    .data_in (data_in_scalar_cosh_function),
+    .data_out(data_out_scalar_cosh_function)
   );
 
-endmodule
+endmodule : accelerator_matrix_cosh_function

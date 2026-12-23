@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group float declarations for the simulation drivers.
 package accelerator_float_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ package accelerator_float_pkg;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 4;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -63,10 +65,12 @@ package accelerator_float_pkg;
   parameter STIMULUS_ACCELERATOR_SCALAR_MULTIPLIER_TEST = 0;
   parameter STIMULUS_ACCELERATOR_SCALAR_DIVIDER_TEST = 0;
 
+  // Select the enabled scalar operations for case 0.
   parameter STIMULUS_ACCELERATOR_SCALAR_ADDER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_SCALAR_MULTIPLIER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_SCALAR_DIVIDER_CASE_0 = 0;
 
+  // Select the enabled scalar operations for case 1.
   parameter STIMULUS_ACCELERATOR_SCALAR_ADDER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_SCALAR_MULTIPLIER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_SCALAR_DIVIDER_CASE_1 = 0;
@@ -76,10 +80,12 @@ package accelerator_float_pkg;
   parameter STIMULUS_ACCELERATOR_VECTOR_MULTIPLIER_TEST = 0;
   parameter STIMULUS_ACCELERATOR_VECTOR_DIVIDER_TEST = 0;
 
+  // Select the enabled vector operations for case 0.
   parameter STIMULUS_ACCELERATOR_VECTOR_ADDER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_VECTOR_MULTIPLIER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_VECTOR_DIVIDER_CASE_0 = 0;
 
+  // Select the enabled vector operations for case 1.
   parameter STIMULUS_ACCELERATOR_VECTOR_ADDER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_VECTOR_MULTIPLIER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_VECTOR_DIVIDER_CASE_1 = 0;
@@ -89,10 +95,12 @@ package accelerator_float_pkg;
   parameter STIMULUS_ACCELERATOR_MATRIX_MULTIPLIER_TEST = 0;
   parameter STIMULUS_ACCELERATOR_MATRIX_DIVIDER_TEST = 0;
 
+  // Select the enabled matrix operations for case 0.
   parameter STIMULUS_ACCELERATOR_MATRIX_ADDER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_MATRIX_MULTIPLIER_CASE_0 = 0;
   parameter STIMULUS_ACCELERATOR_MATRIX_DIVIDER_CASE_0 = 0;
 
+  // Select the enabled matrix operations for case 1.
   parameter STIMULUS_ACCELERATOR_MATRIX_ADDER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_MATRIX_MULTIPLIER_CASE_1 = 0;
   parameter STIMULUS_ACCELERATOR_MATRIX_DIVIDER_CASE_1 = 0;
@@ -101,4 +109,4 @@ package accelerator_float_pkg;
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endpackage
+endpackage : accelerator_float_pkg

@@ -1,20 +1,25 @@
+// Expose bus controls and payload signals to the virtual interface clients.
 interface peripheral_uvm_if;
 
   // Control flags
-  bit                has_checks = 1;
-  bit                has_coverage = 1;
+  bit has_checks = 1;
+  bit has_coverage = 1;
 
   // Actual Signals
-  logic              mclk;
-  logic              rst;
+  logic mclk;
+  logic rst;
 
-  logic       [ 1:0] wen;
-  logic              cen;
-  logic       [15:0] addr;
-  wire logic  [ 7:0] din;
-  logic       [ 7:0] dout;
+  // Byte write enables for memory updates.
+  logic [ 1:0] wen;
+  logic        cen;
+  logic [15:0] addr;
+  // Drive the external read data when the interface owns the bus.
+  wire  [ 7:0] din;
+  // Read data returned by the memory.
+  logic [ 7:0] dout;
 
-  logic              rw;
+  // Select when the interface drives the shared data bus.
+  logic rw;
 
   assign din = rw ? dout : 8'bz;
 

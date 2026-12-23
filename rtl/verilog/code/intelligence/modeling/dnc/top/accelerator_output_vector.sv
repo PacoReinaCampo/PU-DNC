@@ -37,192 +37,193 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the output vector from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_output_vector #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  P_IN_I_ENABLE,
-  input  wire  P_IN_Y_ENABLE,
-  input  wire  P_IN_K_ENABLE,
-  output logic P_OUT_I_ENABLE,
-  output logic P_OUT_Y_ENABLE,
-  output logic P_OUT_K_ENABLE,
-  input  wire  R_IN_I_ENABLE,
-  input  wire  R_IN_K_ENABLE,
-  output logic R_OUT_I_ENABLE,
-  output logic R_OUT_K_ENABLE,
-  input  wire  Q_IN_Y_ENABLE,
-  input  wire  Q_IN_L_ENABLE,
-  output logic Q_OUT_Y_ENABLE,
-  output logic Q_OUT_L_ENABLE,
-  input  wire  H_IN_ENABLE,
-  output logic H_OUT_ENABLE,
-  output logic Y_OUT_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  p_in_i_enable,
+  input  wire  p_in_y_enable,
+  input  wire  p_in_k_enable,
+  output logic p_out_i_enable,
+  output logic p_out_y_enable,
+  output logic p_out_k_enable,
+  input  wire  r_in_i_enable,
+  input  wire  r_in_k_enable,
+  output logic r_out_i_enable,
+  output logic r_out_k_enable,
+  input  wire  q_in_y_enable,
+  input  wire  q_in_l_enable,
+  output logic q_out_y_enable,
+  output logic q_out_l_enable,
+  input  wire  h_in_enable,
+  output logic h_out_enable,
+  output logic y_out_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_Y_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_L_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_W_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_R_IN,
-  input  wire  [DATA_SIZE-1:0] P_IN,
-  input  wire  [DATA_SIZE-1:0] R_IN,
-  input  wire  [DATA_SIZE-1:0] Q_IN,
-  input  wire  [DATA_SIZE-1:0] H_IN,
-  output logic [DATA_SIZE-1:0] Y_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_y_in,
+  input  wire  [CONTROL_SIZE-1:0] size_l_in,
+  input  wire  [CONTROL_SIZE-1:0] size_w_in,
+  input  wire  [CONTROL_SIZE-1:0] size_r_in,
+  input  wire  [   DATA_SIZE-1:0] p_in,
+  input  wire  [   DATA_SIZE-1:0] r_in,
+  input  wire  [   DATA_SIZE-1:0] q_in,
+  input  wire  [   DATA_SIZE-1:0] h_in,
+  output logic [   DATA_SIZE-1:0] y_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // y = P*r + Q*h.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_START_STATE,
-    OUTPUT_READ_STATE,
-    OUTPUT_HIDDEN_STATE,
-    OUTPUT_VALID_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT_START,
+    STATE_OUTPUT_READ,
+    STATE_OUTPUT_HIDDEN,
+    STATE_OUTPUT_VALID
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_y;
-  logic [$clog2(MAX_DIM+1)-1:0] len_l;
-  logic [$clog2(MAX_DIM+1)-1:0] len_w;
-  logic [$clog2(MAX_DIM+1)-1:0] len_r;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_k;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_l;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_y;
-  logic [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_p;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_p_1;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_p_2;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_r;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_r_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_q;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_q_1;
-  logic [$clog2(MAX_DIM+1)-1:0] count_h;
+  // Controller state and working registers.
+  controller_fsm_t                                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_y;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_l;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_w;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_r;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_i;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_k;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_l;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_y;
+  logic            [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_p;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_p_1;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_p_2;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_r;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_r_1;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_q;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_q_1;
+  logic            [                $clog2(MAX_DIM+1)-1:0] count_h;
 
+  // Output projection and source buffers.
   dnc_word projection;
-  dnc_word p_buf [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
-  dnc_word r_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word q_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word h_buf [0:MAX_DIM-1];
+  dnc_word p_buf      [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
+  dnc_word r_buf      [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word q_buf      [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word h_buf      [                0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      P_OUT_I_ENABLE <= 1'b0;
-      P_OUT_Y_ENABLE <= 1'b0;
-      P_OUT_K_ENABLE <= 1'b0;
-      R_OUT_I_ENABLE <= 1'b0;
-      R_OUT_K_ENABLE <= 1'b0;
-      Q_OUT_Y_ENABLE <= 1'b0;
-      Q_OUT_L_ENABLE <= 1'b0;
-      H_OUT_ENABLE <= 1'b0;
-      Y_OUT_ENABLE <= 1'b0;
-      Y_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_k <= 0;
-      idx_l <= 0;
-      idx_y <= 0;
-      len_y <= 0;
-      len_l <= 0;
-      len_w <= 0;
-      len_r <= 0;
-      count_p <= 0;
-      pos_p_1 <= 0;
-      pos_p_2 <= 0;
-      count_r <= 0;
-      pos_r_1 <= 0;
-      count_q <= 0;
-      pos_q_1 <= 0;
-      count_h <= 0;
+  // Sequence the output vector datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state  <= STATE_STARTER;
+      ready          <= 1'b0;
+      p_out_i_enable <= 1'b0;
+      p_out_y_enable <= 1'b0;
+      p_out_k_enable <= 1'b0;
+      r_out_i_enable <= 1'b0;
+      r_out_k_enable <= 1'b0;
+      q_out_y_enable <= 1'b0;
+      q_out_l_enable <= 1'b0;
+      h_out_enable   <= 1'b0;
+      y_out_enable   <= 1'b0;
+      y_out          <= ZERO_DATA;
+      idx_i          <= 0;
+      idx_k          <= 0;
+      idx_l          <= 0;
+      idx_y          <= 0;
+      len_y          <= 0;
+      len_l          <= 0;
+      len_w          <= 0;
+      len_r          <= 0;
+      count_p        <= 0;
+      pos_p_1        <= 0;
+      pos_p_2        <= 0;
+      count_r        <= 0;
+      pos_r_1        <= 0;
+      count_q        <= 0;
+      pos_q_1        <= 0;
+      count_h        <= 0;
     end else begin
-      READY <= 1'b0;
-      P_OUT_I_ENABLE <= 1'b0;
-      P_OUT_Y_ENABLE <= 1'b0;
-      P_OUT_K_ENABLE <= 1'b0;
-      R_OUT_I_ENABLE <= 1'b0;
-      R_OUT_K_ENABLE <= 1'b0;
-      Q_OUT_Y_ENABLE <= 1'b0;
-      Q_OUT_L_ENABLE <= 1'b0;
-      H_OUT_ENABLE <= 1'b0;
-      Y_OUT_ENABLE <= 1'b0;
-      case (state)
+      ready          <= 1'b0;
+      p_out_i_enable <= 1'b0;
+      p_out_y_enable <= 1'b0;
+      p_out_k_enable <= 1'b0;
+      r_out_i_enable <= 1'b0;
+      r_out_k_enable <= 1'b0;
+      q_out_y_enable <= 1'b0;
+      q_out_l_enable <= 1'b0;
+      h_out_enable   <= 1'b0;
+      y_out_enable   <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_y <= SIZE_Y_IN;
-            len_l <= SIZE_L_IN;
-            len_w <= SIZE_W_IN;
-            len_r <= SIZE_R_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_y <= size_y_in;
+            len_l <= size_l_in;
+            len_w <= size_w_in;
+            len_r <= size_r_in;
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
             idx_y <= 0;
-            if (SIZE_Y_IN == 0 || SIZE_L_IN == 0 || SIZE_W_IN == 0 || SIZE_R_IN == 0) begin
-              READY <= 1'b1;
+            if (size_y_in == 0 || size_l_in == 0 || size_w_in == 0 || size_r_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_p <= 0;
-              pos_p_1 <= 0;
-              pos_p_2 <= 0;
-              P_OUT_I_ENABLE <= 1'b1;
-              P_OUT_Y_ENABLE <= 1'b1;
-              P_OUT_K_ENABLE <= 1'b1;
-              count_r <= 0;
-              pos_r_1 <= 0;
-              R_OUT_I_ENABLE <= 1'b1;
-              R_OUT_K_ENABLE <= 1'b1;
-              count_q <= 0;
-              pos_q_1 <= 0;
-              Q_OUT_Y_ENABLE <= 1'b1;
-              Q_OUT_L_ENABLE <= 1'b1;
-              count_h <= 0;
-              H_OUT_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_p        <= 0;
+              pos_p_1        <= 0;
+              pos_p_2        <= 0;
+              p_out_i_enable <= 1'b1;
+              p_out_y_enable <= 1'b1;
+              p_out_k_enable <= 1'b1;
+              count_r        <= 0;
+              pos_r_1        <= 0;
+              r_out_i_enable <= 1'b1;
+              r_out_k_enable <= 1'b1;
+              count_q        <= 0;
+              pos_q_1        <= 0;
+              q_out_y_enable <= 1'b1;
+              q_out_l_enable <= 1'b1;
+              count_h        <= 0;
+              h_out_enable   <= 1'b1;
+              current_state  <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_p < len_r*len_y*len_w && P_IN_K_ENABLE == 1'b1 && (P_IN_I_ENABLE == 1'b1 || pos_p_1 != 0 || pos_p_2 != 0) && (P_IN_Y_ENABLE == 1'b1 || pos_p_2 != 0)) begin
-            p_buf[count_p] <= P_IN;
-            count_p <= count_p + 1;
-            if (count_p + 1 < len_r*len_y*len_w) begin
+        STATE_INPUT: begin
+          if (count_p < len_r * len_y * len_w && p_in_k_enable == 1'b1 &&
+              (p_in_i_enable == 1'b1 || pos_p_1 != 0 || pos_p_2 != 0) && (p_in_y_enable == 1'b1 || pos_p_2 != 0)) begin
+            p_buf[count_p] <= p_in;
+            count_p        <= count_p + 1;
+            if (count_p + 1 < len_r * len_y * len_w) begin
               if (pos_p_1 + 1 == len_y && pos_p_2 + 1 == len_w) begin
-                P_OUT_I_ENABLE <= 1'b1;
+                p_out_i_enable <= 1'b1;
               end
               if (pos_p_2 + 1 == len_w) begin
-                P_OUT_Y_ENABLE <= 1'b1;
+                p_out_y_enable <= 1'b1;
               end
-              P_OUT_K_ENABLE <= 1'b1;
+              p_out_k_enable <= 1'b1;
             end
             if (pos_p_2 + 1 == len_w) begin
               pos_p_2 <= 0;
@@ -235,14 +236,14 @@ module accelerator_output_vector #(
               pos_p_2 <= pos_p_2 + 1;
             end
           end
-          if (count_r < len_r*len_w && R_IN_K_ENABLE == 1'b1 && (R_IN_I_ENABLE == 1'b1 || pos_r_1 != 0)) begin
-            r_buf[count_r] <= R_IN;
-            count_r <= count_r + 1;
-            if (count_r + 1 < len_r*len_w) begin
+          if (count_r < len_r * len_w && r_in_k_enable == 1'b1 && (r_in_i_enable == 1'b1 || pos_r_1 != 0)) begin
+            r_buf[count_r] <= r_in;
+            count_r        <= count_r + 1;
+            if (count_r + 1 < len_r * len_w) begin
               if (pos_r_1 + 1 == len_w) begin
-                R_OUT_I_ENABLE <= 1'b1;
+                r_out_i_enable <= 1'b1;
               end
-              R_OUT_K_ENABLE <= 1'b1;
+              r_out_k_enable <= 1'b1;
             end
             if (pos_r_1 + 1 == len_w) begin
               pos_r_1 <= 0;
@@ -250,14 +251,14 @@ module accelerator_output_vector #(
               pos_r_1 <= pos_r_1 + 1;
             end
           end
-          if (count_q < len_y*len_l && Q_IN_L_ENABLE == 1'b1 && (Q_IN_Y_ENABLE == 1'b1 || pos_q_1 != 0)) begin
-            q_buf[count_q] <= Q_IN;
-            count_q <= count_q + 1;
-            if (count_q + 1 < len_y*len_l) begin
+          if (count_q < len_y * len_l && q_in_l_enable == 1'b1 && (q_in_y_enable == 1'b1 || pos_q_1 != 0)) begin
+            q_buf[count_q] <= q_in;
+            count_q        <= count_q + 1;
+            if (count_q + 1 < len_y * len_l) begin
               if (pos_q_1 + 1 == len_l) begin
-                Q_OUT_Y_ENABLE <= 1'b1;
+                q_out_y_enable <= 1'b1;
               end
-              Q_OUT_L_ENABLE <= 1'b1;
+              q_out_l_enable <= 1'b1;
             end
             if (pos_q_1 + 1 == len_l) begin
               pos_q_1 <= 0;
@@ -265,31 +266,37 @@ module accelerator_output_vector #(
               pos_q_1 <= pos_q_1 + 1;
             end
           end
-          if (count_h < len_l && H_IN_ENABLE == 1'b1) begin
-            h_buf[count_h] <= H_IN;
-            count_h <= count_h + 1;
+          if (count_h < len_l && h_in_enable == 1'b1) begin
+            h_buf[count_h] <= h_in;
+            count_h        <= count_h + 1;
             if (count_h + 1 < len_l) begin
-              H_OUT_ENABLE <= 1'b1;
+              h_out_enable <= 1'b1;
             end
           end
-          if (count_p == len_r*len_y*len_w && count_r == len_r*len_w && count_q == len_y*len_l && count_h == len_l) begin
-            state <= OUTPUT_START_STATE;
+          if (count_p == len_r * len_y * len_w && count_r == len_r * len_w && count_q == len_y * len_l &&
+              count_h == len_l) begin
+            current_state <= STATE_OUTPUT_START;
           end
         end
 
-        OUTPUT_START_STATE: begin
+        STATE_OUTPUT_START: begin
           // Project the read vectors and hidden state.
-          projection <= ZERO_DATA;
-          state <= OUTPUT_READ_STATE;
+          projection    <= ZERO_DATA;
+          current_state <= STATE_OUTPUT_READ;
         end
 
-        OUTPUT_READ_STATE: begin
-          projection <= fp_add(projection, fp_mul(p_buf[(int'(idx_i)*int'(len_y) + int'(idx_y))*int'(len_w) + int'(idx_k)], r_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]));
+        STATE_OUTPUT_READ: begin
+          projection <= fp_add(
+            projection,
+            fp_mul(
+              p_buf[(int'(idx_i)*int'(len_y)+int'(idx_y))*int'(len_w)+int'(idx_k)],
+              r_buf[int'(idx_i)*int'(len_w)+int'(idx_k)])
+          );
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             if (idx_i + 1 == len_r) begin
-              idx_i <= 0;
-              state <= OUTPUT_HIDDEN_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_OUTPUT_HIDDEN;
             end else begin
               idx_i <= idx_i + 1;
             end
@@ -298,32 +305,32 @@ module accelerator_output_vector #(
           end
         end
 
-        OUTPUT_HIDDEN_STATE: begin
-          projection <= fp_add(projection, fp_mul(q_buf[int'(idx_y)*int'(len_l) + int'(idx_l)], h_buf[idx_l]));
+        STATE_OUTPUT_HIDDEN: begin
+          projection <= fp_add(projection, fp_mul(q_buf[int'(idx_y)*int'(len_l)+int'(idx_l)], h_buf[idx_l]));
           if (idx_l + 1 == len_l) begin
-            idx_l <= 0;
-            state <= OUTPUT_VALID_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_OUTPUT_VALID;
           end else begin
             idx_l <= idx_l + 1;
           end
         end
 
-        OUTPUT_VALID_STATE: begin
-          Y_OUT <= projection;
-          Y_OUT_ENABLE <= 1'b1;
+        STATE_OUTPUT_VALID: begin
+          y_out        <= projection;
+          y_out_enable <= 1'b1;
           if (idx_y + 1 == len_y) begin
-            idx_y <= 0;
-            state <= STARTER_STATE;
-            READY <= 1'b1;
+            idx_y         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= 1'b1;
           end else begin
-            idx_y <= idx_y + 1;
-            state <= OUTPUT_START_STATE;
+            idx_y         <= idx_y + 1;
+            current_state <= STATE_OUTPUT_START;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_output_vector

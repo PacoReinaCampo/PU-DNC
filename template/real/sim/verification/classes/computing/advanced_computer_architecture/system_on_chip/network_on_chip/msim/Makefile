@@ -49,7 +49,7 @@ build:
 	vlog -sv -f system.f
 
 simulate:
-	vsim -c -do run.do work.testbench
+	vsim -c -do run.do work.switch_tb
 
 clean:
 	rm -rf work transcript

@@ -37,15 +37,17 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Carry the stimulus operands and the response to the comparison stage.
 class accelerator_transaction;
-  rand bit [7:0] ip1;
-  rand bit [7:0] ip2;
+  rand bit [7:0] ip1;  // Operands used to exercise the adder.
+  rand bit [7:0] ip2;  // Randomized second input operand.
 
-  bit      [8:0] out;
+  // Result returned by the adder.
+  bit [8:0] out;
 
   constraint ip_c {
     ip1 < 100;
     ip2 < 100;
   }
 
-endclass
+endclass : accelerator_transaction

@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Component names reserved for the rational, spirited and appetitive implementations.
 // accelerator_workers_rational
 // accelerator_workers_spirited
 // accelerator_workers_appetitive

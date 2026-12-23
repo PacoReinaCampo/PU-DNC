@@ -37,68 +37,63 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Process scalar operands through the integer multiplier.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_scalar_integer_multiplier #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  // DATA
-  input [DATA_SIZE-1:0] DATA_A_IN,
-  input [DATA_SIZE-1:0] DATA_B_IN,
+  // Data words for the input stream.
+  input [DATA_SIZE-1:0] data_a_in,
+  input [DATA_SIZE-1:0] data_b_in,
 
-  output reg [DATA_SIZE-1:0] DATA_OUT,
-  output reg [DATA_SIZE-1:0] OVERFLOW_OUT
+  // Result word and overflow indication.
+  output reg [DATA_SIZE-1:0] data_out,
+  output reg [DATA_SIZE-1:0] overflow_out
 );
 
   import model_arithmetic_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // State encoding for the multiplier sequence.
   typedef enum logic [0:0] {
-    STARTER_STATE,
-    ENDER_STATE
-  } multiplier_ctrl_fsm;
+    STATE_STARTER,
+    STATE_ENDER
+  } multiplier_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  multiplier_ctrl_fsm                   multiplier_ctrl_fsm_int;
+  multiplier_ctrl_fsm_t multiplier_ctrl_fsm_int;
 
   // Data Internal
-  reg                 [2*DATA_SIZE-1:0] multiplier_int;
+  reg [2*DATA_SIZE-1:0] multiplier_int;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = DATA_A_IN · DATA_B_IN
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      multiplier_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the scalar integer multiplier datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      multiplier_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT       <= ZERO_SDATA;
-      OVERFLOW_OUT   <= ZERO_SDATA;
+      data_out     <= ZERO_SDATA;
+      overflow_out <= ZERO_SDATA;
 
       // Control Outputs
-      READY          <= 1'b0;
+      ready <= 1'b0;
 
       // Assignations
       multiplier_int <= '0;
@@ -106,38 +101,38 @@ module model_scalar_integer_multiplier #(
     end else begin
 
       case (multiplier_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY <= 1'b0;
+          ready <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Assignations
-            multiplier_int          <= $signed(DATA_A_IN) * $signed(DATA_B_IN);
+            multiplier_int <= $signed(data_a_in) * $signed(data_b_in);
 
             // FSM Control
-            multiplier_ctrl_fsm_int <= ENDER_STATE;
+            multiplier_ctrl_fsm_int <= STATE_ENDER;
           end
 
         end
-        ENDER_STATE: begin  // STEP 1
+        STATE_ENDER: begin  // STEP 1
 
           // Data Outputs
-          DATA_OUT                <= multiplier_int[DATA_SIZE-1:0];
-          OVERFLOW_OUT            <= multiplier_int[2*DATA_SIZE-1:DATA_SIZE];
+          data_out     <= multiplier_int[DATA_SIZE-1:0];
+          overflow_out <= multiplier_int[2*DATA_SIZE-1:DATA_SIZE];
 
           // Control Outputs
-          READY                   <= 1'b1;
+          ready <= 1'b1;
 
           // FSM Control
-          multiplier_ctrl_fsm_int <= STARTER_STATE;
+          multiplier_ctrl_fsm_int <= STATE_STARTER;
 
         end
         default: begin
           // FSM Control
-          multiplier_ctrl_fsm_int <= STARTER_STATE;
+          multiplier_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : model_scalar_integer_multiplier

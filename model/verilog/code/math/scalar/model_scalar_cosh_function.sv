@@ -37,93 +37,87 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Evaluate the scalar cosh function on the input stream.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_scalar_cosh_function #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  // DATA
-  input      [DATA_SIZE-1:0] DATA_IN,
-  output reg [DATA_SIZE-1:0] DATA_OUT
+  // Operand and result words.
+  input      [DATA_SIZE-1:0] data_in,
+  output reg [DATA_SIZE-1:0] data_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // State encoding for the cosh sequence.
   typedef enum logic [0:0] {
-    STARTER_STATE,
-    ENDER_STATE
-  } cosh_ctrl_fsm;
+    STATE_STARTER,
+    STATE_ENDER
+  } cosh_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  cosh_ctrl_fsm cosh_ctrl_fsm_int;
+  cosh_ctrl_fsm_t cosh_ctrl_fsm_int;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = cosh(DATA_IN)
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      cosh_ctrl_fsm_int <= STARTER_STATE;
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      cosh_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
       // Control Outputs
-      READY    <= 1'b0;
+      ready <= 1'b0;
 
     end else begin
 
       case (cosh_ctrl_fsm_int)
-        STARTER_STATE: begin
+        STATE_STARTER: begin
           // Control Outputs
-          READY <= 1'b0;
+          ready <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // FSM Control
-            cosh_ctrl_fsm_int <= ENDER_STATE;
+            cosh_ctrl_fsm_int <= STATE_ENDER;
           end
 
         end
-        ENDER_STATE: begin
+        STATE_ENDER: begin
 
           // Data Outputs
-          DATA_OUT          <= function_scalar_cosh(DATA_IN);
+          data_out <= function_scalar_cosh(data_in);
 
           // Control Outputs
-          READY             <= 1'b1;
+          ready <= 1'b1;
 
           // FSM Control
-          cosh_ctrl_fsm_int <= STARTER_STATE;
+          cosh_ctrl_fsm_int <= STATE_STARTER;
 
         end
         default: begin
           // FSM Control
-          cosh_ctrl_fsm_int <= STARTER_STATE;
+          cosh_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : model_scalar_cosh_function

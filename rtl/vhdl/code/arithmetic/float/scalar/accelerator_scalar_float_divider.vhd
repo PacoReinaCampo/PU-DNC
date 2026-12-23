@@ -39,58 +39,56 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use ieee.float_pkg.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
 
-use ieee.math_real.all;
-use ieee.float_pkg.all;
-
-use work.accelerator_arithmetic_vhdl_pkg.all;
+-- Process scalar operands through the floating-point divider.
 
 entity accelerator_scalar_float_divider is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
-  port(
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+  );
+  port (
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    -- DATA
-    DATA_A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Data words for the input stream.
+    data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DATA_OUT     : out std_logic_vector(DATA_SIZE-1 downto 0);
-    OVERFLOW_OUT : out std_logic
-    );
-end accelerator_scalar_float_divider;
+    -- Result word and overflow indication.
+    data_out     : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    overflow_out : out   std_logic
+  );
+end entity accelerator_scalar_float_divider;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_scalar_float_divider_architecture of accelerator_scalar_float_divider is
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  type divider_ctrl_fsm is (
-    STARTER_STATE,
-    ENDER_STATE
-    );
+  -- State encoding for the divider sequence.
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  type divider_ctrl_fsm_t is (
+    STATE_STARTER,
+    STATE_ENDER
+  );
 
-  ------------------------------------------------------------------------------
   -- Signals
-  ------------------------------------------------------------------------------
 
   -- Finite State Machine
-  signal divider_ctrl_fsm_int : divider_ctrl_fsm;
+  signal divider_ctrl_fsm_int : divider_ctrl_fsm_t;
 
   -- Data Internal
   signal data_a_int : real;
@@ -98,57 +96,64 @@ architecture accelerator_scalar_float_divider_architecture of accelerator_scalar
 
 begin
 
-  ctrl_fsm : process (CLK, RST)
+  -- Sequence the scalar float divider datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if(RST = '0') then
-      divider_ctrl_fsm_int <= STARTER_STATE;
+
+    if (rst = '0') then
+      divider_ctrl_fsm_int <= STATE_STARTER;
 
       -- Data Outputs
-      DATA_OUT <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
-      OVERFLOW_OUT <= '0';
+      overflow_out <= '0';
 
       -- Control Outputs
-      READY <= '0';
+      ready <= '0';
 
       -- Data Internal
       data_a_int <= ZERO_REAL;
       data_b_int <= ZERO_REAL;
-
-    elsif rising_edge(CLK) then
+    elsif rising_edge(clk) then
 
       case divider_ctrl_fsm_int is
-        when STARTER_STATE =>
-          -- Control Outputs
-          READY <= '0';
 
-          if (START = '1') then
+        when STATE_STARTER =>
+
+          -- Control Outputs
+          ready <= '0';
+
+          if (start = '1') then
             -- Data Internal
-            data_a_int <= to_real(to_float(DATA_A_IN, float64'high, -float64'low));
-            data_b_int <= to_real(to_float(DATA_B_IN, float64'high, -float64'low));
+            data_a_int <= to_real(to_float(data_a_in, float64'high, -float64'low));
+            data_b_int <= to_real(to_float(data_b_in, float64'high, -float64'low));
 
             -- FSM Control
-            divider_ctrl_fsm_int <= ENDER_STATE;
+            divider_ctrl_fsm_int <= STATE_ENDER;
           end if;
 
-        when ENDER_STATE =>
+        when STATE_ENDER =>
 
           -- Data Outputs
-          DATA_OUT <= to_slv(to_float(data_a_int/data_b_int, float64'high, -float64'low));
+          data_out <= to_slv(to_float(data_a_int / data_b_int, float64'high, -float64'low));
 
-          OVERFLOW_OUT <= '0';
+          overflow_out <= '0';
 
           -- Control Outputs
-          READY <= '1';
+          ready <= '1';
 
           -- FSM Control
-          divider_ctrl_fsm_int <= STARTER_STATE;
+          divider_ctrl_fsm_int <= STATE_STARTER;
 
         when others =>
-          -- FSM Control
-          divider_ctrl_fsm_int <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
 
-end accelerator_scalar_float_divider_architecture;
+          -- FSM Control
+          divider_ctrl_fsm_int <= STATE_STARTER;
+
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture accelerator_scalar_float_divider_architecture;

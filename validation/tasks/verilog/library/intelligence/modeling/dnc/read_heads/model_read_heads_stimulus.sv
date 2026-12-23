@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence read heads memory inputs under the selected test controls.
 module model_read_heads_memory_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 64,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -50,65 +52,78 @@ module model_read_heads_memory_stimulus #(
   parameter R = 64
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   // FREE GATES
   // CONTROL
-  output ACCELERATOR_FREE_GATES_START,
-  input  ACCELERATOR_FREE_GATES_READY,
+  // Start and completion handshake for accelerator free gates.
+  output accelerator_free_gates_start,
+  input  accelerator_free_gates_ready,
 
-  output ACCELERATOR_FREE_GATES_F_IN_ENABLE,
-  input  ACCELERATOR_FREE_GATES_F_OUT_ENABLE,
+  // Qualify input samples on the F stream for accelerator free gates.
+  output accelerator_free_gates_f_in_enable,
+  input  accelerator_free_gates_f_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_FREE_GATES_SIZE_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_FREE_GATES_F_IN,
-  output                 ACCELERATOR_FREE_GATES_F_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_free_gates_size_r_in,
+  output [DATA_SIZE-1:0] accelerator_free_gates_f_in,
+  output                 accelerator_free_gates_f_out,
 
   // READ KEYS
   // CONTROL
-  output ACCELERATOR_READ_KEYS_START,
-  output ACCELERATOR_READ_KEYS_READY,
+  // Start and completion handshake for accelerator read keys.
+  output accelerator_read_keys_start,
+  output accelerator_read_keys_ready,
 
-  output ACCELERATOR_READ_KEYS_K_IN_I_ENABLE,
-  output ACCELERATOR_READ_KEYS_K_IN_K_ENABLE,
-  output ACCELERATOR_READ_KEYS_K_OUT_I_ENABLE,
-  output ACCELERATOR_READ_KEYS_K_OUT_K_ENABLE,
+  // Qualify input samples on the K stream for accelerator read keys.
+  output accelerator_read_keys_k_in_i_enable,
+  output accelerator_read_keys_k_in_k_enable,
+  output accelerator_read_keys_k_out_i_enable,
+  output accelerator_read_keys_k_out_k_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_KEYS_SIZE_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_KEYS_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_KEYS_K_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_KEYS_K_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_read_keys_size_r_in,
+  output [DATA_SIZE-1:0] accelerator_read_keys_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_read_keys_k_in,
+  output [DATA_SIZE-1:0] accelerator_read_keys_k_out,
 
   // READ MODES
   // CONTROL
-  output ACCELERATOR_READ_MODES_START,
-  output ACCELERATOR_READ_MODES_READY,
+  // Start and completion handshake for accelerator read modes.
+  output accelerator_read_modes_start,
+  output accelerator_read_modes_ready,
 
-  output ACCELERATOR_READ_MODES_PI_IN_I_ENABLE,
-  output ACCELERATOR_READ_MODES_PI_IN_P_ENABLE,
-  output ACCELERATOR_READ_MODES_PI_OUT_I_ENABLE,
-  output ACCELERATOR_READ_MODES_PI_OUT_P_ENABLE,
+  // Qualify input samples on the PI stream for accelerator read modes.
+  output accelerator_read_modes_pi_in_i_enable,
+  output accelerator_read_modes_pi_in_p_enable,
+  output accelerator_read_modes_pi_out_i_enable,
+  output accelerator_read_modes_pi_out_p_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_MODES_SIZE_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_MODES_PI_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_MODES_PI_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_read_modes_size_r_in,
+  output [DATA_SIZE-1:0] accelerator_read_modes_pi_in,
+  output [DATA_SIZE-1:0] accelerator_read_modes_pi_out,
 
   // READ STRENGTHS
   // CONTROL
-  output ACCELERATOR_READ_STRENGTHS_START,
-  output ACCELERATOR_READ_STRENGTHS_READY,
+  // Start and completion handshake for accelerator read strengths.
+  output accelerator_read_strengths_start,
+  output accelerator_read_strengths_ready,
 
-  output ACCELERATOR_READ_STRENGTHS_BETA_IN_ENABLE,
-  output ACCELERATOR_READ_STRENGTHS_BETA_OUT_ENABLE,
+  // Qualify input samples on the BETA stream for accelerator read strengths.
+  output accelerator_read_strengths_beta_in_enable,
+  output accelerator_read_strengths_beta_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_STRENGTHS_SIZE_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_STRENGTHS_BETA_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_READ_STRENGTHS_BETA_OUT
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_read_strengths_size_r_in,
+  output [DATA_SIZE-1:0] accelerator_read_strengths_beta_in,
+  output [DATA_SIZE-1:0] accelerator_read_strengths_beta_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -123,4 +138,4 @@ module model_read_heads_memory_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : model_read_heads_memory_stimulus

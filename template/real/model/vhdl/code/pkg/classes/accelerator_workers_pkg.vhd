@@ -38,10 +38,13 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Declare three component interfaces with shared modulus, input width and start/ready handshake.
 
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Component contracts for the three scalar processing roles.
 package accelerator_workers_pkg is
 
   ------------------------------------------------------------------------------
@@ -55,24 +58,25 @@ package accelerator_workers_pkg is
   -- SCALAR
   component accelerator_workers_rational is
     generic (
+      -- Widths of the data and control fields.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 64
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset supplied by the enclosing design.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      MODULO_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Modulus and operand inputs with a result of the same width.
+      modulo_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_workers_rational;
 
   ------------------------------------------------------------------------------
   -- SPIRITED
@@ -81,24 +85,25 @@ package accelerator_workers_pkg is
   -- SCALAR
   component accelerator_workers_spirited is
     generic (
+      -- Widths of the data and control fields.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 64
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset supplied by the enclosing design.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      MODULO_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Modulus and operand inputs with a result of the same width.
+      modulo_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_workers_spirited;
 
   ------------------------------------------------------------------------------
   -- APPETITIVE
@@ -107,23 +112,24 @@ package accelerator_workers_pkg is
   -- SCALAR
   component accelerator_workers_appetitive is
     generic (
+      -- Widths of the data and control fields.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 64
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset supplied by the enclosing design.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      MODULO_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Modulus and operand inputs with a result of the same width.
+      modulo_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_workers_appetitive;
 
-end accelerator_workers_pkg;
+end package accelerator_workers_pkg;

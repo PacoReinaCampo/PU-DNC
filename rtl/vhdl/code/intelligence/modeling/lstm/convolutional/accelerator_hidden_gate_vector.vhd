@@ -39,151 +39,162 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+-- Compute the LSTM hidden vector from the enabled input streams.
 
 entity accelerator_hidden_gate_vector is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    S_IN_ENABLE : in std_logic;         -- for l in 0 to L-1
-    O_IN_ENABLE : in std_logic;         -- for l in 0 to L-1
+    s_in_enable : in    std_logic; -- for l in 0 to L-1
+    o_in_enable : in    std_logic; -- for l in 0 to L-1
 
-    S_OUT_ENABLE : out std_logic;       -- for l in 0 to L-1
-    O_OUT_ENABLE : out std_logic;       -- for l in 0 to L-1
+    s_out_enable : out   std_logic; -- for l in 0 to L-1
+    o_out_enable : out   std_logic; -- for l in 0 to L-1
 
-    H_OUT_ENABLE : out std_logic;       -- for l in 0 to L-1
+    h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-    -- DATA
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    O_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with S.
+    s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    o_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    H_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- H result stream.
+    h_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_hidden_gate_vector;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_hidden_gate_vector_architecture of accelerator_hidden_gate_vector is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- h[t] = o[t]*tanh(s[t]).
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    HIDDEN_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_HIDDEN
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_l : natural range 0 to MAX_DIM;
-  signal idx_l : natural range 0 to MAX_DIM;
-  signal count_s : natural range 0 to MAX_DIM;
-  signal count_o : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_l         : natural range 0 to MAX_DIM;
+  signal idx_l         : natural range 0 to MAX_DIM;
+  signal count_s       : natural range 0 to MAX_DIM;
+  signal count_o       : natural range 0 to MAX_DIM;
 
-  signal s_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal o_buf : dnc_buffer(0 to MAX_DIM-1);
+  -- Buffered s values.
+  signal s_buf : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal o_buf : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the hidden gate vector datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      S_OUT_ENABLE <= '0';
-      O_OUT_ENABLE <= '0';
-      H_OUT_ENABLE <= '0';
-      H_OUT <= ZERO_DATA;
-      idx_l <= 0;
-      len_l <= 0;
-      count_s <= 0;
-      count_o <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      S_OUT_ENABLE <= '0';
-      O_OUT_ENABLE <= '0';
-      H_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_l <= to_integer(unsigned(SIZE_L_IN));
+    if (rst = '0') then
+      current_state <= STATE_STARTER;
+      ready         <= '0';
+      s_out_enable  <= '0';
+      o_out_enable  <= '0';
+      h_out_enable  <= '0';
+      h_out         <= ZERO_DATA;
+      idx_l         <= 0;
+      len_l         <= 0;
+      count_s       <= 0;
+      count_o       <= 0;
+    elsif rising_edge(clk) then
+      ready        <= '0';
+      s_out_enable <= '0';
+      o_out_enable <= '0';
+      h_out_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_l <= to_integer(unsigned(size_l_in));
             idx_l <= 0;
-            if (to_integer(unsigned(SIZE_L_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_l_in)) = 0) then
+              ready <= '1';
             else
-              count_s <= 0;
-              S_OUT_ENABLE <= '1';
-              count_o <= 0;
-              O_OUT_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_s       <= 0;
+              s_out_enable  <= '1';
+              count_o       <= 0;
+              o_out_enable  <= '1';
+              current_state <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_s < len_l and S_IN_ENABLE = '1') then
-            s_buf(count_s) <= S_IN;
-            count_s <= count_s + 1;
+        when STATE_INPUT =>
+
+          if (count_s < len_l and s_in_enable = '1') then
+            s_buf(count_s) <= s_in;
+            count_s        <= count_s + 1;
             if (count_s + 1 < len_l) then
-              S_OUT_ENABLE <= '1';
+              s_out_enable <= '1';
             end if;
           end if;
-          if (count_o < len_l and O_IN_ENABLE = '1') then
-            o_buf(count_o) <= O_IN;
-            count_o <= count_o + 1;
+          if (count_o < len_l and o_in_enable = '1') then
+            o_buf(count_o) <= o_in;
+            count_o        <= count_o + 1;
             if (count_o + 1 < len_l) then
-              O_OUT_ENABLE <= '1';
+              o_out_enable <= '1';
             end if;
           end if;
           if (count_s = len_l and count_o = len_l) then
-            state <= HIDDEN_STATE;
+            current_state <= STATE_HIDDEN;
           end if;
 
-        when HIDDEN_STATE =>
-          H_OUT <= fp_mul(o_buf(idx_l), fp_tanh(s_buf(idx_l)));
-          H_OUT_ENABLE <= '1';
+        when STATE_HIDDEN =>
+
+          h_out        <= fp_mul(o_buf(idx_l), fp_tanh(s_buf(idx_l)));
+          h_out_enable <= '1';
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_l         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
             idx_l <= idx_l + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture accelerator_hidden_gate_vector_architecture;

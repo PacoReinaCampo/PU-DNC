@@ -38,186 +38,171 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+-- Latch operands on start and accumulate a modular product by shifting one bit per iteration.
+-- Keep data_x_in stable during reduction. The ready pulse marks the registered result.
+-- An asynchronous low reset clears the datapath and ready but leaves the controller state unchanged.
+
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use ieee.float_pkg.all;
+  use work.accelerator_template_pkg.all;
 
-use ieee.math_real.all;
-use ieee.float_pkg.all;
-
-use work.accelerator_template_pkg.all;
+-- Unsigned modular multiplication interface.
 
 entity accelerator_template is
   generic (
+    -- Data word width and width of the control comparison constants.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Rising-edge clock and asynchronous active-low reset.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Start accepts operands in idle. Ready marks the completed result.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    -- DATA
-    DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_X_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Multiplier and multiplicand sampled when a request starts.
+    data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    -- Live modulus used for comparison and subtraction until completion.
+    data_x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    -- Low data word of the reduced accumulator.
+    data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_template;
+
+-- Shift the multiplier right while doubling and reducing the multiplicand.
 
 architecture accelerator_template_architecture of accelerator_template is
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
+  -- Encodings for the control and floating-point datapaths.
+  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
+  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
+  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
+  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
 
-  type template_ctrl_fsm is (
-    STARTER_STATE,                      -- STEP 0
-    FIRST_STATE,                        -- STEP 1
-    SECOND_STATE,                       -- STEP 2
-    THIRD_STATE,                        -- STEP 3
-    ENDER_STATE                         -- STEP 4
-    );
+  -- Binary64 data encodings require a 64-bit data word.
+  constant ZERO_DATA  : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_float(0.0, float64'high, -float64'low));
+  constant ONE_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_float(1.0, float64'high, -float64'low));
+  constant TWO_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_float(2.0, float64'high, -float64'low));
+  constant THREE_DATA : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_float(3.0, float64'high, -float64'low));
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  -- Advance through input capture, reduction, accumulation and termination.
 
-  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
-  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
-  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
-  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
+  type controller_state_t is (
+    STATE_IDLE,
+    STATE_COMPARE,
+    STATE_REDUCE,
+    STATE_ACCUMULATE,
+    STATE_CHECK_RESULT
+  );
 
-  constant ZERO_DATA  : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_float(0.0, float64'high, -float64'low));
-  constant ONE_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_float(1.0, float64'high, -float64'low));
-  constant TWO_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_float(2.0, float64'high, -float64'low));
-  constant THREE_DATA : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_float(3.0, float64'high, -float64'low));
+  -- Registered phase of the iterative multiplication.
+  signal current_state : controller_state_t;
 
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
+  -- The high bit holds carry during the unsigned shift and reduction.
+  signal multiplier   : std_logic_vector(DATA_SIZE downto 0);
+  signal multiplicand : std_logic_vector(DATA_SIZE downto 0);
 
-  -- Finite State Machine
-  signal template_ctrl_fsm_int : template_ctrl_fsm;
-
-  -- Data Internal
-  signal variable_u_int : std_logic_vector(DATA_SIZE downto 0);
-  signal variable_v_int : std_logic_vector(DATA_SIZE downto 0);
-
-  signal template_int : std_logic_vector(DATA_SIZE downto 0);
+  -- Running partial product with space for one carry bit.
+  signal accumulator : std_logic_vector(DATA_SIZE downto 0);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- DATA_OUT = DATA_A_IN · DATA_B_IN mod DATA_X_IN
-
-  -- CONTROL
-  ctrl_fsm : process(CLK, RST)
+  -- Reset the datapath asynchronously and advance the controller on rising edges.
+  p_modular_product : process (clk, rst_n)
   begin
-    if (RST = '0') then
-      -- Data Outputs
-      DATA_OUT <= ZERO_DATA;
 
-      -- Control Outputs
-      READY <= '0';
+    if (rst_n = '0') then
+      data_out <= ZERO_DATA;
 
-      -- Assignation
-      variable_u_int <= (others => '0');
-      variable_v_int <= (others => '0');
+      ready <= '0';
 
-      template_int <= (others => '0');
+      multiplier   <= (others => '0');
+      multiplicand <= (others => '0');
 
-    elsif (rising_edge(CLK)) then
+      accumulator <= (others => '0');
+    elsif (rising_edge(clk)) then
 
-      case template_ctrl_fsm_int is
-        when STARTER_STATE =>           -- STEP 0
-          -- Control Outputs
-          READY <= '0';
+      case current_state is
 
-          if (START = '1') then
-            -- Assignation
-            variable_u_int <= '0' & DATA_A_IN;
-            variable_v_int <= '0' & DATA_B_IN;
+        when STATE_IDLE =>
 
-            if (DATA_A_IN(0) = '1') then
-              template_int <= '0' & DATA_B_IN;
+          ready <= '0';
+
+          if (start = '1') then
+            multiplier   <= '0' & data_a_in;
+            multiplicand <= '0' & data_b_in;
+
+            if (data_a_in(0) = '1') then
+              accumulator <= '0' & data_b_in;
             else
-              template_int <= (others => '0');
+              accumulator <= (others => '0');
             end if;
 
-            -- FSM Control
-            template_ctrl_fsm_int <= FIRST_STATE;
+            current_state <= STATE_COMPARE;
           end if;
 
-        when FIRST_STATE =>             -- STEP 1
+        when STATE_COMPARE =>
 
-          -- Assignation
-          variable_u_int <= std_logic_vector(unsigned(variable_u_int) srl 1);
-          variable_v_int <= std_logic_vector(unsigned(variable_v_int) sll 1);
+          multiplier   <= std_logic_vector(unsigned(multiplier) srl 1);
+          multiplicand <= std_logic_vector(unsigned(multiplicand) sll 1);
 
-          -- FSM Control
-          if ((unsigned(variable_v_int) sll 1) < '0' & unsigned(DATA_X_IN)) then
-            template_ctrl_fsm_int <= THIRD_STATE;
+          if ((unsigned(multiplicand) sll 1) < '0' & unsigned(data_x_in)) then
+            current_state <= STATE_ACCUMULATE;
           else
-            template_ctrl_fsm_int <= SECOND_STATE;
+            current_state <= STATE_REDUCE;
           end if;
 
-        when SECOND_STATE =>            -- STEP 2
+        when STATE_REDUCE =>
 
-          if (unsigned(variable_v_int) < '0' & unsigned(DATA_X_IN)) then
-            -- FSM Control
-            template_ctrl_fsm_int <= THIRD_STATE;
+          if (unsigned(multiplicand) < '0' & unsigned(data_x_in)) then
+            current_state <= STATE_ACCUMULATE;
           else
-            -- Assignation
-            variable_v_int <= std_logic_vector(unsigned(variable_v_int) - ('0' & unsigned(DATA_X_IN)));
+            multiplicand <= std_logic_vector(unsigned(multiplicand) - ('0' & unsigned(data_x_in)));
           end if;
 
-        when THIRD_STATE =>             -- STEP 3
+        when STATE_ACCUMULATE =>
 
-          -- Assignation
-          if (variable_u_int(0) = '1') then
-            if (unsigned(template_int) + unsigned(variable_v_int) < '0' & unsigned(DATA_X_IN)) then
-              template_int <= std_logic_vector(unsigned(template_int) + unsigned(variable_v_int));
+          if (multiplier(0) = '1') then
+            if (unsigned(accumulator) + unsigned(multiplicand) < '0' & unsigned(data_x_in)) then
+              accumulator <= std_logic_vector(unsigned(accumulator) + unsigned(multiplicand));
             else
-              template_int <= std_logic_vector(unsigned(template_int) + unsigned(variable_v_int) - ('0' & unsigned(DATA_X_IN)));
+              accumulator <= std_logic_vector(unsigned(accumulator) + unsigned(multiplicand) - ('0' & unsigned(data_x_in)));
             end if;
           else
-            if (unsigned(template_int) >= '0' & unsigned(DATA_X_IN)) then
-              template_int <= std_logic_vector(unsigned(template_int) - unsigned(DATA_X_IN));
+            if (unsigned(accumulator) >= '0' & unsigned(data_x_in)) then
+              accumulator <= std_logic_vector(unsigned(accumulator) - unsigned(data_x_in));
             end if;
           end if;
 
-          -- FSM Control
-          template_ctrl_fsm_int <= ENDER_STATE;
+          current_state <= STATE_CHECK_RESULT;
 
-        when ENDER_STATE =>             -- STEP 4
+        when STATE_CHECK_RESULT =>
 
-          if (unsigned(variable_u_int) = '0' & unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            DATA_OUT <= template_int(DATA_SIZE-1 downto 0);
+          if (unsigned(multiplier) = '0' & unsigned(ONE_CONTROL)) then
+            data_out <= accumulator(DATA_SIZE - 1 downto 0);
 
-            -- Control Outputs
-            READY <= '1';
+            ready <= '1';
 
-            -- FSM Control
-            template_ctrl_fsm_int <= STARTER_STATE;
+            current_state <= STATE_IDLE;
           else
-            -- FSM Control
-            template_ctrl_fsm_int <= FIRST_STATE;
+            current_state <= STATE_COMPARE;
           end if;
 
         when others =>
-          -- FSM Control
-          template_ctrl_fsm_int <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
 
-end architecture;
+          current_state <= STATE_IDLE;
+
+      end case;
+
+    end if;
+
+  end process p_modular_product;
+
+end architecture accelerator_template_architecture;

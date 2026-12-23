@@ -1,7 +1,10 @@
+// Respond to memory transfers for the bus verification environment.
 module peripheral_design (
-  input  wire        pclk,
-  input  wire        presetn,
+  // APB address and control signals.
+  input wire pclk,
+  input wire presetn,
 
+  // APB address and control signals.
   input  wire [15:0] paddr,
   input  wire [ 1:0] pstrb,
   input  wire        pwrite,
@@ -13,21 +16,24 @@ module peripheral_design (
   output reg         pslverr
 );
 
-  const logic [1:0] SETUP    = 0;
+  // Encode the peripheral setup and access phases.
+  const logic [1:0] SETUP = 0;
   const logic [1:0] W_ENABLE = 1;
   const logic [1:0] R_ENABLE = 2;
 
   // RAM Memory
 
-  logic [7:0] memory [0:255];
+  logic [7:0] memory[0:255];
 
+  // Current state of the peripheral transfer.
   logic [1:0] apb4_state;
 
-  always @(posedge pclk or negedge presetn) begin
+  // Update the APB read response.
+  always @(posedge pclk or negedge presetn) begin : p_update_prdata
     if (presetn == 0) begin
       prdata <= 0;
       pready <= 1;
- 
+
       for (int i = 0; i < 256; i++) begin
         memory[i] = 0;
       end
@@ -43,7 +49,7 @@ module peripheral_design (
               apb4_state <= W_ENABLE;
             end else begin
               apb4_state <= R_ENABLE;
-              prdata <= memory[paddr];
+              prdata     <= memory[paddr];
             end
           end
         end
@@ -60,4 +66,4 @@ module peripheral_design (
     end
   end
 
-endmodule
+endmodule : peripheral_design

@@ -1,7 +1,18 @@
 // Bind the shared tasks/verilog/application/algebra fixture to the classes virtual interface.
-module dnc_model_algebra_classes_design (dnc_model_if vif);
-  dnc_model_algebra_design fixture (
-    .clk(vif.clk), .rst_n(vif.rst_n), .start(vif.start), .op(vif.op),
-    .a(vif.a), .b(vif.b), .ready(vif.ready), .result(vif.result), .flag(vif.flag)
+module dnc_model_algebra_classes_design (
+  // Transaction interface shared by the driver and monitor.
+  dnc_model_if vif
+);
+  // Connect the transaction driver to the shared test fixture.
+  dnc_model_algebra_design u_fixture (
+    .clk   (vif.clk),
+    .rst_n (vif.rst_n),
+    .start (vif.start),
+    .op    (vif.op),
+    .a     (vif.a),
+    .b     (vif.b),
+    .ready (vif.ready),
+    .result(vif.result),
+    .flag  (vif.flag)
   );
-endmodule
+endmodule : dnc_model_algebra_classes_design

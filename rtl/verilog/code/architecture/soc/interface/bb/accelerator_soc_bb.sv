@@ -39,39 +39,57 @@
 
 
 // openMSP430 BackBone. PER_ADDR carries byte address bits 14:1.
+// Bridge Backbone transactions to the SOC register interface.
 module accelerator_soc_bb #(
-  parameter ENABLE_ACCELERATOR_TOP = 1'b1,
-  parameter [31:0] BASE_ADDR = 32'h00000000,
-  parameter USE_LSTM = 1'b0
+  // Core selection, register base and controller mode.
+  parameter        ENABLE_ACCELERATOR_TOP = 1'b1,
+  parameter [31:0] BASE_ADDR              = 32'h00000000,
+  parameter        USE_LSTM               = 1'b0
 ) (
-  input  wire mclk,
-  input  wire puc_rst,
+  // Backbone request, response and interrupt interface.
+  input  wire        mclk,
+  input  wire        puc_rst,
   input  wire [13:0] per_addr,
-  input  wire per_en,
-  input  wire [1:0] per_we,
+  input  wire        per_en,
+  input  wire [ 1:0] per_we,
   input  wire [15:0] per_din,
   output wire [15:0] per_dout,
-  output wire irq
+  output wire        irq
 );
-  wire [31:0] addr, wdata, rdata;
-  wire [3:0] strb;
-  wire access_en, wr, error;
-  wire rst_n = ~puc_rst;
+  // Register address, payload and transfer controls.
+  wire [31:0] addr;
+  wire [31:0] wdata;
+  wire [31:0] rdata;
+  wire [ 3:0] strb;
+  wire        access_en;
+  wire        wr;
+  wire        error;
+  wire        rst_n = ~puc_rst;
 
+  // Convert the peripheral word address to a byte offset.
   wire [31:0] offset = {17'b0, per_addr, 1'b0} - BASE_ADDR;
-  assign addr = {offset[31:2], 2'b00};
-  assign wdata = {per_din, per_din};
-  assign wr = |per_we;
-  assign strb = offset[1] ? {per_we, 2'b00} : {2'b00, per_we};
+  assign addr      = {offset[31:2], 2'b00};
+  assign wdata     = {per_din, per_din};
+  assign wr        = |per_we;
+  assign strb      = offset[1] ? {per_we, 2'b00} : {2'b00, per_we};
   assign access_en = rst_n && per_en;
-  assign per_dout = access_en && !wr && !error ? (offset[1] ? rdata[31:16] : rdata[15:0]) : 16'b0;
+  assign per_dout  = access_en && !wr && !error ? (offset[1] ? rdata[31:16] : rdata[15:0]) : 16'b0;
 
+  // Route accepted accesses to the register bank.
   accelerator_soc #(
     .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP),
-    .USE_LSTM(USE_LSTM)
-  ) registers (
-    .clk(mclk), .rst_n(rst_n), .access_en(access_en), .wr(wr),
-    .addr(addr), .wdata(wdata), .strb(strb), .rdata(rdata), .error(error), .irq(irq)
+    .USE_LSTM              (USE_LSTM)
+  ) u_registers (
+    .clk      (mclk),
+    .rst_n    (rst_n),
+    .access_en(access_en),
+    .wr       (wr),
+    .addr     (addr),
+    .wdata    (wdata),
+    .strb     (strb),
+    .rdata    (rdata),
+    .error    (error),
+    .irq      (irq)
   );
 
-endmodule
+endmodule : accelerator_soc_bb

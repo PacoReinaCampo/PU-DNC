@@ -38,141 +38,141 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Exercise the adder with OSVVM cross coverage and compare its registered output to a reference sum.
 
-use std.env.all;
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
 
 library osvvm;
-use osvvm.RandomPkg.all;
-use osvvm.CoveragePkg.all;
+  use osvvm.RandomPkg.all;
+  use osvvm.CoveragePkg.all;
 
-entity accelerator_testbench is
-end entity accelerator_testbench;
+-- Self-checking testbench for the registered adder.
 
-use work.accelerator_model_pkg.all;
-use work.accelerator_design_pkg.all;
+entity accelerator_adder_tb is
+end entity accelerator_adder_tb;
 
-architecture accelerator_testbench_architecture of accelerator_testbench is
+  -- Bind the reference and ripple-carry adders through their component packages.
+  use work.accelerator_model_pkg.all;
+  use work.accelerator_design_pkg.all;
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+-- Drive both implementations from the same coverage-directed operand stream.
+
+architecture adder_sim of accelerator_adder_tb is
 
   -- width of adder inputs
   constant DATA_SIZE : positive := 8;
 
   -- clock period
-  constant PERIOD : time := 20 ns;
+  constant CLOCK_PERIOD : time := 20 ns;
 
   -- how many bins should be generated
-  constant C_MAX_BINS : natural := 16;
+  constant MAX_BINS : natural := 16;
 
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
+  -- Shared clock and initially asserted active-low reset.
+  signal clk   : std_logic := '0';
+  signal rst_n : std_logic := '0';
 
-  -- GLOBAL
-  signal clk_int : std_logic := '0';
-  signal rst_int : std_logic := '0';
-
-  -- CONTROL
   -- coverage object of (protected) type CovPType
-  shared variable sv_coverage : CovPType;
+  shared variable operand_coverage : CovPType;
 
   -- SCALAR ADDER
-  signal data_a_in_int : unsigned(DATA_SIZE-1 downto 0);
-  signal data_b_in_int : unsigned(DATA_SIZE-1 downto 0);
+  signal data_a_in_int : unsigned(DATA_SIZE - 1 downto 0);
+  signal data_b_in_int : unsigned(DATA_SIZE - 1 downto 0);
 
+  -- Registered results including the outgoing carry.
   signal data_out_model_int  : unsigned(DATA_SIZE downto 0) := (others => '0');
   signal data_out_design_int : unsigned(DATA_SIZE downto 0) := (others => '0');
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  -- Clock and reset stimulus
+  clk <= not clk after CLOCK_PERIOD / 2;
 
-  -- clk generation
-  clk_int <= not clk_int after PERIOD/2;
+  rst_n <= '1' after 100 ns;
 
-  -- rst generation
-  rst_int <= '1' after 100 ns;
-
-  -- MODEL
-  model_adder : accelerator_model
+  -- Compute the expected value by adding extended operands.
+  u_reference_adder : accelerator_model
     generic map (
       DATA_SIZE => DATA_SIZE
-      )
+    )
     port map (
-      CLK => clk_int,
-      RST => rst_int,
+      clk   => clk,
+      rst_n => rst_n,
 
-      DATA_A_IN => data_a_in_int,
-      DATA_B_IN => data_b_in_int,
-      DATA_OUT  => data_out_model_int
-      );
+      data_a_in => data_a_in_int,
+      data_b_in => data_b_in_int,
+      data_out  => data_out_model_int
+    );
 
-  -- DUT
-  design_adder : accelerator_design
+  -- Exercise the bit-by-bit carry chain with the same inputs.
+  u_adder : accelerator_design
     generic map (
       DATA_SIZE => DATA_SIZE
-      )
+    )
     port map (
-      CLK => clk_int,
-      RST => rst_int,
+      clk   => clk,
+      rst_n => rst_n,
 
-      DATA_A_IN => data_a_in_int,
-      DATA_B_IN => data_b_in_int,
-      DATA_OUT  => data_out_design_int
-      );
+      data_a_in => data_a_in_int,
+      data_b_in => data_b_in_int,
+      data_out  => data_out_design_int
+    );
 
   -- stimulus & coverage of adder inputs
-  StimCoverageProcess : process is
-    -- holds the two random values from sv_coverage object
-    variable v_adder_in : integer_vector(0 to 1);
+  p_cover_operands : process is
+
+    -- holds the two random values from operand_coverage object
+    variable operands : integer_vector(0 to 1);
+
   begin
+
     data_a_in_int <= (others => '0');
     data_b_in_int <= (others => '0');
 
-    -- cross bins for all possible combinations (very slow on large vector widths):
-    -- sv_coverage.AddCross(GenBin(0, 2**DATA_SIZE-1), GenBin(0, 2**DATA_SIZE-1));
-
-    -- cross bins for maximum of C_MAX_BINS slices with same width:
-    sv_coverage.AddCross(GenBin(0, 2**DATA_SIZE-1, C_MAX_BINS), GenBin(0, 2**DATA_SIZE-1, C_MAX_BINS));
+    -- cross bins for maximum of MAX_BINS slices with same width:
+    operand_coverage.AddCross(GenBin(0, 2 ** DATA_SIZE - 1, MAX_BINS), GenBin(0, 2 ** DATA_SIZE - 1, MAX_BINS));
 
     -- cross bins for corner cases (min against max):
-    sv_coverage.AddCross(GenBin(0), GenBin(2**DATA_SIZE-1));
-    sv_coverage.AddCross(GenBin(2**DATA_SIZE-1), GenBin(0));
+    operand_coverage.AddCross(GenBin(0), GenBin(2 ** DATA_SIZE - 1));
+    operand_coverage.AddCross(GenBin(2 ** DATA_SIZE - 1), GenBin(0));
 
     -- loop until reaching coverage goal
-    while not sv_coverage.IsCovered loop
-      wait until rising_edge(clk_int);
-      -- generate random values depending on coverage hole
-      v_adder_in := sv_coverage.RandCovPoint;
+    while not operand_coverage.IsCovered loop
 
-      data_a_in_int <= to_unsigned(v_adder_in(0), DATA_SIZE);
-      data_b_in_int <= to_unsigned(v_adder_in(1), DATA_SIZE);
+      wait until rising_edge(clk);
+      -- generate random values depending on coverage hole
+      operands := operand_coverage.RandCovPoint;
+
+      data_a_in_int <= to_unsigned(operands(0), DATA_SIZE);
+      data_b_in_int <= to_unsigned(operands(1), DATA_SIZE);
 
       -- save generated random values in coverage object
-      sv_coverage.ICover(v_adder_in);
+      operand_coverage.ICover(operands);
+
     end loop;
 
-    wait for 2*PERIOD;
+    wait for 2 * CLOCK_PERIOD;
     -- print coverage report
-    report("CovBin Coverage details");
-    sv_coverage.WriteBin;
+    report ("CovBin Coverage details");
+    operand_coverage.WriteBin;
     stop;
-  end process StimCoverageProcess;
+
+  end process p_cover_operands;
 
   -- check if outputs of both adders are equal
-  CheckerProcess : process is
+  -- Compare the previously registered sums at each rising edge.
+  p_compare_sums : process is
   begin
-    wait until rising_edge(clk_int);
-    assert data_out_model_int = data_out_design_int
+
+    wait until rising_edge(clk);
+    -- Stop simulation on the first discrepancy between the two sums.
+    a_matching_sums : assert data_out_model_int = data_out_design_int
       report "FAILURE: data_out_model_int (0x" & to_hstring(data_out_model_int) & ") & data_out_design_int (0x" & to_hstring(data_out_design_int) & ") are not equal!"
       severity failure;
-  end process CheckerProcess;
 
-end architecture accelerator_testbench_architecture;
+  end process p_compare_sums;
+
+end architecture adder_sim;

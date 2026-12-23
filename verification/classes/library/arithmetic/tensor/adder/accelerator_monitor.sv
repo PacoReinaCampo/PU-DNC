@@ -37,17 +37,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sample the interface and publish completed transactions for checking.
 class accelerator_monitor;
-  virtual peripheral_design_if vif;
-  mailbox        monitor_to_scoreboard;
+  virtual peripheral_design_if vif;  // Interface connected to the peripheral test environment.
+  mailbox                      monitor_to_scoreboard;
 
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
+  function new(mailbox monitor_to_scoreboard,  // Transactions forwarded to the scoreboard.
+               virtual peripheral_design_if vif);
     this.vif                   = vif;
     this.monitor_to_scoreboard = monitor_to_scoreboard;
   endfunction
 
+  // Start the test activities and wait for completion.
   task run;
     forever begin
+      // Send sampled transactions to the scoreboard for checking.
       accelerator_transaction monitor_transaction;
       wait (!vif.rst);
       @(posedge vif.clk);
@@ -59,4 +63,4 @@ class accelerator_monitor;
       monitor_to_scoreboard.put(monitor_transaction);
     end
   endtask
-endclass
+endclass : accelerator_monitor

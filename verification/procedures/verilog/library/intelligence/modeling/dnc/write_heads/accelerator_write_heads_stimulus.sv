@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence write heads inputs under the selected test controls.
 module accelerator_write_heads_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 64,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -50,74 +52,90 @@ module accelerator_write_heads_stimulus #(
   parameter R = 64
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   // ALLOCATION GATE
   // CONTROL
-  output ACCELERATOR_ALLOCATION_GATE_START,
-  input  ACCELERATOR_ALLOCATION_GATE_READY,
+  // Start and completion handshake for accelerator allocation gate.
+  output accelerator_allocation_gate_start,
+  input  accelerator_allocation_gate_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_ALLOCATION_GATE_GA_IN,
-  input                  ACCELERATOR_ALLOCATION_GATE_GA_OUT,
+  // Input samples on the GA stream for accelerator allocation gate.
+  output [DATA_SIZE-1:0] accelerator_allocation_gate_ga_in,
+  input                  accelerator_allocation_gate_ga_out,
 
   // ERASE VECTOR
   // CONTROL
-  output ACCELERATOR_ERASE_VECTOR_START,
-  input  ACCELERATOR_ERASE_VECTOR_READY,
+  // Start and completion handshake for accelerator erase vector.
+  output accelerator_erase_vector_start,
+  input  accelerator_erase_vector_ready,
 
-  output ACCELERATOR_ERASE_VECTOR_E_IN_ENABLE,
-  input  ACCELERATOR_ERASE_VECTOR_E_OUT_ENABLE,
+  // Qualify input samples on the E stream for accelerator erase vector.
+  output accelerator_erase_vector_e_in_enable,
+  input  accelerator_erase_vector_e_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_ERASE_VECTOR_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_ERASE_VECTOR_E_IN,
-  input                  ACCELERATOR_ERASE_VECTOR_E_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_erase_vector_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_erase_vector_e_in,
+  input                  accelerator_erase_vector_e_out,
 
   // WRITE GATE
   // CONTROL
-  output ACCELERATOR_WRITE_GATE_START,
-  input  ACCELERATOR_WRITE_GATE_READY,
+  // Start and completion handshake for accelerator write gate.
+  output accelerator_write_gate_start,
+  input  accelerator_write_gate_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_GATE_GW_IN,
-  input                  ACCELERATOR_WRITE_GATE_GW_OUT,
+  // Input samples on the GW stream for accelerator write gate.
+  output [DATA_SIZE-1:0] accelerator_write_gate_gw_in,
+  input                  accelerator_write_gate_gw_out,
 
   // WRITE KEY
   // CONTROL
-  output ACCELERATOR_WRITE_KEY_START,
-  input  ACCELERATOR_WRITE_KEY_READY,
+  // Start and completion handshake for accelerator write key.
+  output accelerator_write_key_start,
+  input  accelerator_write_key_ready,
 
-  output ACCELERATOR_WRITE_KEY_K_IN_ENABLE,
-  input  ACCELERATOR_WRITE_KEY_K_OUT_ENABLE,
+  // Qualify input samples on the K stream for accelerator write key.
+  output accelerator_write_key_k_in_enable,
+  input  accelerator_write_key_k_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_KEY_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_KEY_K_IN,
-  input  [DATA_SIZE-1:0] ACCELERATOR_WRITE_KEY_K_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_write_key_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_write_key_k_in,
+  input  [DATA_SIZE-1:0] accelerator_write_key_k_out,
 
   // WRITE STRENGTH
   // CONTROL
-  output ACCELERATOR_WRITE_STRENGTH_START,
-  input  ACCELERATOR_WRITE_STRENGTH_READY,
+  // Start and completion handshake for accelerator write strength.
+  output accelerator_write_strength_start,
+  input  accelerator_write_strength_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_STRENGTH_BETA_IN,
-  input  [DATA_SIZE-1:0] ACCELERATOR_WRITE_STRENGTH_BETA_OUT,
+  // Input samples on the BETA stream for accelerator write strength.
+  output [DATA_SIZE-1:0] accelerator_write_strength_beta_in,
+  input  [DATA_SIZE-1:0] accelerator_write_strength_beta_out,
 
   // WRITE VECTOR
   // CONTROL
-  output ACCELERATOR_WRITE_VECTOR_START,
-  input  ACCELERATOR_WRITE_VECTOR_READY,
+  // Start and completion handshake for accelerator write vector.
+  output accelerator_write_vector_start,
+  input  accelerator_write_vector_ready,
 
-  output ACCELERATOR_WRITE_VECTOR_V_IN_ENABLE,
-  input  ACCELERATOR_WRITE_VECTOR_V_OUT_ENABLE,
+  // Qualify input samples on the V stream for accelerator write vector.
+  output accelerator_write_vector_v_in_enable,
+  input  accelerator_write_vector_v_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_VECTOR_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_WRITE_VECTOR_V_IN,
-  input  [DATA_SIZE-1:0] ACCELERATOR_WRITE_VECTOR_V_OUT
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_write_vector_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_write_vector_v_in,
+  input  [DATA_SIZE-1:0] accelerator_write_vector_v_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -132,4 +150,4 @@ module accelerator_write_heads_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_write_heads_stimulus

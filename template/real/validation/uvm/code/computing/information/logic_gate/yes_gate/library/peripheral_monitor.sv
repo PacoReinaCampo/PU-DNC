@@ -1,20 +1,21 @@
+// Publish the serial input and sampled detector output on clocking events outside reset.
 class peripheral_monitor extends uvm_monitor;
   // Utility declaration
   `uvm_component_utils(peripheral_monitor)
-
-  // Constructor
-  function new(string name = "peripheral_monitor", uvm_component parent = null);
-    super.new(name, parent);
-  endfunction
 
   // UVM analysis port
   uvm_analysis_port #(peripheral_sequence_item) mon_analysis_port;
 
   // Virtual Interface
-  virtual design_if                             vif;
+  virtual design_if vif;
 
-  // Build phase
-  virtual function void build_phase(uvm_phase phase);
+  // Constructor
+  function new(input string name = "peripheral_monitor",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);
+    super.new(name, parent);
+  endfunction
+
+  virtual function void build_phase(  /* Build the port and retrieve the interface. */ uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual design_if)::get(this, "", "design_if", vif)) begin
       `uvm_fatal("MONITOR", "Could not get vif")
@@ -26,11 +27,11 @@ class peripheral_monitor extends uvm_monitor;
   // Run phase
   virtual task run_phase(uvm_phase phase);
     super.run_phase(phase);
-    // This task monitors the interface for a complete 
+    // This task monitors the interface for a complete
     // transaction and writes into analysis port when complete
     forever begin
       @(vif.cb);
-      if (vif.rst) begin
+      if (vif.rst_n) begin
         // Create sequence item method
         peripheral_sequence_item item = peripheral_sequence_item::type_id::create("item");
 
@@ -41,4 +42,4 @@ class peripheral_monitor extends uvm_monitor;
       end
     end
   endtask
-endclass
+endclass : peripheral_monitor

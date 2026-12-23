@@ -37,106 +37,122 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Stream scaled temporal differences for each matrix coordinate, starting with a zero plane.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_trainer_matrix_differentiation #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input X_IN_T_ENABLE,
-  input X_IN_I_ENABLE,
-  input X_IN_L_ENABLE,
+  // Input transfer strobes for X.
+  input x_in_t_enable,
+  input x_in_i_enable,
+  input x_in_l_enable,
 
-  output reg X_OUT_T_ENABLE,
-  output reg X_OUT_I_ENABLE,
-  output reg X_OUT_L_ENABLE,
+  // Result transfer strobes for X.
+  output reg x_out_t_enable,
+  output reg x_out_i_enable,
+  output reg x_out_l_enable,
 
-  output reg Y_OUT_T_ENABLE,
-  output reg Y_OUT_I_ENABLE,
-  output reg Y_OUT_L_ENABLE,
+  // Result transfer strobes for Y.
+  output reg y_out_t_enable,
+  output reg y_out_i_enable,
+  output reg y_out_l_enable,
 
-  // DATA
-  input [CONTROL_SIZE-1:0] SIZE_T_IN,
-  input [CONTROL_SIZE-1:0] SIZE_R_IN,
-  input [CONTROL_SIZE-1:0] SIZE_L_IN,
+  // Active dimension limits for the streamed operands.
+  input [CONTROL_SIZE-1:0] size_t_in,
+  input [CONTROL_SIZE-1:0] size_r_in,
+  input [CONTROL_SIZE-1:0] size_l_in,
 
-  input [DATA_SIZE-1:0] LENGTH_IN,
+  // Active dimension limits for the streamed operands.
+  input [DATA_SIZE-1:0] length_in,
 
-  input [DATA_SIZE-1:0] X_IN,
+  // X input stream.
+  input [DATA_SIZE-1:0] x_in,
 
-  output reg [DATA_SIZE-1:0] Y_OUT
+  // Y result stream.
+  output reg [DATA_SIZE-1:0] y_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_dnc_core_verilog_pkg::*;
 
   // Backward difference scaled by LENGTH_IN. Only the previous plane is needed.
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
-  dnc_word history [0:MAX_DIM*MAX_DIM-1];
-  dnc_word scale;
-  logic active;
-  logic [CONTROL_SIZE-1:0] len_t, len_l, step, col;
-  logic [CONTROL_SIZE-1:0] len_r, row;
-  wire first = row == 0 && col == 0;
-  wire [2*CONTROL_SIZE-1:0] addr = row*len_l + col;
-  always @(posedge CLK or negedge RST) begin
-    if (!RST) begin
-      active <= 1'b0;
-      READY <= 1'b0;
-      X_OUT_T_ENABLE <= 1'b0;
-      Y_OUT_T_ENABLE <= 1'b0;
-      X_OUT_I_ENABLE <= 1'b0;
-      Y_OUT_I_ENABLE <= 1'b0;
-      X_OUT_L_ENABLE <= 1'b0;
-      Y_OUT_L_ENABLE <= 1'b0;
-      Y_OUT <= ZERO_DATA;
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // Prior samples and differentiation controls.
+  dnc_word                      history                      [0:MAX_DIM*MAX_DIM-1];
+  dnc_word                      scale;
+  // Track the active transfer and its dimensions.
+  logic                         active;
+  logic    [  CONTROL_SIZE-1:0] len_t;
+  logic    [  CONTROL_SIZE-1:0] len_l;
+  logic    [  CONTROL_SIZE-1:0] step;
+  logic    [  CONTROL_SIZE-1:0] col;
+  logic    [  CONTROL_SIZE-1:0] len_r;
+  logic    [  CONTROL_SIZE-1:0] row;
+  // Identify the first sample and its storage address.
+  wire                          first = row == 0 && col == 0;
+  wire     [2*CONTROL_SIZE-1:0] addr = row * len_l + col;
+  // Sequence the trainer matrix differentiation datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (!rst) begin
+      active         <= 1'b0;
+      ready          <= 1'b0;
+      x_out_t_enable <= 1'b0;
+      y_out_t_enable <= 1'b0;
+      x_out_i_enable <= 1'b0;
+      y_out_i_enable <= 1'b0;
+      x_out_l_enable <= 1'b0;
+      y_out_l_enable <= 1'b0;
+      y_out          <= ZERO_DATA;
     end else begin
-      READY <= 1'b0;
-      X_OUT_T_ENABLE <= 1'b0;
-      Y_OUT_T_ENABLE <= 1'b0;
-      X_OUT_I_ENABLE <= 1'b0;
-      Y_OUT_I_ENABLE <= 1'b0;
-      X_OUT_L_ENABLE <= 1'b0;
-      Y_OUT_L_ENABLE <= 1'b0;
-      if (!active && START) begin
-        len_t <= SIZE_T_IN;
-        len_l <= SIZE_L_IN;
-        scale <= LENGTH_IN;
-        step <= 0;
-        col <= 0;
-        len_r <= SIZE_R_IN;
-        row <= 0;
-        if (SIZE_T_IN == 0 || SIZE_L_IN == 0 || SIZE_R_IN == 0)
-          READY <= 1'b1;
+      ready          <= 1'b0;
+      x_out_t_enable <= 1'b0;
+      y_out_t_enable <= 1'b0;
+      x_out_i_enable <= 1'b0;
+      y_out_i_enable <= 1'b0;
+      x_out_l_enable <= 1'b0;
+      y_out_l_enable <= 1'b0;
+      if (!active && start) begin
+        len_t <= size_t_in;
+        len_l <= size_l_in;
+        scale <= length_in;
+        step  <= 0;
+        col   <= 0;
+        len_r <= size_r_in;
+        row   <= 0;
+        if (size_t_in == 0 || size_l_in == 0 || size_r_in == 0) ready <= 1'b1;
         else begin
-          active <= 1'b1;
-          X_OUT_T_ENABLE <= 1'b1;
-          X_OUT_I_ENABLE <= 1'b1;
-          X_OUT_L_ENABLE <= 1'b1;
+          active         <= 1'b1;
+          x_out_t_enable <= 1'b1;
+          x_out_i_enable <= 1'b1;
+          x_out_l_enable <= 1'b1;
         end
-      end else if (active && X_IN_L_ENABLE && (col != 0 || X_IN_I_ENABLE) && (!first || X_IN_T_ENABLE)) begin
-        Y_OUT <= (step == 0) ? ZERO_DATA : fp_mul(fp_sub(X_IN, history[addr]), scale);
-        Y_OUT_T_ENABLE <= first;
-        Y_OUT_I_ENABLE <= col == 0;
-        Y_OUT_L_ENABLE <= 1'b1;
+      end else if (active && x_in_l_enable && (col != 0 || x_in_i_enable) && (!first || x_in_t_enable)) begin
+        y_out          <= (step == 0) ? ZERO_DATA : fp_mul(fp_sub(x_in, history[addr]), scale);
+        y_out_t_enable <= first;
+        y_out_i_enable <= col == 0;
+        y_out_l_enable <= 1'b1;
         if (!(col + 1 == len_l && row + 1 == len_r && step + 1 == len_t)) begin
-          X_OUT_T_ENABLE <= col + 1 == len_l && row + 1 == len_r;
-          X_OUT_I_ENABLE <= col + 1 == len_l;
-          X_OUT_L_ENABLE <= 1'b1;
+          x_out_t_enable <= col + 1 == len_l && row + 1 == len_r;
+          x_out_i_enable <= col + 1 == len_l;
+          x_out_l_enable <= 1'b1;
         end
-        history[addr] <= X_IN;
+        history[addr] <= x_in;
         if (col + 1 == len_l) begin
           col <= 0;
           if (row + 1 == len_r) begin
             row <= 0;
             if (step + 1 == len_t) begin
-              READY <= 1'b1;
+              ready  <= 1'b1;
               active <= 1'b0;
             end else step <= step + 1;
           end else row <= row + 1;
@@ -144,4 +160,4 @@ module model_trainer_matrix_differentiation #(
       end
     end
   end
-endmodule
+endmodule : model_trainer_matrix_differentiation

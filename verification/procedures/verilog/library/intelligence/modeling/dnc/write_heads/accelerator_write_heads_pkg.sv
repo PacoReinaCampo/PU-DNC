@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group write heads declarations for the simulation drivers.
 package accelerator_write_heads_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ package accelerator_write_heads_pkg;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 64;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -62,4 +64,4 @@ package accelerator_write_heads_pkg;
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endpackage
+endpackage : accelerator_write_heads_pkg

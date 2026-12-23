@@ -2,20 +2,24 @@
 // CLASS: peripheral_uvm_slave_driver
 ////////////////////////////////////////////////////////////////////////////////
 
+// Apply sequence items to the interface using its transaction timing.
 class peripheral_uvm_slave_driver extends uvm_driver #(peripheral_uvm_transfer);
 
   // The virtual interface used to drive and view HDL signals.
-  protected virtual peripheral_uvm_if vif;
+  protected virtual peripheral_uvm_if vif;  // Access the physical bus signals through the virtual interface.
 
   // Provide implementations of virtual methods such as get_type_name and create
   `uvm_component_utils(peripheral_uvm_slave_driver)
 
   // new - constructor
-  function new(string name, uvm_component parent);
+  function new(string name,  // Instance name registered with UVM.
+               input uvm_component parent);
     super.new(name, parent);
   endfunction : new
 
-  function void build_phase(uvm_phase phase);
+  function void build_phase(
+  // UVM phase controlling this callback.
+                            uvm_phase phase);
     if (!uvm_config_db#(virtual peripheral_uvm_if)::get(this, "", "vif", vif)) begin
       `uvm_fatal("NOVIF", {"virtual interface must be set for: ", get_full_name(), ".vif"});
     end
@@ -23,7 +27,7 @@ class peripheral_uvm_slave_driver extends uvm_driver #(peripheral_uvm_transfer);
 
   // run phase
   virtual task run_phase(uvm_phase phase);
-    fork
+    fork : blk_get_and_drive
       get_and_drive();
       reset_signals();
     join

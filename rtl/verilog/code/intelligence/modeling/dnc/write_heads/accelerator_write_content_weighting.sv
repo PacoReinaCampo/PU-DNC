@@ -37,49 +37,54 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the write content weighting from the supplied data streams.
 module accelerator_write_content_weighting #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  input  CLK,
-  input  RST,
-  input  START,
-  output READY,
-  input  K_IN_ENABLE,
-  output K_OUT_ENABLE,
-  input  M_IN_J_ENABLE,
-  input  M_IN_K_ENABLE,
-  output M_OUT_J_ENABLE,
-  output M_OUT_K_ENABLE,
-  output C_OUT_ENABLE,
-  input  [CONTROL_SIZE-1:0] SIZE_N_IN,
-  input  [CONTROL_SIZE-1:0] SIZE_W_IN,
-  input  [DATA_SIZE-1:0] K_IN,
-  input  [DATA_SIZE-1:0] M_IN,
-  input  [DATA_SIZE-1:0] BETA_IN,
-  output [DATA_SIZE-1:0] C_OUT
+  // Timing, request control and datapath interface.
+  input                     clk,
+  input                     rst,
+  input                     start,
+  output                    ready,
+  input                     k_in_enable,
+  output                    k_out_enable,
+  input                     m_in_j_enable,
+  input                     m_in_k_enable,
+  output                    m_out_j_enable,
+  output                    m_out_k_enable,
+  output                    c_out_enable,
+  input  [CONTROL_SIZE-1:0] size_n_in,
+  input  [CONTROL_SIZE-1:0] size_w_in,
+  input  [   DATA_SIZE-1:0] k_in,
+  input  [   DATA_SIZE-1:0] m_in,
+  input  [   DATA_SIZE-1:0] beta_in,
+  output [   DATA_SIZE-1:0] c_out
 );
 
+  // Compute content-based addressing weights.
   accelerator_content_based_addressing #(
-    .DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(CONTROL_SIZE)
-  ) content (
-    .CLK(CLK),
-    .RST(RST),
-    .START(START),
-    .READY(READY),
-    .K_IN_ENABLE(K_IN_ENABLE),
-    .K_OUT_ENABLE(K_OUT_ENABLE),
-    .M_IN_I_ENABLE(M_IN_J_ENABLE),
-    .M_IN_J_ENABLE(M_IN_K_ENABLE),
-    .M_OUT_I_ENABLE(M_OUT_J_ENABLE),
-    .M_OUT_J_ENABLE(M_OUT_K_ENABLE),
-    .C_OUT_ENABLE(C_OUT_ENABLE),
-    .SIZE_I_IN(SIZE_N_IN),
-    .SIZE_J_IN(SIZE_W_IN),
-    .K_IN(K_IN),
-    .M_IN(M_IN),
-    .BETA_IN(BETA_IN),
-    .C_OUT(C_OUT)
+    .DATA_SIZE   (DATA_SIZE),
+    .CONTROL_SIZE(CONTROL_SIZE)
+  ) u_content (
+    .clk           (clk),
+    .rst           (rst),
+    .start         (start),
+    .ready         (ready),
+    .k_in_enable   (k_in_enable),
+    .k_out_enable  (k_out_enable),
+    .m_in_i_enable (m_in_j_enable),
+    .m_in_j_enable (m_in_k_enable),
+    .m_out_i_enable(m_out_j_enable),
+    .m_out_j_enable(m_out_k_enable),
+    .c_out_enable  (c_out_enable),
+    .size_i_in     (size_n_in),
+    .size_j_in     (size_w_in),
+    .k_in          (k_in),
+    .m_in          (m_in),
+    .beta_in       (beta_in),
+    .c_out         (c_out)
   );
 
-endmodule
+endmodule : accelerator_write_content_weighting

@@ -39,166 +39,178 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+-- Decode the write key, strength, erase and write vectors, allocation gate and write gate.
 
 entity accelerator_write_heads is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    XI_IN_ENABLE : in std_logic;        -- for s in 0 to S-1
+    xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-    XI_OUT_ENABLE : out std_logic;      -- for s in 0 to S-1
+    xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-    K_OUT_ENABLE : out std_logic;       -- for i in 0 to W-1
-    E_OUT_ENABLE : out std_logic;       -- for i in 0 to W-1
-    V_OUT_ENABLE : out std_logic;       -- for i in 0 to W-1
+    k_out_enable : out   std_logic; -- for i in 0 to W-1
+    e_out_enable : out   std_logic; -- for i in 0 to W-1
+    v_out_enable : out   std_logic; -- for i in 0 to W-1
 
-    -- DATA
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    XI_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- XI input stream.
+    xi_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    K_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    BETA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    E_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    V_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    GA_OUT   : out std_logic_vector(DATA_SIZE-1 downto 0);
-    GW_OUT   : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Output streams starting with K.
+    k_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    beta_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    e_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    v_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    ga_out   : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    gw_out   : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_write_heads;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_write_heads_architecture of accelerator_write_heads is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- Decode 3*W+3 interface values. Scalar gates remain stable during vector output.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    WRITE_GATE_STATE,
-    WRITE_KEY_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_WRITE_GATE,
+    STATE_WRITE_KEY
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_s : natural range 0 to MAX_DIM;
-  signal len_w : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal count_xi : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_s         : natural range 0 to MAX_DIM;
+  signal len_w         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal count_xi      : natural range 0 to MAX_DIM;
 
-  signal xi_buf : dnc_buffer(0 to MAX_DIM-1);
+  -- Buffered xi values.
+  signal xi_buf : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the write heads datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      XI_OUT_ENABLE <= '0';
-      K_OUT_ENABLE <= '0';
-      E_OUT_ENABLE <= '0';
-      V_OUT_ENABLE <= '0';
-      K_OUT <= ZERO_DATA;
-      BETA_OUT <= ZERO_DATA;
-      E_OUT <= ZERO_DATA;
-      V_OUT <= ZERO_DATA;
-      GA_OUT <= ZERO_DATA;
-      GW_OUT <= ZERO_DATA;
-      idx_k <= 0;
-      len_s <= 0;
-      len_w <= 0;
-      count_xi <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      XI_OUT_ENABLE <= '0';
-      K_OUT_ENABLE <= '0';
-      E_OUT_ENABLE <= '0';
-      V_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_s <= to_integer(unsigned(SIZE_S_IN));
-            len_w <= to_integer(unsigned(SIZE_W_IN));
+    if (rst = '0') then
+      current_state <= STATE_STARTER;
+      ready         <= '0';
+      xi_out_enable <= '0';
+      k_out_enable  <= '0';
+      e_out_enable  <= '0';
+      v_out_enable  <= '0';
+      k_out         <= ZERO_DATA;
+      beta_out      <= ZERO_DATA;
+      e_out         <= ZERO_DATA;
+      v_out         <= ZERO_DATA;
+      ga_out        <= ZERO_DATA;
+      gw_out        <= ZERO_DATA;
+      idx_k         <= 0;
+      len_s         <= 0;
+      len_w         <= 0;
+      count_xi      <= 0;
+    elsif rising_edge(clk) then
+      ready         <= '0';
+      xi_out_enable <= '0';
+      k_out_enable  <= '0';
+      e_out_enable  <= '0';
+      v_out_enable  <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_s <= to_integer(unsigned(size_s_in));
+            len_w <= to_integer(unsigned(size_w_in));
             idx_k <= 0;
-            if (to_integer(unsigned(SIZE_S_IN)) = 0 or to_integer(unsigned(SIZE_W_IN)) = 0 or to_integer(unsigned(SIZE_S_IN)) < 3*to_integer(unsigned(SIZE_W_IN)) + 3) then
-              READY <= '1';
+            if (to_integer(unsigned(size_s_in)) = 0 or to_integer(unsigned(size_w_in)) = 0 or to_integer(unsigned(size_s_in)) < 3 * to_integer(unsigned(size_w_in)) + 3) then
+              ready <= '1';
             else
-              count_xi <= 0;
-              XI_OUT_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_xi      <= 0;
+              xi_out_enable <= '1';
+              current_state <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_xi < len_s and XI_IN_ENABLE = '1') then
-            xi_buf(count_xi) <= XI_IN;
-            count_xi <= count_xi + 1;
+        when STATE_INPUT =>
+
+          if (count_xi < len_s and xi_in_enable = '1') then
+            xi_buf(count_xi) <= xi_in;
+            count_xi         <= count_xi + 1;
             if (count_xi + 1 < len_s) then
-              XI_OUT_ENABLE <= '1';
+              xi_out_enable <= '1';
             end if;
           end if;
           if (count_xi = len_s) then
-            state <= WRITE_GATE_STATE;
+            current_state <= STATE_WRITE_GATE;
           end if;
 
-        when WRITE_GATE_STATE =>
-          -- Xi layout: write gate, allocation gate, value, erase, strength, key.
-          GW_OUT <= logistic(xi_buf(0));
-          GA_OUT <= logistic(xi_buf(1));
-          BETA_OUT <= oneplus(xi_buf(2 * len_w + 2));
-          state <= WRITE_KEY_STATE;
+        when STATE_WRITE_GATE =>
 
-        when WRITE_KEY_STATE =>
-          V_OUT <= xi_buf(idx_k + 2);
-          E_OUT <= logistic(xi_buf(len_w + idx_k + 2));
-          K_OUT <= xi_buf(2 * len_w + idx_k + 3);
-          V_OUT_ENABLE <= '1';
-          E_OUT_ENABLE <= '1';
-          K_OUT_ENABLE <= '1';
+          -- Xi layout: write gate, allocation gate, value, erase, strength, key.
+          gw_out        <= logistic(xi_buf(0));
+          ga_out        <= logistic(xi_buf(1));
+          beta_out      <= oneplus(xi_buf(2 * len_w + 2));
+          current_state <= STATE_WRITE_KEY;
+
+        when STATE_WRITE_KEY =>
+
+          v_out        <= xi_buf(idx_k + 2);
+          e_out        <= logistic(xi_buf(len_w + idx_k + 2));
+          k_out        <= xi_buf(2 * len_w + idx_k + 3);
+          v_out_enable <= '1';
+          e_out_enable <= '1';
+          k_out_enable <= '1';
           if (idx_k + 1 = len_w) then
-            idx_k <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_k         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
             idx_k <= idx_k + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture accelerator_write_heads_architecture;

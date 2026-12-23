@@ -37,16 +37,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Check observed responses against the expected result for each transaction.
 class accelerator_scoreboard;
+  // Number of transactions checked by the scoreboard.
   int     compare_cnt;
   mailbox monitor_to_scoreboard;
 
-  function new(mailbox monitor_to_scoreboard);
+  function new(
+  // Send sampled transactions to the scoreboard for checking.
+               mailbox monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
   endfunction
 
   task run;
     forever begin
+      // Sequence item exchanged between the generator and driver.
       accelerator_transaction transaction;
       transaction = new();
       monitor_to_scoreboard.get(transaction);
@@ -58,4 +63,4 @@ class accelerator_scoreboard;
       compare_cnt++;
     end
   endtask
-endclass
+endclass : accelerator_scoreboard

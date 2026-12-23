@@ -37,1700 +37,1872 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-
+-- Define shared math declarations for the RTL hierarchy.
 package accelerator_math_vhdl_pkg is
 
-  ------------------------------------------------------------------------------
-  -- Components
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- MATH - ALGEBRA
-  ------------------------------------------------------------------------------
 
   -- VECTOR
   component accelerator_dot_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_enable : in    std_logic;
+      data_b_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_dot_product;
 
   component accelerator_vector_convolution is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_enable : in    std_logic;
+      data_b_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_convolution;
 
   component accelerator_vector_cosine_similarity is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_enable : in    std_logic;
+      data_b_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_cosine_similarity;
 
   component accelerator_vector_multiplication is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_LENGTH_ENABLE : in std_logic;
-      DATA_IN_ENABLE        : in std_logic;
+      -- Input transfer strobes.
+      data_in_length_enable : in    std_logic;
+      data_in_enable        : in    std_logic;
 
-      DATA_LENGTH_ENABLE : out std_logic;
-      DATA_ENABLE        : out std_logic;
+      -- Element request strobes.
+      data_length_enable : out   std_logic;
+      data_enable        : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_multiplication;
 
   component accelerator_vector_summation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_LENGTH_ENABLE : in std_logic;
-      DATA_IN_ENABLE        : in std_logic;
+      -- Input transfer strobes.
+      data_in_length_enable : in    std_logic;
+      data_in_enable        : in    std_logic;
 
-      DATA_LENGTH_ENABLE : out std_logic;
-      DATA_ENABLE        : out std_logic;
+      -- Element request strobes.
+      data_length_enable : out   std_logic;
+      data_enable        : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_summation;
 
   component accelerator_vector_module is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_module;
 
   -- MATRIX
   component accelerator_matrix_convolution is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_convolution;
 
   component accelerator_matrix_vector_convolution is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE   : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_b_in_enable   : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_vector_convolution;
 
   component accelerator_matrix_inverse is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_inverse;
 
   component accelerator_matrix_multiplication is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_LENGTH_ENABLE : in std_logic;
-      DATA_IN_I_ENABLE      : in std_logic;
-      DATA_IN_J_ENABLE      : in std_logic;
+      -- Input transfer strobes.
+      data_in_length_enable : in    std_logic;
+      data_in_i_enable      : in    std_logic;
+      data_in_j_enable      : in    std_logic;
 
-      DATA_LENGTH_ENABLE : out std_logic;
-      DATA_I_ENABLE      : out std_logic;
-      DATA_J_ENABLE      : out std_logic;
+      -- Element request strobes.
+      data_length_enable : out   std_logic;
+      data_i_enable      : out   std_logic;
+      data_j_enable      : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_multiplication;
 
   component accelerator_matrix_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_product;
 
   component accelerator_matrix_vector_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE   : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_b_in_enable   : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_vector_product;
 
   component accelerator_transpose_vector_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_enable : in    std_logic;
+      data_b_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_a_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_transpose_vector_product;
 
   component accelerator_matrix_summation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_LENGTH_ENABLE : in std_logic;
-      DATA_IN_I_ENABLE      : in std_logic;
-      DATA_IN_J_ENABLE      : in std_logic;
+      -- Input transfer strobes.
+      data_in_length_enable : in    std_logic;
+      data_in_i_enable      : in    std_logic;
+      data_in_j_enable      : in    std_logic;
 
-      DATA_LENGTH_ENABLE : out std_logic;
-      DATA_I_ENABLE      : out std_logic;
-      DATA_J_ENABLE      : out std_logic;
+      -- Element request strobes.
+      data_length_enable : out   std_logic;
+      data_i_enable      : out   std_logic;
+      data_j_enable      : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_summation;
 
   component accelerator_matrix_transpose is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_transpose;
 
   -- TENSOR
   component accelerator_tensor_convolution is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_A_IN_K_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_a_in_k_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
+      data_b_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_convolution;
 
   component accelerator_tensor_matrix_convolution is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_A_IN_K_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_a_in_k_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_matrix_convolution;
 
   component accelerator_tensor_inverse is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
-      DATA_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
+      data_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_inverse;
 
   component accelerator_tensor_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_A_IN_K_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_a_in_k_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
+      data_b_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_product;
 
   component accelerator_tensor_matrix_product is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_A_IN_K_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_a_in_k_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_A_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_A_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_B_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_a_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_a_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_b_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_matrix_product;
 
   component accelerator_tensor_transpose is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
-      DATA_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
+      data_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_transpose;
 
-  ------------------------------------------------------------------------------
   -- MATH - SERIES
-  ------------------------------------------------------------------------------
 
   -- SCALAR
   component accelerator_scalar_cosh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_cosh_function;
 
   component accelerator_scalar_exponentiator_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_exponentiator_function;
 
   component accelerator_scalar_logarithm_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_logarithm_function;
 
   component accelerator_scalar_power_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_power_function;
 
   component accelerator_scalar_sinh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_sinh_function;
 
   component accelerator_scalar_sqrt_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_sqrt_function;
 
   component accelerator_scalar_tanh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_tanh_function;
 
   -- VECTOR
   component accelerator_vector_cosh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_cosh_function;
 
   component accelerator_vector_exponentiator_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_exponentiator_function;
 
   component accelerator_vector_logarithm_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_logarithm_function;
 
   component accelerator_vector_power_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_ENABLE : in std_logic;
-      DATA_B_IN_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_enable : in    std_logic;
+      data_b_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_power_function;
 
   component accelerator_vector_sinh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_sinh_function;
 
   component accelerator_vector_sqrt_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_sqrt_function;
 
   component accelerator_vector_tanh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_tanh_function;
 
   -- MATRIX
   component accelerator_matrix_cosh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_cosh_function;
 
   component accelerator_matrix_exponentiator_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_exponentiator_function;
 
   component accelerator_matrix_logarithm_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_logarithm_function;
 
   component accelerator_matrix_power_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_A_IN_I_ENABLE : in std_logic;
-      DATA_A_IN_J_ENABLE : in std_logic;
-      DATA_B_IN_I_ENABLE : in std_logic;
-      DATA_B_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes for A.
+      data_a_in_i_enable : in    std_logic;
+      data_a_in_j_enable : in    std_logic;
+      data_b_in_i_enable : in    std_logic;
+      data_b_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_A_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_power_function;
 
   component accelerator_matrix_sinh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_sinh_function;
 
   component accelerator_matrix_sqrt_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_sqrt_function;
 
   component accelerator_matrix_tanh_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_tanh_function;
 
-  ------------------------------------------------------------------------------
   -- MATH - FUNCTION
-  ------------------------------------------------------------------------------
 
   -- SCALAR
   component accelerator_scalar_logistic_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_logistic_function;
 
   component accelerator_scalar_oneplus_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      -- DATA
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Operand and result words.
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scalar_oneplus_function;
 
   -- VECTOR
   component accelerator_vector_logistic_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_logistic_function;
 
   component accelerator_vector_oneplus_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_oneplus_function;
 
   -- MATRIX
   component accelerator_matrix_logistic_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_logistic_function;
 
   component accelerator_matrix_oneplus_function is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_oneplus_function;
 
-  ------------------------------------------------------------------------------
   -- MATH - CALCULUS
-  ------------------------------------------------------------------------------
 
   -- VECTOR
   component accelerator_vector_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_differentiation;
 
   component accelerator_vector_integration is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_integration;
 
   component accelerator_vector_softmax is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_enable : in    std_logic;
 
-      DATA_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_enable : out   std_logic;
 
-      DATA_OUT_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_enable : out   std_logic;
 
-      -- DATA
-      SIZE_IN  : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN  : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_vector_softmax;
 
   -- MATRIX
   component accelerator_matrix_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      CONTROL : in std_logic;
+      -- Datapath control input.
+      control : in    std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_I_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      LENGTH_J_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN     : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      length_j_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_differentiation;
 
   component accelerator_matrix_integration is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_integration;
 
   component accelerator_matrix_softmax is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_matrix_softmax;
 
   -- TENSOR
   component accelerator_tensor_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      CONTROL : in std_logic_vector(1 downto 0);
+      -- Datapath control input.
+      control : in    std_logic_vector(1 downto 0);
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
-      DATA_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
+      data_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN   : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_I_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      LENGTH_J_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      LENGTH_K_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN     : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT    : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      length_j_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      length_k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out    : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_differentiation;
 
   component accelerator_tensor_integration is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
-      DATA_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
+      data_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      LENGTH_IN : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_integration;
 
   component accelerator_tensor_softmax is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      DATA_IN_I_ENABLE : in std_logic;
-      DATA_IN_J_ENABLE : in std_logic;
-      DATA_IN_K_ENABLE : in std_logic;
+      -- Input transfer strobes.
+      data_in_i_enable : in    std_logic;
+      data_in_j_enable : in    std_logic;
+      data_in_k_enable : in    std_logic;
 
-      DATA_I_ENABLE : out std_logic;
-      DATA_J_ENABLE : out std_logic;
-      DATA_K_ENABLE : out std_logic;
+      -- Element request strobes.
+      data_i_enable : out   std_logic;
+      data_j_enable : out   std_logic;
+      data_k_enable : out   std_logic;
 
-      DATA_OUT_I_ENABLE : out std_logic;
-      DATA_OUT_J_ENABLE : out std_logic;
-      DATA_OUT_K_ENABLE : out std_logic;
+      -- Result transfer strobes.
+      data_out_i_enable : out   std_logic;
+      data_out_j_enable : out   std_logic;
+      data_out_k_enable : out   std_logic;
 
-      -- DATA
-      SIZE_I_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_J_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in  std_logic_vector(CONTROL_SIZE-1 downto 0);
-      DATA_IN   : in  std_logic_vector(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Active dimensions and data words for the transfer.
+      size_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_j_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      data_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      data_out  : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_tensor_softmax;
 
-end accelerator_math_vhdl_pkg;
+end package accelerator_math_vhdl_pkg;

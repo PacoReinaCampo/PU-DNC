@@ -37,7 +37,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Carry the two operand bytes and the nine-bit sum between the driver and monitor.
 interface accelerator_design_if (
+  // Clock and controls for the test interface.
   input logic clk,
   input logic rst
 );
@@ -46,5 +48,6 @@ interface accelerator_design_if (
   logic [7:0] ip1;
   logic [7:0] ip2;
 
+  // Result returned by the adder.
   logic [8:0] out;
-endinterface
+endinterface : accelerator_design_if

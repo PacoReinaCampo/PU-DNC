@@ -37,141 +37,142 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the transpose vector product from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_transpose_vector_product #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  DATA_A_IN_ENABLE,
-  input  wire  DATA_B_IN_ENABLE,
-  output logic DATA_ENABLE,
-  output logic DATA_OUT_I_ENABLE,
-  output logic DATA_OUT_J_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  data_a_in_enable,
+  input  wire  data_b_in_enable,
+  output logic data_enable,
+  output logic data_out_i_enable,
+  output logic data_out_j_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_A_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_B_IN,
-  input  wire  [DATA_SIZE-1:0] DATA_A_IN,
-  input  wire  [DATA_SIZE-1:0] DATA_B_IN,
-  output logic [DATA_SIZE-1:0] DATA_OUT
+  // Active dimensions and data words for the transfer.
+  input  wire  [CONTROL_SIZE-1:0] size_a_in,
+  input  wire  [CONTROL_SIZE-1:0] size_b_in,
+  input  wire  [   DATA_SIZE-1:0] data_a_in,
+  input  wire  [   DATA_SIZE-1:0] data_b_in,
+  output logic [   DATA_SIZE-1:0] data_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // Outer product of two independently stalled vectors. DATA_ENABLE requests the next pair.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_a;
-  logic [$clog2(MAX_DIM+1)-1:0] len_b;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
+  // Controller state and working registers.
+  controller_fsm_t                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [$clog2(MAX_DIM+1)-1:0] len_a;
+  logic            [$clog2(MAX_DIM+1)-1:0] len_b;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_i;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_j;
 
-  logic got_a;
-  logic got_b;
-  dnc_word data_a_buf [0:MAX_DIM-1];
-  dnc_word data_b_buf [0:MAX_DIM-1];
+  // Track operand arrival before starting the product.
+  logic    got_a;
+  logic    got_b;
+  // Buffered data a values.
+  dnc_word data_a_buf[0:MAX_DIM-1];
+  dnc_word data_b_buf[0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      DATA_ENABLE <= 1'b0;
-      DATA_OUT_I_ENABLE <= 1'b0;
-      DATA_OUT_J_ENABLE <= 1'b0;
-      DATA_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_j <= 0;
-      got_a <= 1'b0;
-      got_b <= 1'b0;
-      len_a <= 0;
-      len_b <= 0;
+  // Sequence the transpose vector product datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state     <= STATE_STARTER;
+      ready             <= 1'b0;
+      data_enable       <= 1'b0;
+      data_out_i_enable <= 1'b0;
+      data_out_j_enable <= 1'b0;
+      data_out          <= ZERO_DATA;
+      idx_i             <= 0;
+      idx_j             <= 0;
+      got_a             <= 1'b0;
+      got_b             <= 1'b0;
+      len_a             <= 0;
+      len_b             <= 0;
     end else begin
-      READY <= 1'b0;
-      DATA_ENABLE <= 1'b0;
-      DATA_OUT_I_ENABLE <= 1'b0;
-      DATA_OUT_J_ENABLE <= 1'b0;
-      case (state)
+      ready             <= 1'b0;
+      data_enable       <= 1'b0;
+      data_out_i_enable <= 1'b0;
+      data_out_j_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_a <= SIZE_A_IN;
-            len_b <= SIZE_B_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_a <= size_a_in;
+            len_b <= size_b_in;
             idx_i <= 0;
             idx_j <= 0;
-            if (SIZE_A_IN == 0 || SIZE_B_IN == 0) begin
-              READY <= 1'b1;
+            if (size_a_in == 0 || size_b_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              DATA_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              data_enable   <= 1'b1;
+              current_state <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (!got_a && idx_i < len_a && DATA_A_IN_ENABLE) begin
-            data_a_buf[idx_i] <= DATA_A_IN;
-            got_a <= 1'b1;
+        STATE_INPUT: begin
+          if (!got_a && idx_i < len_a && data_a_in_enable) begin
+            data_a_buf[idx_i] <= data_a_in;
+            got_a             <= 1'b1;
           end
-          if (!got_b && idx_i < len_b && DATA_B_IN_ENABLE) begin
-            data_b_buf[idx_i] <= DATA_B_IN;
-            got_b <= 1'b1;
+          if (!got_b && idx_i < len_b && data_b_in_enable) begin
+            data_b_buf[idx_i] <= data_b_in;
+            got_b             <= 1'b1;
           end
           if ((got_a || idx_i >= len_a) && (got_b || idx_i >= len_b)) begin
             got_a <= 1'b0;
             got_b <= 1'b0;
             if (idx_i + 1 >= len_a && idx_i + 1 >= len_b) begin
-              idx_i <= 0;
-              state <= OUTPUT_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_OUTPUT;
             end else begin
-              idx_i <= idx_i + 1;
-              DATA_ENABLE <= 1'b1;
+              idx_i       <= idx_i + 1;
+              data_enable <= 1'b1;
             end
           end
         end
 
-        OUTPUT_STATE: begin
-          DATA_OUT <= fp_mul(data_a_buf[idx_i], data_b_buf[idx_j]);
+        STATE_OUTPUT: begin
+          data_out <= fp_mul(data_a_buf[idx_i], data_b_buf[idx_j]);
           if (idx_j == 0) begin
-            DATA_OUT_I_ENABLE <= 1'b1;
+            data_out_i_enable <= 1'b1;
           end
-          DATA_OUT_J_ENABLE <= 1'b1;
+          data_out_j_enable <= 1'b1;
           if (idx_j + 1 == len_b) begin
             idx_j <= 0;
             if (idx_i + 1 == len_a) begin
-              idx_i <= 0;
-              state <= STARTER_STATE;
-              READY <= 1'b1;
+              idx_i         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= 1'b1;
             end else begin
               idx_i <= idx_i + 1;
             end
@@ -180,9 +181,9 @@ module accelerator_transpose_vector_product #(
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_transpose_vector_product

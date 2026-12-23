@@ -39,99 +39,115 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
+-- Process scalar operands through the fixed-point divider.
 
 entity accelerator_scalar_fixed_divider is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
-  port(
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+  );
+  port (
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    -- DATA
-    DATA_A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Data words for the input stream.
+    data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DATA_OUT     : out std_logic_vector(DATA_SIZE-1 downto 0);
-    OVERFLOW_OUT : out std_logic
-    );
-end accelerator_scalar_fixed_divider;
+    -- Result word and overflow indication.
+    data_out     : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    overflow_out : out   std_logic
+  );
+end entity accelerator_scalar_fixed_divider;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_scalar_fixed_divider_architecture of accelerator_scalar_fixed_divider is
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-
-  type divider_ctrl_fsm is (
-    STARTER_STATE,
-    OPERATION_STATE,
-    NORMALIZATION_STATE,
-    ROUND_STATE,
-    ENDER_STATE
-    );
-
-  ------------------------------------------------------------------------------
   -- Constants
-  ------------------------------------------------------------------------------
 
+  -- Mantissa and exponent widths in bits.
   constant MANTISSA_SIZE : integer := 52;
   constant EXPONENT_SIZE : integer := 11;
 
-  constant ZERO_MANTISSA : std_logic_vector(MANTISSA_SIZE+1 downto 0) := std_logic_vector(to_unsigned(0, MANTISSA_SIZE+2));
-  constant ONE_MANTISSA  : std_logic_vector(MANTISSA_SIZE+1 downto 0) := std_logic_vector(to_unsigned(1, MANTISSA_SIZE+2));
+  -- Mantissa encodings for zero and one.
+  constant ZERO_MANTISSA : std_logic_vector(MANTISSA_SIZE + 1 downto 0) := std_logic_vector(to_unsigned(0, MANTISSA_SIZE + 2));
+  constant ONE_MANTISSA  : std_logic_vector(MANTISSA_SIZE + 1 downto 0) := std_logic_vector(to_unsigned(1, MANTISSA_SIZE + 2));
 
-  constant ZERO_EXPONENT : std_logic_vector(EXPONENT_SIZE+1 downto 0) := std_logic_vector(to_unsigned(0, EXPONENT_SIZE+2));
-  constant ONE_EXPONENT  : std_logic_vector(EXPONENT_SIZE+1 downto 0) := std_logic_vector(to_unsigned(1, EXPONENT_SIZE+2));
+  -- Exponent encodings for zero and one.
+  constant ZERO_EXPONENT : std_logic_vector(EXPONENT_SIZE + 1 downto 0) := std_logic_vector(to_unsigned(0, EXPONENT_SIZE + 2));
+  constant ONE_EXPONENT  : std_logic_vector(EXPONENT_SIZE + 1 downto 0) := std_logic_vector(to_unsigned(1, EXPONENT_SIZE + 2));
 
+  -- All-one and all-zero mantissa masks.
   constant MANTISSA_FULL  : std_logic_vector(MANTISSA_SIZE downto 0) := (others => '1');
   constant MANTISSA_EMPTY : std_logic_vector(MANTISSA_SIZE downto 0) := (others => '0');
 
-  constant EXPONENT_FULL  : std_logic_vector(EXPONENT_SIZE-1 downto 0) := (others => '1');
-  constant EXPONENT_EMPTY : std_logic_vector(EXPONENT_SIZE-1 downto 0) := (others => '0');
+  -- All-one and all-zero exponent masks.
+  constant EXPONENT_FULL  : std_logic_vector(EXPONENT_SIZE - 1 downto 0) := (others => '1');
+  constant EXPONENT_EMPTY : std_logic_vector(EXPONENT_SIZE - 1 downto 0) := (others => '0');
 
+  -- Limit used to normalize the mantissa.
   constant LIMIT_MANTISSA : std_logic_vector(MANTISSA_SIZE downto 0) := "10000000000000000000000000000000000000000000000000000";
 
-  constant BIAS_EXPONENT : std_logic_vector(EXPONENT_SIZE+1 downto 0) := "0001111111111";
+  -- Floating-point exponent bias.
+  constant BIAS_EXPONENT : std_logic_vector(EXPONENT_SIZE + 1 downto 0) := "0001111111111";
 
-  ------------------------------------------------------------------------------
+  -- Types
+
+  -- State encoding for the divider sequence.
+
+  type divider_ctrl_fsm_t is (
+    STATE_STARTER,
+    STATE_OPERATION,
+    STATE_NORMALIZATION,
+    STATE_ROUND,
+    STATE_ENDER
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
   -- Finite State Machine
-  signal divider_ctrl_fsm_int : divider_ctrl_fsm;
+  signal divider_ctrl_fsm_int : divider_ctrl_fsm_t;
 
   -- Data Internal
   signal data_a_in_mantissa_int : std_logic_vector(MANTISSA_SIZE downto 0);
   signal data_b_in_mantissa_int : std_logic_vector(MANTISSA_SIZE downto 0);
 
-  signal data_a_in_exponent_int : std_logic_vector(EXPONENT_SIZE-1 downto 0);
-  signal data_b_in_exponent_int : std_logic_vector(EXPONENT_SIZE-1 downto 0);
+  -- Operand exponent fields.
+  signal data_a_in_exponent_int : std_logic_vector(EXPONENT_SIZE - 1 downto 0);
+  signal data_b_in_exponent_int : std_logic_vector(EXPONENT_SIZE - 1 downto 0);
 
+  -- Operand sign fields.
   signal data_a_in_sign_int : std_logic;
   signal data_b_in_sign_int : std_logic;
 
+  -- Hold the mantissa field during arithmetic.
   signal data_out_mantissa_int : std_logic_vector(MANTISSA_SIZE downto 0);
 
-  signal data_out_exponent_int : std_logic_vector(EXPONENT_SIZE-1 downto 0);
+  -- Hold the exponent field during arithmetic.
+  signal data_out_exponent_int : std_logic_vector(EXPONENT_SIZE - 1 downto 0);
 
+  -- Hold the sign field during arithmetic.
   signal data_out_sign_int : std_logic;
 
-  signal data_mantissa_int : std_logic_vector(MANTISSA_SIZE+1 downto 0);
+  -- Hold the mantissa field during arithmetic.
+  signal data_mantissa_int : std_logic_vector(MANTISSA_SIZE + 1 downto 0);
 
-  signal data_exponent_int : std_logic_vector(EXPONENT_SIZE+1 downto 0);
-  signal data_quotient_int : std_logic_vector(MANTISSA_SIZE+1 downto 0);
+  -- Hold the exponent field during arithmetic.
+  signal data_exponent_int : std_logic_vector(EXPONENT_SIZE + 1 downto 0);
+  signal data_quotient_int : std_logic_vector(MANTISSA_SIZE + 1 downto 0);
 
+  -- Hold the sign field during arithmetic.
   signal data_sign_int : std_logic;
 
   -- Control Internal
@@ -140,25 +156,27 @@ architecture accelerator_scalar_fixed_divider_architecture of accelerator_scalar
 begin
 
   -- Data Internal
-  data_a_in_mantissa_int <= '1' & DATA_A_IN(MANTISSA_SIZE-1 downto 0);
-  data_b_in_mantissa_int <= '1' & DATA_B_IN(MANTISSA_SIZE-1 downto 0);
+  data_a_in_mantissa_int <= '1' & data_a_in(MANTISSA_SIZE - 1 downto 0);
+  data_b_in_mantissa_int <= '1' & data_b_in(MANTISSA_SIZE - 1 downto 0);
 
-  data_a_in_exponent_int <= DATA_A_IN(DATA_SIZE-2 downto MANTISSA_SIZE);
-  data_b_in_exponent_int <= DATA_B_IN(DATA_SIZE-2 downto MANTISSA_SIZE);
+  data_a_in_exponent_int <= data_a_in(DATA_SIZE - 2 downto MANTISSA_SIZE);
+  data_b_in_exponent_int <= data_b_in(DATA_SIZE - 2 downto MANTISSA_SIZE);
 
-  data_a_in_sign_int <= DATA_A_IN(DATA_SIZE-1);
-  data_b_in_sign_int <= DATA_B_IN(DATA_SIZE-1);
+  data_a_in_sign_int <= data_a_in(DATA_SIZE - 1);
+  data_b_in_sign_int <= data_b_in(DATA_SIZE - 1);
 
-  ctrl_fsm : process (CLK, RST)
+  -- Sequence the scalar fixed divider datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      divider_ctrl_fsm_int <= STARTER_STATE;
+
+    if (rst = '0') then
+      divider_ctrl_fsm_int <= STATE_STARTER;
 
       -- Data Outputs
-      OVERFLOW_OUT <= '0';
+      overflow_out <= '0';
 
       -- Control Outputs
-      READY <= '0';
+      ready <= '0';
 
       -- Data Internal
       data_out_mantissa_int <= MANTISSA_EMPTY;
@@ -173,37 +191,39 @@ begin
       data_exponent_int <= ZERO_EXPONENT;
 
       data_sign_int <= '0';
+    elsif rising_edge(clk) then
 
-    elsif rising_edge(CLK) then
       case divider_ctrl_fsm_int is
-        when STARTER_STATE =>
-          -- Control Outputs
-          READY <= '0';
 
-          if (START = '1') then
+        when STATE_STARTER =>
+
+          -- Control Outputs
+          ready <= '0';
+
+          if (start = '1') then
             -- Data Internal
             data_mantissa_int <= '0' & data_a_in_mantissa_int;
             data_quotient_int <= ZERO_MANTISSA;
 
-            data_exponent_int <= std_logic_vector(("00" & unsigned(data_a_in_exponent_int))-("00" & unsigned(data_b_in_exponent_int))+unsigned(BIAS_EXPONENT));
+            data_exponent_int <= std_logic_vector(("00" & unsigned(data_a_in_exponent_int)) - ("00" & unsigned(data_b_in_exponent_int)) + unsigned(BIAS_EXPONENT));
 
             data_sign_int <= data_a_in_sign_int xor data_b_in_sign_int;
 
             -- Control Internal
-            index_loop <= MANTISSA_SIZE+1;
+            index_loop <= MANTISSA_SIZE + 1;
 
             -- FSM Control
-            divider_ctrl_fsm_int <= OPERATION_STATE;
+            divider_ctrl_fsm_int <= STATE_OPERATION;
           end if;
 
-        when OPERATION_STATE =>
+        when STATE_OPERATION =>
 
           if (unsigned(data_b_in_mantissa_int) = unsigned(LIMIT_MANTISSA) and unsigned(data_b_in_exponent_int) = unsigned(EXPONENT_EMPTY)) then
             -- Data Outputs
-            OVERFLOW_OUT <= '1';
+            overflow_out <= '1';
 
             -- Control Outputs
-            READY <= '1';
+            ready <= '1';
 
             -- Data Internal
             data_out_mantissa_int <= MANTISSA_EMPTY;
@@ -211,15 +231,14 @@ begin
             data_out_sign_int     <= data_sign_int;
 
             -- FSM Control
-            divider_ctrl_fsm_int <= STARTER_STATE;
+            divider_ctrl_fsm_int <= STATE_STARTER;
           elsif (
-            data_exponent_int(EXPONENT_SIZE+1) = '1' or
-            unsigned(data_exponent_int(EXPONENT_SIZE-1 downto 0)) = unsigned(EXPONENT_EMPTY) or
-            (unsigned(data_a_in_exponent_int) = unsigned(EXPONENT_EMPTY) and unsigned(data_a_in_mantissa_int) = unsigned(MANTISSA_EMPTY)) or
-            (unsigned(data_b_in_exponent_int) = unsigned(EXPONENT_FULL) and unsigned(data_b_in_mantissa_int) = unsigned(MANTISSA_EMPTY))) then
-
+                 data_exponent_int(EXPONENT_SIZE + 1) = '1' or
+                 unsigned(data_exponent_int(EXPONENT_SIZE - 1 downto 0)) = unsigned(EXPONENT_EMPTY) or
+                 (unsigned(data_a_in_exponent_int) = unsigned(EXPONENT_EMPTY) and unsigned(data_a_in_mantissa_int) = unsigned(MANTISSA_EMPTY)) or
+                 (unsigned(data_b_in_exponent_int) = unsigned(EXPONENT_FULL) and unsigned(data_b_in_mantissa_int) = unsigned(MANTISSA_EMPTY))) then
             -- Control Outputs
-            READY <= '1';
+            ready <= '1';
 
             -- Data Internal
             data_out_mantissa_int <= MANTISSA_EMPTY;
@@ -227,52 +246,52 @@ begin
             data_out_sign_int     <= data_sign_int;
 
             -- FSM Control
-            divider_ctrl_fsm_int <= STARTER_STATE;
+            divider_ctrl_fsm_int <= STATE_STARTER;
           else
             -- Data Internal
-            data_mantissa_int <= std_logic_vector(unsigned(data_mantissa_int)-('1' & unsigned(data_b_in_mantissa_int)));
+            data_mantissa_int <= std_logic_vector(unsigned(data_mantissa_int) - ('1' & unsigned(data_b_in_mantissa_int)));
 
             -- FSM Control
-            divider_ctrl_fsm_int <= NORMALIZATION_STATE;
+            divider_ctrl_fsm_int <= STATE_NORMALIZATION;
           end if;
 
-        when NORMALIZATION_STATE =>
+        when STATE_NORMALIZATION =>
 
           -- Data Internal
-          if (data_mantissa_int(MANTISSA_SIZE+1) = '1') then
+          if (data_mantissa_int(MANTISSA_SIZE + 1) = '1') then
             data_quotient_int(0) <= '1';
           else
-            data_mantissa_int    <= std_logic_vector(unsigned(data_mantissa_int)+('0' & unsigned(data_b_in_mantissa_int)));
+            data_mantissa_int    <= std_logic_vector(unsigned(data_mantissa_int) + ('0' & unsigned(data_b_in_mantissa_int)));
             data_quotient_int(0) <= '0';
           end if;
 
           -- FSM Control
-          divider_ctrl_fsm_int <= ROUND_STATE;
+          divider_ctrl_fsm_int <= STATE_ROUND;
 
-        when ROUND_STATE =>
+        when STATE_ROUND =>
 
           if (index_loop = 0) then
             -- Data Internal
-            if (data_quotient_int(MANTISSA_SIZE+1) = '0') then
-              data_exponent_int <= std_logic_vector(unsigned(data_exponent_int)-unsigned(ONE_EXPONENT));
+            if (data_quotient_int(MANTISSA_SIZE + 1) = '0') then
+              data_exponent_int <= std_logic_vector(unsigned(data_exponent_int) - unsigned(ONE_EXPONENT));
               data_quotient_int <= data_quotient_int(MANTISSA_SIZE downto 0) & '0';
             end if;
 
             -- FSM Control
-            divider_ctrl_fsm_int <= ENDER_STATE;
+            divider_ctrl_fsm_int <= STATE_ENDER;
           else
             -- Data Internal
-            data_mantissa_int <= data_mantissa_int(MANTISSA_SIZE downto 0) & data_quotient_int(MANTISSA_SIZE+1);
+            data_mantissa_int <= data_mantissa_int(MANTISSA_SIZE downto 0) & data_quotient_int(MANTISSA_SIZE + 1);
             data_quotient_int <= data_quotient_int(MANTISSA_SIZE downto 0) & '0';
 
             -- Control Internal
-            index_loop <= index_loop-1;
+            index_loop <= index_loop - 1;
 
             -- FSM Control
-            divider_ctrl_fsm_int <= OPERATION_STATE;
+            divider_ctrl_fsm_int <= STATE_OPERATION;
           end if;
 
-        when ENDER_STATE =>
+        when STATE_ENDER =>
 
           -- Data Internal
           if (unsigned(data_exponent_int) = unsigned(ZERO_EXPONENT)) then
@@ -280,32 +299,36 @@ begin
             data_out_mantissa_int <= MANTISSA_EMPTY;
             data_out_exponent_int <= EXPONENT_EMPTY;
             data_out_sign_int     <= data_sign_int;
-          elsif (data_exponent_int(EXPONENT_SIZE+1 downto EXPONENT_SIZE) = "01") then
+          elsif (data_exponent_int(EXPONENT_SIZE + 1 downto EXPONENT_SIZE) = "01") then
             -- Overflow
             data_out_mantissa_int <= MANTISSA_EMPTY;
             data_out_exponent_int <= EXPONENT_FULL;
             data_out_sign_int     <= data_sign_int;
           else
             -- Normal
-            data_out_mantissa_int <= data_quotient_int(MANTISSA_SIZE+1 downto 1);
-            data_out_exponent_int <= data_exponent_int(EXPONENT_SIZE-1 downto 0);
+            data_out_mantissa_int <= data_quotient_int(MANTISSA_SIZE + 1 downto 1);
+            data_out_exponent_int <= data_exponent_int(EXPONENT_SIZE - 1 downto 0);
             data_out_sign_int     <= data_sign_int;
           end if;
 
           -- Control Outputs
-          READY <= '1';
+          ready <= '1';
 
           -- FSM Control
-          divider_ctrl_fsm_int <= STARTER_STATE;
+          divider_ctrl_fsm_int <= STATE_STARTER;
 
         when others =>
+
           -- FSM Control
-          divider_ctrl_fsm_int <= STARTER_STATE;
+          divider_ctrl_fsm_int <= STATE_STARTER;
+
       end case;
+
     end if;
-  end process;
+
+  end process p_control;
 
   -- Data Outputs
-  DATA_OUT <= data_out_sign_int & data_out_exponent_int & data_out_mantissa_int(MANTISSA_SIZE-1 downto 0);
+  data_out <= data_out_sign_int & data_out_exponent_int & data_out_mantissa_int(MANTISSA_SIZE - 1 downto 0);
 
-end accelerator_scalar_fixed_divider_architecture;
+end architecture accelerator_scalar_fixed_divider_architecture;

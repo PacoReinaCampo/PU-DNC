@@ -37,99 +37,119 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sample write heads outputs on falling edges and check data and completion counts.
 module model_write_heads_testbench;
   import model_dnc_core_verilog_pkg::*;
 
   // Write and allocation gates, data, erase, strength and keys in XI order.
-  logic CLK = 0, RST = 0, START = 0, valid = 0;
-  logic [63:0] sample_in = 0;
-  wire dut0_ready;
-  wire dut0_k_out_enable;
-  wire dut0_e_out_enable;
-  wire dut0_v_out_enable;
-  wire [63:0] dut0_k_out;
-  wire [63:0] dut0_beta_out;
-  wire [63:0] dut0_e_out;
-  wire [63:0] dut0_v_out;
-  wire [63:0] dut0_ga_out;
-  wire [63:0] dut0_gw_out;
-  integer dut0_k_count = 0;
-  integer dut0_e_count = 0;
-  integer dut0_v_count = 0;
-  integer dut0_ga_count = 0;
-  integer dut0_gw_count = 0;
-  integer dut0_beta_count = 0;
-  integer dut0_ready_count = 0;
+  logic          clk = 0;
+  logic          rst = 0;
+  logic          start = 0;
+  logic          valid = 0;
+  logic   [63:0] sample_in = 0;
+  // Completion signal returned by the selected operation.
+  wire           dut0_ready;
+  wire           dut0_k_out_enable;
+  wire           dut0_e_out_enable;
+  wire           dut0_v_out_enable;
+  wire    [63:0] dut0_k_out;
+  wire    [63:0] dut0_beta_out;
+  wire    [63:0] dut0_e_out;
+  wire    [63:0] dut0_v_out;
+  wire    [63:0] dut0_ga_out;
+  wire    [63:0] dut0_gw_out;
+  // Count accepted outputs and completion pulses from the device.
+  integer        dut0_k_count = 0;
+  integer        dut0_e_count = 0;
+  integer        dut0_v_count = 0;
+  integer        dut0_ga_count = 0;
+  integer        dut0_gw_count = 0;
+  integer        dut0_beta_count = 0;
+  integer        dut0_ready_count = 0;
 
-  always #5 CLK = ~CLK;
+  // Clock the fixture until the test completes.
+  always begin : p_update_clk
+    #5 clk = ~clk;
+  end
 
-  model_write_heads dut0 (
-    .CLK(CLK),
-    .RST(RST),
-    .START(START),
-    .READY(dut0_ready),
-    .XI_IN_ENABLE(valid),
-    .XI_OUT_ENABLE(),
-    .K_OUT_ENABLE(dut0_k_out_enable),
-    .E_OUT_ENABLE(dut0_e_out_enable),
-    .V_OUT_ENABLE(dut0_v_out_enable),
-    .SIZE_S_IN(4'd9),
-    .SIZE_W_IN(4'd2),
-    .XI_IN(sample_in),
-    .K_OUT(dut0_k_out),
-    .BETA_OUT(dut0_beta_out),
-    .E_OUT(dut0_e_out),
-    .V_OUT(dut0_v_out),
-    .GA_OUT(dut0_ga_out),
-    .GW_OUT(dut0_gw_out)
+  // Connect the write heads to the test fixture.
+  model_write_heads u_write_heads (
+    .clk          (clk),
+    .rst          (rst),
+    .start        (start),
+    .ready        (dut0_ready),
+    .xi_in_enable (valid),
+    .xi_out_enable(),
+    .k_out_enable (dut0_k_out_enable),
+    .e_out_enable (dut0_e_out_enable),
+    .v_out_enable (dut0_v_out_enable),
+    .size_s_in    (4'd9),
+    .size_w_in    (4'd2),
+    .xi_in        (sample_in),
+    .k_out        (dut0_k_out),
+    .beta_out     (dut0_beta_out),
+    .e_out        (dut0_e_out),
+    .v_out        (dut0_v_out),
+    .ga_out       (dut0_ga_out),
+    .gw_out       (dut0_gw_out)
   );
 
-  initial begin
-    repeat (2) @(negedge CLK);
-    RST = 1;
-    START = 1;
-    @(negedge CLK);
-    START = 0;
+  // Reset the interface and check the response to each request.
+  initial begin : p_check_vectors
+    repeat (2) @(negedge clk);
+    rst   = 1;
+    start = 1;
+    @(negedge clk);
+    start = 0;
     for (integer cycle = 0; cycle < 128; cycle = cycle + 1) begin
       valid = cycle != 1 && cycle <= 9;
       case (cycle)
-        0: sample_in = 64'h3ff0000000000000;
-        2: sample_in = 64'hbff0000000000000;
-        3: sample_in = 64'h4000000000000000;
-        4: sample_in = 64'hc000000000000000;
-        5: sample_in = 64'hbff0000000000000;
-        6: sample_in = 64'h3ff0000000000000;
-        7: sample_in = 64'h0000000000000000;
-        8: sample_in = 64'hbff0000000000000;
-        9: sample_in = 64'h3ff0000000000000;
+        0:       sample_in = 64'h3ff0000000000000;
+        2:       sample_in = 64'hbff0000000000000;
+        3:       sample_in = 64'h4000000000000000;
+        4:       sample_in = 64'hc000000000000000;
+        5:       sample_in = 64'hbff0000000000000;
+        6:       sample_in = 64'h3ff0000000000000;
+        7:       sample_in = 64'h0000000000000000;
+        8:       sample_in = 64'hbff0000000000000;
+        9:       sample_in = 64'h3ff0000000000000;
         default: sample_in = 0;
       endcase
-      @(negedge CLK);
+      @(negedge clk);
       if (dut0_k_out_enable) begin
-        if (dut0_k_count == 0 && dut0_k_out !== 64'hbff0000000000000) $fatal(1, "model_write_heads K[0] %h", dut0_k_out);
-        if (dut0_k_count == 1 && dut0_k_out !== 64'h3ff0000000000000) $fatal(1, "model_write_heads K[1] %h", dut0_k_out);
+        if (dut0_k_count == 0 && dut0_k_out !== 64'hbff0000000000000)
+          $fatal(1, "model_write_heads K[0] %h", dut0_k_out);
+        if (dut0_k_count == 1 && dut0_k_out !== 64'h3ff0000000000000)
+          $fatal(1, "model_write_heads K[1] %h", dut0_k_out);
         dut0_k_count = dut0_k_count + 1;
       end
       if (dut0_e_out_enable) begin
-        if (dut0_e_count == 0 && dut0_e_out !== 64'h3fd136561454ba8a) $fatal(1, "model_write_heads E[0] %h", dut0_e_out);
-        if (dut0_e_count == 1 && dut0_e_out !== 64'h3fe764d4f5d5a2bb) $fatal(1, "model_write_heads E[1] %h", dut0_e_out);
+        if (dut0_e_count == 0 && dut0_e_out !== 64'h3fd136561454ba8a)
+          $fatal(1, "model_write_heads E[0] %h", dut0_e_out);
+        if (dut0_e_count == 1 && dut0_e_out !== 64'h3fe764d4f5d5a2bb)
+          $fatal(1, "model_write_heads E[1] %h", dut0_e_out);
         dut0_e_count = dut0_e_count + 1;
       end
       if (dut0_v_out_enable) begin
-        if (dut0_v_count == 0 && dut0_v_out !== 64'h4000000000000000) $fatal(1, "model_write_heads V[0] %h", dut0_v_out);
-        if (dut0_v_count == 1 && dut0_v_out !== 64'hc000000000000000) $fatal(1, "model_write_heads V[1] %h", dut0_v_out);
+        if (dut0_v_count == 0 && dut0_v_out !== 64'h4000000000000000)
+          $fatal(1, "model_write_heads V[0] %h", dut0_v_out);
+        if (dut0_v_count == 1 && dut0_v_out !== 64'hc000000000000000)
+          $fatal(1, "model_write_heads V[1] %h", dut0_v_out);
         dut0_v_count = dut0_v_count + 1;
       end
       if (dut0_ready) begin
-        if (dut0_ga_count == 0 && dut0_ga_out !== 64'h3fd136561454ba8a) $fatal(1, "model_write_heads GA[0] %h", dut0_ga_out);
+        if (dut0_ga_count == 0 && dut0_ga_out !== 64'h3fd136561454ba8a)
+          $fatal(1, "model_write_heads GA[0] %h", dut0_ga_out);
         dut0_ga_count = dut0_ga_count + 1;
       end
       if (dut0_ready) begin
-        if (dut0_gw_count == 0 && dut0_gw_out !== 64'h3fe764d4f5d5a2bb) $fatal(1, "model_write_heads GW[0] %h", dut0_gw_out);
+        if (dut0_gw_count == 0 && dut0_gw_out !== 64'h3fe764d4f5d5a2bb)
+          $fatal(1, "model_write_heads GW[0] %h", dut0_gw_out);
         dut0_gw_count = dut0_gw_count + 1;
       end
       if (dut0_ready) begin
-        if (dut0_beta_count == 0 && dut0_beta_out !== 64'h3ffb17217f7d1cf8) $fatal(1, "model_write_heads BETA[0] %h", dut0_beta_out);
+        if (dut0_beta_count == 0 && dut0_beta_out !== 64'h3ffb17217f7d1cf8)
+          $fatal(1, "model_write_heads BETA[0] %h", dut0_beta_out);
         dut0_beta_count = dut0_beta_count + 1;
       end
       if (dut0_ready) begin
@@ -146,4 +166,4 @@ module model_write_heads_testbench;
     $display("PASS model_write_heads_testbench");
     $finish;
   end
-endmodule
+endmodule : model_write_heads_testbench

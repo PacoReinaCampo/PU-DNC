@@ -37,135 +37,133 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the vector convolution from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_vector_convolution #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input DATA_A_IN_ENABLE,
-  input DATA_B_IN_ENABLE,
+  // Input transfer strobes for A.
+  input data_a_in_enable,
+  input data_b_in_enable,
 
-  output reg DATA_ENABLE,
+  // Element request strobes.
+  output reg data_enable,
 
-  output reg DATA_OUT_ENABLE,
+  // Result transfer strobes.
+  output reg data_out_enable,
 
-  // DATA
-  input      [CONTROL_SIZE-1:0] LENGTH_IN,
-  input      [   DATA_SIZE-1:0] DATA_A_IN,
-  input      [   DATA_SIZE-1:0] DATA_B_IN,
-  output reg [   DATA_SIZE-1:0] DATA_OUT
+  // Active dimensions and data words for the transfer.
+  input      [CONTROL_SIZE-1:0] length_in,
+  input      [   DATA_SIZE-1:0] data_a_in,
+  input      [   DATA_SIZE-1:0] data_b_in,
+  output reg [   DATA_SIZE-1:0] data_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    ENDER_STATE,
-    CLEAN_STATE,
-    OPERATION_STATE
-  } convolution_ctrl_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_ENDER,
+    STATE_CLEAN,
+    STATE_OPERATION
+  } convolution_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  convolution_ctrl_fsm                    convolution_ctrl_fsm_int;
+  convolution_ctrl_fsm_t convolution_ctrl_fsm_int;
 
-  // Buffer
-  vector_buffer                           vector_a_int;
-  vector_buffer                           vector_b_int;
+  // Local vector storage for the input operands.
+  vector_buffer vector_a_int;
+  vector_buffer vector_b_int;
 
-  vector_buffer                           vector_out_int;
+  // Buffer the vector results.
+  vector_buffer vector_out_int;
 
   // Data Internal
-  reg                  [CONTROL_SIZE-1:0] index_loop;
+  reg [CONTROL_SIZE-1:0] index_loop;
 
-  reg                                     data_a_in_convolution_int;
-  reg                                     data_b_in_convolution_int;
+  // Remember which operand elements have arrived.
+  reg data_a_in_convolution_int;
+  reg data_b_in_convolution_int;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = DATA_A_IN * DATA_B_IN
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      convolution_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the vector convolution datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      convolution_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT                  <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
       // Control Outputs
-      READY                     <= 1'b0;
+      ready <= 1'b0;
 
-      DATA_OUT_ENABLE           <= 1'b0;
+      data_out_enable <= 1'b0;
 
       // Control Internal
       data_a_in_convolution_int <= 1'b0;
       data_b_in_convolution_int <= 1'b0;
 
-      index_loop                <= ZERO_CONTROL;
+      index_loop <= ZERO_CONTROL;
 
     end else begin
 
       case (convolution_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY           <= 1'b0;
+          ready <= 1'b0;
 
-          DATA_ENABLE     <= 1'b0;
+          data_enable <= 1'b0;
 
-          DATA_OUT_ENABLE <= 1'b0;
+          data_out_enable <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Control Outputs
-            DATA_ENABLE              <= 1'b1;
+            data_enable <= 1'b1;
 
             // Control Internal
-            index_loop               <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            convolution_ctrl_fsm_int <= INPUT_STATE;
+            convolution_ctrl_fsm_int <= STATE_INPUT;
           end else begin
             // Control Outputs
-            DATA_ENABLE <= 1'b0;
+            data_enable <= 1'b0;
           end
 
         end
-        INPUT_STATE: begin  // STEP 1
+        STATE_INPUT: begin  // STEP 1
 
-          if (DATA_A_IN_ENABLE == 1'b1) begin
+          if (data_a_in_enable == 1'b1) begin
             // Data Inputs
-            vector_a_int[index_loop]  <= DATA_A_IN;
+            vector_a_int[index_loop] <= data_a_in;
 
             // Control Internal
             data_a_in_convolution_int <= 1'b1;
           end
 
-          if (DATA_B_IN_ENABLE == 1'b1) begin
+          if (data_b_in_enable == 1'b1) begin
             // Data Inputs
-            vector_b_int[index_loop]  <= DATA_B_IN;
+            vector_b_int[index_loop] <= data_b_in;
 
             // Control Internal
             data_b_in_convolution_int <= 1'b1;
@@ -177,79 +175,79 @@ module model_vector_convolution #(
             data_b_in_convolution_int <= 1'b0;
 
             // Data Internal
-            vector_out_int            <= function_vector_convolution(LENGTH_IN, vector_a_int, vector_b_int);
+            vector_out_int <= function_vector_convolution(length_in, vector_a_int, vector_b_int);
 
             // FSM Control
-            convolution_ctrl_fsm_int  <= ENDER_STATE;
+            convolution_ctrl_fsm_int <= STATE_ENDER;
           end
 
           // Control Outputs
-          DATA_ENABLE <= 1'b0;
+          data_enable <= 1'b0;
 
         end
-        ENDER_STATE: begin  // STEP 2
+        STATE_ENDER: begin  // STEP 2
 
-          if (index_loop == LENGTH_IN - ONE_CONTROL) begin
+          if (index_loop == length_in - ONE_CONTROL) begin
             // Control Internal
-            index_loop               <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            convolution_ctrl_fsm_int <= CLEAN_STATE;
+            convolution_ctrl_fsm_int <= STATE_CLEAN;
           end else begin
             // Control Internal
-            index_loop               <= index_loop + ONE_CONTROL;
+            index_loop <= index_loop + ONE_CONTROL;
 
             // Control Outputs
-            DATA_ENABLE              <= 1'b1;
+            data_enable <= 1'b1;
 
             // FSM Control
-            convolution_ctrl_fsm_int <= INPUT_STATE;
+            convolution_ctrl_fsm_int <= STATE_INPUT;
           end
 
         end
-        CLEAN_STATE: begin  // STEP 3
+        STATE_CLEAN: begin  // STEP 3
 
           // Control Outputs
-          DATA_ENABLE              <= 1'b0;
+          data_enable <= 1'b0;
 
-          DATA_OUT_ENABLE          <= 1'b0;
+          data_out_enable <= 1'b0;
 
           // FSM Control
-          convolution_ctrl_fsm_int <= OPERATION_STATE;
+          convolution_ctrl_fsm_int <= STATE_OPERATION;
 
         end
-        OPERATION_STATE: begin  // STEP 4
+        STATE_OPERATION: begin  // STEP 4
 
-          if (index_loop == LENGTH_IN - ONE_CONTROL) begin
+          if (index_loop == length_in - ONE_CONTROL) begin
             // Control Outputs
-            READY                    <= 1'b1;
+            ready <= 1'b1;
 
             // Control Internal
-            index_loop               <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            convolution_ctrl_fsm_int <= STARTER_STATE;
+            convolution_ctrl_fsm_int <= STATE_STARTER;
           end else begin
             // Control Internal
-            index_loop               <= index_loop + ONE_CONTROL;
+            index_loop <= index_loop + ONE_CONTROL;
 
             // FSM Control
-            convolution_ctrl_fsm_int <= CLEAN_STATE;
+            convolution_ctrl_fsm_int <= STATE_CLEAN;
           end
 
           // Data Outputs
-          DATA_OUT        <= vector_out_int[index_loop];
+          data_out <= vector_out_int[index_loop];
 
           // Control Outputs
-          DATA_OUT_ENABLE <= 1'b1;
+          data_out_enable <= 1'b1;
 
         end
         default: begin
           // FSM Control
-          convolution_ctrl_fsm_int <= STARTER_STATE;
+          convolution_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : model_vector_convolution

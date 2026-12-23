@@ -39,72 +39,82 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_math_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_math_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Compute the read content weighting from the supplied data streams.
 
 entity model_read_content_weighting is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    K_IN_ENABLE : in std_logic;         -- for k in 0 to W-1
+    k_in_enable : in    std_logic; -- for k in 0 to W-1
 
-    K_OUT_ENABLE : out std_logic;       -- for k in 0 to W-1
+    k_out_enable : out   std_logic; -- for k in 0 to W-1
 
-    M_IN_J_ENABLE : in std_logic;       -- for j in 0 to N-1
-    M_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    m_in_j_enable : in    std_logic; -- for j in 0 to N-1
+    m_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    M_OUT_J_ENABLE : out std_logic;     -- for j in 0 to N-1
-    M_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    m_out_j_enable : out   std_logic; -- for j in 0 to N-1
+    m_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    C_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    c_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    K_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    M_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    BETA_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with K.
+    k_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    m_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    beta_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    C_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- C result stream.
+    c_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_read_content_weighting;
+
+-- Implement the read content weighting datapath and control logic.
 
 architecture model_read_content_weighting_architecture of model_read_content_weighting is
+
 begin
-  content : model_content_based_addressing
+
+  -- Compute content-based addressing weights.
+  u_content : model_content_based_addressing
     generic map (DATA_SIZE => DATA_SIZE, CONTROL_SIZE => CONTROL_SIZE)
     port map (
-      CLK => CLK,
-      RST => RST,
-      START => START,
-      READY => READY,
-      K_IN_ENABLE => K_IN_ENABLE,
-      K_OUT_ENABLE => K_OUT_ENABLE,
-      M_IN_I_ENABLE => M_IN_J_ENABLE,
-      M_IN_J_ENABLE => M_IN_K_ENABLE,
-      M_OUT_I_ENABLE => M_OUT_J_ENABLE,
-      M_OUT_J_ENABLE => M_OUT_K_ENABLE,
-      C_OUT_ENABLE => C_OUT_ENABLE,
-      SIZE_I_IN => SIZE_N_IN,
-      SIZE_J_IN => SIZE_W_IN,
-      K_IN => K_IN,
-      M_IN => M_IN,
-      BETA_IN => BETA_IN,
-      C_OUT => C_OUT
-      );
-end architecture;
+      clk            => clk,
+      rst            => rst,
+      start          => start,
+      ready          => ready,
+      k_in_enable    => k_in_enable,
+      k_out_enable   => k_out_enable,
+      m_in_i_enable  => m_in_j_enable,
+      m_in_j_enable  => m_in_k_enable,
+      m_out_i_enable => m_out_j_enable,
+      m_out_j_enable => m_out_k_enable,
+      c_out_enable   => c_out_enable,
+      size_i_in      => size_n_in,
+      size_j_in      => size_w_in,
+      k_in           => k_in,
+      m_in           => m_in,
+      beta_in        => beta_in,
+      c_out          => c_out
+    );
+
+end architecture model_read_content_weighting_architecture;

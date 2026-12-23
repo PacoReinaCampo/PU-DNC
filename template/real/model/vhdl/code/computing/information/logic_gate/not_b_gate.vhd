@@ -38,61 +38,51 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Register not data_b_in on the rising clock edge.
+-- A low reset clears the registered output asynchronously.
 
-use work.computing_pkg.all;
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.computing_pkg.all;
+
+-- Clocked gate operating independently on each data bit.
 
 entity not_b_gate is
   generic (
+    -- Common width of the gate inputs and registered output.
     DATA_SIZE : integer := 64
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Rising-edge clock and asynchronous active-low reset.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
 
-    -- DATA
-    DATA_A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Two parallel input vectors presented at the sampling edge.
+    data_a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    data_b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DATA_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Registered bitwise result.
+    data_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity not_b_gate;
+
+-- Implement identical logic across the vector lanes.
 
 architecture not_b_gate_architecture of not_b_gate is
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- DATA_OUT = not DATA_B_IN
-
-  -- CONTROL
-  ctrl_fsm : process(CLK, RST)
+  -- Asynchronously clear the output or register the gate result.
+  p_register_result : process (clk, rst_n)
   begin
-    if (RST = '0') then
-      -- Data Outputs
-      DATA_OUT <= ZERO_DATA;
-    elsif (rising_edge(CLK)) then
-      -- Data Outputs
-      DATA_OUT <= not DATA_B_IN;
-    end if;
-  end process;
 
-end architecture;
+    if (rst_n = '0') then
+      data_out <= ZERO_DATA;
+    elsif (rising_edge(clk)) then
+      data_out <= not data_b_in;
+    end if;
+
+  end process p_register_result;
+
+end architecture not_b_gate_architecture;

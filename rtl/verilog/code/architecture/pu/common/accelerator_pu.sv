@@ -48,43 +48,70 @@
 // A new DNC command retains memory. Abort clears the recurrent state.
 // 30..74 W,K,U,V,D,B,X,P,Q samples, two words each. Push and request bits use this order.
 // The bus adapter checks alignment. Invalid addresses and writes to read-only words fail.
+// Expose the scalar and DNC command registers of one processing unit.
 module accelerator_pu #(
+  // Core enable and controller selection.
   parameter ENABLE_ACCELERATOR_TOP = 1'b1,
-  parameter USE_LSTM = 1'b0
+  parameter USE_LSTM               = 1'b0
 ) (
-  input wire clk, rst_n, access_en, wr,
-  input wire [31:0] addr, wdata,
-  input wire [3:0] strb,
-  output reg [31:0] rdata,
-  output reg error,
-  output wire irq
+  // Clock and active-low reset with byte-enabled register access.
+  input  wire        clk,
+  input  wire        rst_n,
+  input  wire        access_en,
+  input  wire        wr,
+  input  wire [31:0] addr,
+  input  wire [31:0] wdata,
+  input  wire [ 3:0] strb,
+  output reg  [31:0] rdata,
+  output reg         error,
+  output wire        irq
 );
 
   // Encode the reset value so all asynchronous resets map to clear-only flops.
   localparam [31:0] DEFAULT_SIZES = 32'h00222222;
-  reg [31:0] lhs, rhs, size_bits;
+  // Operand and command registers.
+  reg [31:0] lhs;
+  reg [31:0] rhs;
+  reg [31:0] size_bits;
+  // Decode the dimension fields relative to the default configuration.
   wire [31:0] sizes = size_bits ^ DEFAULT_SIZES;
-  reg [63:0] samples [0:8];
-  reg [63:0] results [0:14];
-  reg [3:0] y_index, y_count;
+  // Register banks for input samples and output results.
+  reg [63:0] samples[0:8];
+  reg [63:0] results[0:14];
+  reg [3:0] y_index;
+  reg [3:0] y_count;
+  // Capture the Y stream at the transfer boundary.
   wire [63:0] y_sample = y_index < y_count ? results[y_index] : 0;
-  wire sizes_valid = |sizes[3:0] && |sizes[7:4] && |sizes[11:8] &&
-                     |sizes[15:12] && |sizes[19:16] && |sizes[23:20];
+  wire sizes_valid = |sizes[3:0] && |sizes[7:4] && |sizes[11:8] && |sizes[15:12] && |sizes[19:16] && |sizes[23:20];
+  // Hold the selected value and pending input transfers.
   reg [15:0] value;
-  reg [8:0] pending, push;
-  reg start_dnc, start_alu, subtract, busy, done, valid, abort_op, running_dnc;
-  wire [63:0] sum, y_out;
+  reg [8:0] pending;
+  reg [8:0] push;
+  reg start_dnc;
+  reg start_alu;
+  reg subtract;
+  reg busy;
+  reg done;
+  reg valid;
+  reg abort_op;
+  reg running_dnc;
+  // Accumulators for the input reduction.
+  wire [63:0] sum;
+  wire [63:0] y_out;
   wire [8:0] req;
   wire [18:0] enables;
-  wire ready_dnc, ready_alu, y_valid;
+  wire ready_dnc;
+  wire ready_alu;
+  wire y_valid;
   wire core_rst_n = rst_n && !abort_op;
   wire [31:0] mask = {{8{strb[3]}}, {8{strb[2]}}, {8{strb[1]}}, {8{strb[0]}}};
   wire [31:0] data = wdata & mask;
   wire [3:0] slot = addr[6:3] - 4'd6;
   wire sample_sel = addr >= 32'h30 && addr < 32'h78;
+  // Index the local register arrays.
   integer i;
 
-  assign irq = done;
+  assign irq    = done;
   assign req[0] = enables[0] | enables[1];
   assign req[1] = enables[2] | enables[3] | enables[4];
   assign req[2] = enables[5] | enables[6];
@@ -95,24 +122,43 @@ module accelerator_pu #(
   assign req[7] = enables[14] | enables[15] | enables[16];
   assign req[8] = enables[17] | enables[18];
 
-  always @* begin
+  // Decode the request and drive the response fields.
+  always @* begin : p_decode
     error = |addr[1:0];
     rdata = 0;
     case (addr)
       32'h00: rdata = lhs;
       32'h04: rdata = rhs;
       32'h08: error = !wr || (data[0] && (busy || (data[2] && (!ENABLE_ACCELERATOR_TOP || !sizes_valid))));
-      32'h0c: begin rdata = {29'b0, valid, busy, done}; error = wr; end
-      32'h10: begin rdata = {16'b0, value}; error = wr; end
-      32'h14: begin rdata = sizes; error = wr && busy; end
+      32'h0c: begin
+        rdata = {29'b0, valid, busy, done};
+        error = wr;
+      end
+      32'h10: begin
+        rdata = {16'b0, value};
+        error = wr;
+      end
+      32'h14: begin
+        rdata = sizes;
+        error = wr && busy;
+      end
       32'h18: error = !wr || !running_dnc || !busy;
-      32'h1c: begin rdata = {23'b0, pending}; error = wr; end
+      32'h1c: begin
+        rdata = {23'b0, pending};
+        error = wr;
+      end
       32'h24: begin
         rdata = {20'b0, y_count, 4'b0, y_index};
         error = wr && (busy || (strb[0] && data[3:0] >= y_count));
       end
-      32'h28: begin rdata = y_sample[31:0]; error = wr; end
-      32'h2c: begin rdata = y_sample[63:32]; error = wr; end
+      32'h28: begin
+        rdata = y_sample[31:0];
+        error = wr;
+      end
+      32'h2c: begin
+        rdata = y_sample[63:32];
+        error = wr;
+      end
       default: begin
         if (sample_sel) rdata = addr[2] ? samples[slot][63:32] : samples[slot][31:0];
         else error = 1;
@@ -120,45 +166,46 @@ module accelerator_pu #(
     endcase
   end
 
-  always @(posedge clk or negedge rst_n) begin
+  // Apply register writes and track command completion.
+  always @(posedge clk or negedge rst_n) begin : p_registers
     if (!rst_n) begin
-      lhs <= 0;
-      rhs <= 0;
+      lhs       <= 0;
+      rhs       <= 0;
       size_bits <= 0;
-      value <= 0;
-      y_count <= 0;
-      y_index <= 0;
+      value     <= 0;
+      y_count   <= 0;
+      y_index   <= 0;
       for (i = 0; i < 9; i = i + 1) samples[i] <= 0;
-      pending <= 0;
-      push <= 0;
-      start_alu <= 0;
-      start_dnc <= 0;
+      pending     <= 0;
+      push        <= 0;
+      start_alu   <= 0;
+      start_dnc   <= 0;
       running_dnc <= 0;
-      abort_op <= 0;
-      subtract <= 0;
-      busy <= 0;
-      done <= 0;
-      valid <= 0;
+      abort_op    <= 0;
+      subtract    <= 0;
+      busy        <= 0;
+      done        <= 0;
+      valid       <= 0;
     end else begin
       start_alu <= 0;
       start_dnc <= 0;
-      abort_op <= 0;
-      push <= 0;
+      abort_op  <= 0;
+      push      <= 0;
 
       if (busy && running_dnc) begin
         pending <= pending | req;
         if (y_valid) begin
           results[y_count] <= y_out;
-          y_index <= y_count;
-          y_count <= y_count + 1'b1;
-          valid <= 1;
+          y_index          <= y_count;
+          y_count          <= y_count + 1'b1;
+          valid            <= 1;
         end
       end
 
       if (busy && (running_dnc ? ready_dnc : ready_alu)) begin
         if (!running_dnc) value <= sum[15:0];
-        busy <= 0;
-        done <= 1;
+        busy    <= 0;
+        done    <= 1;
         pending <= 0;
       end
 
@@ -168,7 +215,7 @@ module accelerator_pu #(
           32'h04: rhs <= (rhs & ~mask) | data;
           32'h08: begin
             if (data[3] || data[4] || data[0]) begin
-              done <= 0;
+              done  <= 0;
               valid <= 0;
             end
             if (data[4] || data[0]) begin
@@ -177,24 +224,25 @@ module accelerator_pu #(
             end
             if (data[4]) begin
               abort_op <= 1;
-              busy <= 0;
-              pending <= 0;
+              busy     <= 0;
+              pending  <= 0;
             end else if (data[0]) begin
               running_dnc <= data[2];
-              start_dnc <= data[2];
-              start_alu <= !data[2];
-              subtract <= data[1];
-              busy <= 1;
-              pending <= 0;
+              start_dnc   <= data[2];
+              start_alu   <= !data[2];
+              subtract    <= data[1];
+              busy        <= 1;
+              pending     <= 0;
             end
           end
           32'h24: if (strb[0]) y_index <= data[3:0];
           32'h14: size_bits <= (size_bits & ~mask) | ((data ^ DEFAULT_SIZES) & mask);
           32'h18: begin
-            push <= data[8:0];
+            push    <= data[8:0];
             pending <= (pending | req) & ~data[8:0];
           end
-          default: if (sample_sel) begin
+          default:
+          if (sample_sel) begin
             if (addr[2]) samples[slot][63:32] <= (samples[slot][63:32] & ~mask) | data;
             else samples[slot][31:0] <= (samples[slot][31:0] & ~mask) | data;
           end
@@ -203,79 +251,91 @@ module accelerator_pu #(
     end
   end
 
-  accelerator_scalar_integer_adder arithmetic (
-    .CLK(clk), .RST(core_rst_n), .START(start_alu), .READY(ready_alu), .OPERATION(subtract),
-    .DATA_A_IN({32'b0, lhs}), .DATA_B_IN({32'b0, rhs}), .DATA_OUT(sum), .OVERFLOW_OUT()
+  // Connect the arithmetic execution unit.
+  accelerator_scalar_integer_adder u_arithmetic (
+    .clk         (clk),
+    .rst         (core_rst_n),
+    .start       (start_alu),
+    .ready       (ready_alu),
+    .operation   (subtract),
+    .data_a_in   ({32'b0, lhs}),
+    .data_b_in   ({32'b0, rhs}),
+    .data_out    (sum),
+    .overflow_out()
   );
 
   generate
-    if (ENABLE_ACCELERATOR_TOP) begin : dnc
-      accelerator_top #(.USE_LSTM(USE_LSTM)) core (
-        .CLK(clk),
-        .RST(core_rst_n),
-        .START(start_dnc),
-        .READY(ready_dnc),
-        .W_IN_L_ENABLE(push[0]),
-        .W_IN_X_ENABLE(push[0]),
-        .W_OUT_L_ENABLE(enables[0]),
-        .W_OUT_X_ENABLE(enables[1]),
-        .K_IN_I_ENABLE(push[1]),
-        .K_IN_L_ENABLE(push[1]),
-        .K_IN_K_ENABLE(push[1]),
-        .K_OUT_I_ENABLE(enables[2]),
-        .K_OUT_L_ENABLE(enables[3]),
-        .K_OUT_K_ENABLE(enables[4]),
-        .U_IN_L_ENABLE(push[2]),
-        .U_IN_P_ENABLE(push[2]),
-        .U_OUT_L_ENABLE(enables[5]),
-        .U_OUT_P_ENABLE(enables[6]),
-        .V_IN_L_ENABLE(push[3]),
-        .V_IN_S_ENABLE(push[3]),
-        .V_OUT_L_ENABLE(enables[7]),
-        .V_OUT_S_ENABLE(enables[8]),
-        .D_IN_I_ENABLE(push[4]),
-        .D_IN_L_ENABLE(push[4]),
-        .D_IN_M_ENABLE(push[4]),
-        .D_OUT_I_ENABLE(enables[9]),
-        .D_OUT_L_ENABLE(enables[10]),
-        .D_OUT_M_ENABLE(enables[11]),
-        .B_IN_ENABLE(push[5]),
-        .B_OUT_ENABLE(enables[12]),
-        .X_IN_ENABLE(push[6]),
-        .X_OUT_ENABLE(enables[13]),
-        .P_IN_I_ENABLE(push[7]),
-        .P_IN_Y_ENABLE(push[7]),
-        .P_IN_K_ENABLE(push[7]),
-        .P_OUT_I_ENABLE(enables[14]),
-        .P_OUT_Y_ENABLE(enables[15]),
-        .P_OUT_K_ENABLE(enables[16]),
-        .Q_IN_Y_ENABLE(push[8]),
-        .Q_IN_L_ENABLE(push[8]),
-        .Q_OUT_Y_ENABLE(enables[17]),
-        .Q_OUT_L_ENABLE(enables[18]),
-        .Y_OUT_ENABLE(y_valid),
-        .SIZE_X_IN(sizes[3:0]),
-        .SIZE_Y_IN(sizes[7:4]),
-        .SIZE_N_IN(sizes[11:8]),
-        .SIZE_W_IN(sizes[15:12]),
-        .SIZE_L_IN(sizes[19:16]),
-        .SIZE_R_IN(sizes[23:20]),
-        .W_IN(samples[0]),
-        .K_IN(samples[1]),
-        .U_IN(samples[2]),
-        .V_IN(samples[3]),
-        .D_IN(samples[4]),
-        .B_IN(samples[5]),
-        .X_IN(samples[6]),
-        .P_IN(samples[7]),
-        .Q_IN(samples[8]),
-        .Y_OUT(y_out)
+    // Include the DNC datapath when enabled.
+    if (ENABLE_ACCELERATOR_TOP) begin : gen_dnc
+      // Connect the DNC datapath to the local control interface.
+      accelerator_top #(
+        .USE_LSTM(USE_LSTM)
+      ) u_core (
+        .clk           (clk),
+        .rst           (core_rst_n),
+        .start         (start_dnc),
+        .ready         (ready_dnc),
+        .w_in_l_enable (push[0]),
+        .w_in_x_enable (push[0]),
+        .w_out_l_enable(enables[0]),
+        .w_out_x_enable(enables[1]),
+        .k_in_i_enable (push[1]),
+        .k_in_l_enable (push[1]),
+        .k_in_k_enable (push[1]),
+        .k_out_i_enable(enables[2]),
+        .k_out_l_enable(enables[3]),
+        .k_out_k_enable(enables[4]),
+        .u_in_l_enable (push[2]),
+        .u_in_p_enable (push[2]),
+        .u_out_l_enable(enables[5]),
+        .u_out_p_enable(enables[6]),
+        .v_in_l_enable (push[3]),
+        .v_in_s_enable (push[3]),
+        .v_out_l_enable(enables[7]),
+        .v_out_s_enable(enables[8]),
+        .d_in_i_enable (push[4]),
+        .d_in_l_enable (push[4]),
+        .d_in_m_enable (push[4]),
+        .d_out_i_enable(enables[9]),
+        .d_out_l_enable(enables[10]),
+        .d_out_m_enable(enables[11]),
+        .b_in_enable   (push[5]),
+        .b_out_enable  (enables[12]),
+        .x_in_enable   (push[6]),
+        .x_out_enable  (enables[13]),
+        .p_in_i_enable (push[7]),
+        .p_in_y_enable (push[7]),
+        .p_in_k_enable (push[7]),
+        .p_out_i_enable(enables[14]),
+        .p_out_y_enable(enables[15]),
+        .p_out_k_enable(enables[16]),
+        .q_in_y_enable (push[8]),
+        .q_in_l_enable (push[8]),
+        .q_out_y_enable(enables[17]),
+        .q_out_l_enable(enables[18]),
+        .y_out_enable  (y_valid),
+        .size_x_in     (sizes[3:0]),
+        .size_y_in     (sizes[7:4]),
+        .size_n_in     (sizes[11:8]),
+        .size_w_in     (sizes[15:12]),
+        .size_l_in     (sizes[19:16]),
+        .size_r_in     (sizes[23:20]),
+        .w_in          (samples[0]),
+        .k_in          (samples[1]),
+        .u_in          (samples[2]),
+        .v_in          (samples[3]),
+        .d_in          (samples[4]),
+        .b_in          (samples[5]),
+        .x_in          (samples[6]),
+        .p_in          (samples[7]),
+        .q_in          (samples[8]),
+        .y_out         (y_out)
       );
-    end else begin : disabled
+    end else begin : gen_disabled  // Elaborate the disabled path.
       assign ready_dnc = 0;
-      assign y_valid = 0;
-      assign enables = 0;
-      assign y_out = 0;
+      assign y_valid   = 0;
+      assign enables   = 0;
+      assign y_out     = 0;
     end
   endgenerate
-endmodule
+endmodule : accelerator_pu

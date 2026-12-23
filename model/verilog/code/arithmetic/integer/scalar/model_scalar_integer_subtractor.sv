@@ -37,113 +37,109 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Process scalar operands through the integer subtractor.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_scalar_integer_subtractor #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input OPERATION,
+  // Arithmetic operation selector.
+  input operation,
 
-  // DATA
-  input [DATA_SIZE-1:0] DATA_A_IN,
-  input [DATA_SIZE-1:0] DATA_B_IN,
+  // Data words for the input stream.
+  input [DATA_SIZE-1:0] data_a_in,
+  input [DATA_SIZE-1:0] data_b_in,
 
-  output reg [DATA_SIZE-1:0] DATA_OUT,
-  output reg                 OVERFLOW_OUT
+  // Result word and overflow indication.
+  output reg [DATA_SIZE-1:0] data_out,
+  output reg                 overflow_out
 );
 
   import model_arithmetic_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // State encoding for the adder sequence.
   typedef enum logic [0:0] {
-    STARTER_STATE,
-    ENDER_STATE
-  } adder_ctrl_fsm;
+    STATE_STARTER,
+    STATE_ENDER
+  } adder_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  adder_ctrl_fsm               adder_ctrl_fsm_int;
+  adder_ctrl_fsm_t adder_ctrl_fsm_int;
 
   // Data Internal
-  reg            [DATA_SIZE:0] adder_int;
+  reg [DATA_SIZE:0] adder_int;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = DATA_A_IN ± DATA_B_IN
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      adder_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the scalar integer subtractor datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      adder_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT     <= ZERO_SDATA;
-      OVERFLOW_OUT <= 1'b0;
+      data_out     <= ZERO_SDATA;
+      overflow_out <= 1'b0;
 
       // Control Outputs
-      READY        <= 1'b0;
+      ready <= 1'b0;
 
       // Assignations
-      adder_int    <= '0;
+      adder_int <= '0;
 
     end else begin
 
       case (adder_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY <= 1'b0;
+          ready <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Assignations
-            if (OPERATION == 1'b1) begin
-              adder_int <= {1'b0, DATA_A_IN} - ({1'b0, DATA_B_IN});
+            if (operation == 1'b1) begin
+              adder_int <= {1'b0, data_a_in} - ({1'b0, data_b_in});
             end else begin
-              adder_int <= {1'b0, DATA_A_IN} + ({1'b0, DATA_B_IN});
+              adder_int <= {1'b0, data_a_in} + ({1'b0, data_b_in});
             end
 
             // FSM Control
-            adder_ctrl_fsm_int <= ENDER_STATE;
+            adder_ctrl_fsm_int <= STATE_ENDER;
           end
 
         end
-        ENDER_STATE: begin  // STEP 1
+        STATE_ENDER: begin  // STEP 1
 
           // Data Outputs
-          DATA_OUT           <= adder_int[DATA_SIZE-1:0];
-          OVERFLOW_OUT       <= adder_int[DATA_SIZE];
+          data_out     <= adder_int[DATA_SIZE-1:0];
+          overflow_out <= adder_int[DATA_SIZE];
 
           // Control Outputs
-          READY              <= 1'b1;
+          ready <= 1'b1;
 
           // FSM Control
-          adder_ctrl_fsm_int <= STARTER_STATE;
+          adder_ctrl_fsm_int <= STATE_STARTER;
 
         end
         default: begin
           // FSM Control
-          adder_ctrl_fsm_int <= STARTER_STATE;
+          adder_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : model_scalar_integer_subtractor

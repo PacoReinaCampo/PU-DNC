@@ -37,87 +37,85 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Evaluate the vector oneplus function on the input stream.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_vector_oneplus_function #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input DATA_IN_ENABLE,
+  // Input transfer strobes.
+  input data_in_enable,
 
-  output reg DATA_OUT_ENABLE,
+  // Result transfer strobes.
+  output reg data_out_enable,
 
-  // DATA
-  input      [CONTROL_SIZE-1:0] SIZE_IN,
-  input      [   DATA_SIZE-1:0] DATA_IN,
-  output reg [   DATA_SIZE-1:0] DATA_OUT
+  // Active dimensions and data words for the transfer.
+  input      [CONTROL_SIZE-1:0] size_in,
+  input      [   DATA_SIZE-1:0] data_in,
+  output reg [   DATA_SIZE-1:0] data_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // State encoding for the oneplus sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    ENDER_STATE
-  } oneplus_ctrl_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_ENDER
+  } oneplus_ctrl_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  oneplus_ctrl_fsm                    oneplus_ctrl_fsm_int;
+  oneplus_ctrl_fsm_t oneplus_ctrl_fsm_int;
 
   // Data Internal
-  reg              [CONTROL_SIZE-1:0] index_loop;
+  reg [CONTROL_SIZE-1:0] index_loop;
 
   // SCALAR ONEPLUS
-  // CONTROL
-  reg                                 start_scalar_oneplus_function;
-  wire                                ready_scalar_oneplus_function;
+  // Launch and completion handshake for the scalar oneplus function.
+  reg  start_scalar_oneplus_function;
+  // Completion flag from the scalar oneplus stage.
+  wire ready_scalar_oneplus_function;
 
-  // DATA
-  reg              [   DATA_SIZE-1:0] data_in_scalar_oneplus_function;
-  wire             [   DATA_SIZE-1:0] data_out_scalar_oneplus_function;
+  // Input word for the scalar oneplus stage.
+  reg  [DATA_SIZE-1:0] data_in_scalar_oneplus_function;
+  // Result and status from the arithmetic stage.
+  wire [DATA_SIZE-1:0] data_out_scalar_oneplus_function;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = 1 + logarithm(1 + (exponentiation(DATA_IN)))
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      oneplus_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the vector oneplus datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      oneplus_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT                        <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
       // Control Outputs
-      READY                           <= 1'b0;
+      ready <= 1'b0;
 
-      DATA_OUT_ENABLE                 <= 1'b0;
+      data_out_enable <= 1'b0;
 
       // Control Internal
-      start_scalar_oneplus_function   <= 1'b0;
+      start_scalar_oneplus_function <= 1'b0;
 
-      index_loop                      <= ZERO_CONTROL;
+      index_loop <= ZERO_CONTROL;
 
       // Data Internal
       data_in_scalar_oneplus_function <= ZERO_DATA;
@@ -125,67 +123,67 @@ module model_vector_oneplus_function #(
     end else begin
 
       case (oneplus_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY <= 1'b0;
+          ready <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Control Outputs
-            DATA_OUT_ENABLE      <= 1'b1;
+            data_out_enable <= 1'b1;
 
             // Control Internal
-            index_loop           <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            oneplus_ctrl_fsm_int <= INPUT_STATE;
+            oneplus_ctrl_fsm_int <= STATE_INPUT;
           end else begin
             // Control Outputs
-            DATA_OUT_ENABLE <= 1'b0;
+            data_out_enable <= 1'b0;
           end
 
         end
-        INPUT_STATE: begin  // STEP 1
+        STATE_INPUT: begin  // STEP 1
 
-          if (DATA_IN_ENABLE == 1'b1) begin
+          if (data_in_enable == 1'b1) begin
             // Data Inputs
-            data_in_scalar_oneplus_function <= DATA_IN;
+            data_in_scalar_oneplus_function <= data_in;
 
             // Control Internal
-            start_scalar_oneplus_function   <= 1'b1;
+            start_scalar_oneplus_function <= 1'b1;
 
             // FSM Control
-            oneplus_ctrl_fsm_int            <= ENDER_STATE;
+            oneplus_ctrl_fsm_int <= STATE_ENDER;
           end
 
           // Control Outputs
-          DATA_OUT_ENABLE <= 1'b0;
+          data_out_enable <= 1'b0;
 
         end
-        ENDER_STATE: begin  // STEP 2
+        STATE_ENDER: begin  // STEP 2
 
           if (ready_scalar_oneplus_function == 1'b1) begin
-            if (index_loop == SIZE_IN - ONE_CONTROL) begin
+            if (index_loop == size_in - ONE_CONTROL) begin
               // Control Outputs
-              READY                <= 1'b1;
+              ready <= 1'b1;
 
               // Control Internal
-              index_loop           <= ZERO_CONTROL;
+              index_loop <= ZERO_CONTROL;
 
               // FSM Control
-              oneplus_ctrl_fsm_int <= STARTER_STATE;
+              oneplus_ctrl_fsm_int <= STATE_STARTER;
             end else begin
               // Control Internal
-              index_loop           <= index_loop + ONE_CONTROL;
+              index_loop <= index_loop + ONE_CONTROL;
 
               // FSM Control
-              oneplus_ctrl_fsm_int <= INPUT_STATE;
+              oneplus_ctrl_fsm_int <= STATE_INPUT;
             end
 
             // Data Outputs
-            DATA_OUT        <= data_out_scalar_oneplus_function;
+            data_out <= data_out_scalar_oneplus_function;
 
             // Control Outputs
-            DATA_OUT_ENABLE <= 1'b1;
+            data_out_enable <= 1'b1;
           end else begin
             // Control Internal
             start_scalar_oneplus_function <= 1'b0;
@@ -194,7 +192,7 @@ module model_vector_oneplus_function #(
         end
         default: begin
           // FSM Control
-          oneplus_ctrl_fsm_int <= STARTER_STATE;
+          oneplus_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
@@ -204,18 +202,18 @@ module model_vector_oneplus_function #(
   model_scalar_oneplus_function #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) scalar_oneplus_function (
+  ) u_scalar_oneplus_function (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_scalar_oneplus_function),
-    .READY(ready_scalar_oneplus_function),
+    .start(start_scalar_oneplus_function),
+    .ready(ready_scalar_oneplus_function),
 
     // DATA
-    .DATA_IN (data_in_scalar_oneplus_function),
-    .DATA_OUT(data_out_scalar_oneplus_function)
+    .data_in (data_in_scalar_oneplus_function),
+    .data_out(data_out_scalar_oneplus_function)
   );
 
-endmodule
+endmodule : model_vector_oneplus_function

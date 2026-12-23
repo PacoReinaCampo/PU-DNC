@@ -48,8 +48,8 @@
 # Out-of-context timing assumptions for the full binary64 core (20 MHz).
 # Input arrival: 0.5 to 2 ns after the clock. Output setup/hold: 2/0.5 ns.
 # Replace these budgets with the actual interconnect delays at integration.
-create_clock -period 50.000 [get_ports {CLK}]
-set_input_delay -clock [get_clocks CLK] -max 2.000 [get_ports -filter {DIRECTION == IN && NAME != CLK}]
-set_input_delay -clock [get_clocks CLK] -min 0.500 [get_ports -filter {DIRECTION == IN && NAME != CLK}]
-set_output_delay -clock [get_clocks CLK] -max 2.000 [all_outputs]
-set_output_delay -clock [get_clocks CLK] -min -0.500 [all_outputs]
+create_clock -period 50.000 [get_ports {clk}]
+set_input_delay -clock [get_clocks clk] -max 2.000 [get_ports -filter {DIRECTION == IN && NAME != clk}]
+set_input_delay -clock [get_clocks clk] -min 0.500 [get_ports -filter {DIRECTION == IN && NAME != clk}]
+set_output_delay -clock [get_clocks clk] -max 2.000 [all_outputs]
+set_output_delay -clock [get_clocks clk] -min -0.500 [all_outputs]

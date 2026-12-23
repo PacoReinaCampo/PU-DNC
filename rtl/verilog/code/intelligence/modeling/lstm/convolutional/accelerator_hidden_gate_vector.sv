@@ -37,138 +37,138 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the LSTM hidden vector from the enabled input streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_hidden_gate_vector #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  S_IN_ENABLE,
-  input  wire  O_IN_ENABLE,
-  output logic S_OUT_ENABLE,
-  output logic O_OUT_ENABLE,
-  output logic H_OUT_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  s_in_enable,
+  input  wire  o_in_enable,
+  output logic s_out_enable,
+  output logic o_out_enable,
+  output logic h_out_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_L_IN,
-  input  wire  [DATA_SIZE-1:0] S_IN,
-  input  wire  [DATA_SIZE-1:0] O_IN,
-  output logic [DATA_SIZE-1:0] H_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_l_in,
+  input  wire  [   DATA_SIZE-1:0] s_in,
+  input  wire  [   DATA_SIZE-1:0] o_in,
+  output logic [   DATA_SIZE-1:0] h_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // h[t] = o[t]*tanh(s[t]).
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    HIDDEN_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_HIDDEN
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_l;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_l;
-  logic [$clog2(MAX_DIM+1)-1:0] count_s;
-  logic [$clog2(MAX_DIM+1)-1:0] count_o;
+  // Controller state and working registers.
+  controller_fsm_t                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [$clog2(MAX_DIM+1)-1:0] len_l;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_l;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_s;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_o;
 
-  dnc_word s_buf [0:MAX_DIM-1];
-  dnc_word o_buf [0:MAX_DIM-1];
+  // Buffered s values.
+  dnc_word s_buf[0:MAX_DIM-1];
+  dnc_word o_buf[0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      S_OUT_ENABLE <= 1'b0;
-      O_OUT_ENABLE <= 1'b0;
-      H_OUT_ENABLE <= 1'b0;
-      H_OUT <= ZERO_DATA;
-      idx_l <= 0;
-      len_l <= 0;
-      count_s <= 0;
-      count_o <= 0;
+  // Sequence the hidden gate vector datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state <= STATE_STARTER;
+      ready         <= 1'b0;
+      s_out_enable  <= 1'b0;
+      o_out_enable  <= 1'b0;
+      h_out_enable  <= 1'b0;
+      h_out         <= ZERO_DATA;
+      idx_l         <= 0;
+      len_l         <= 0;
+      count_s       <= 0;
+      count_o       <= 0;
     end else begin
-      READY <= 1'b0;
-      S_OUT_ENABLE <= 1'b0;
-      O_OUT_ENABLE <= 1'b0;
-      H_OUT_ENABLE <= 1'b0;
-      case (state)
+      ready        <= 1'b0;
+      s_out_enable <= 1'b0;
+      o_out_enable <= 1'b0;
+      h_out_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_l <= SIZE_L_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_l <= size_l_in;
             idx_l <= 0;
-            if (SIZE_L_IN == 0) begin
-              READY <= 1'b1;
+            if (size_l_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_s <= 0;
-              S_OUT_ENABLE <= 1'b1;
-              count_o <= 0;
-              O_OUT_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_s       <= 0;
+              s_out_enable  <= 1'b1;
+              count_o       <= 0;
+              o_out_enable  <= 1'b1;
+              current_state <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_s < len_l && S_IN_ENABLE == 1'b1) begin
-            s_buf[count_s] <= S_IN;
-            count_s <= count_s + 1;
+        STATE_INPUT: begin
+          if (count_s < len_l && s_in_enable == 1'b1) begin
+            s_buf[count_s] <= s_in;
+            count_s        <= count_s + 1;
             if (count_s + 1 < len_l) begin
-              S_OUT_ENABLE <= 1'b1;
+              s_out_enable <= 1'b1;
             end
           end
-          if (count_o < len_l && O_IN_ENABLE == 1'b1) begin
-            o_buf[count_o] <= O_IN;
-            count_o <= count_o + 1;
+          if (count_o < len_l && o_in_enable == 1'b1) begin
+            o_buf[count_o] <= o_in;
+            count_o        <= count_o + 1;
             if (count_o + 1 < len_l) begin
-              O_OUT_ENABLE <= 1'b1;
+              o_out_enable <= 1'b1;
             end
           end
           if (count_s == len_l && count_o == len_l) begin
-            state <= HIDDEN_STATE;
+            current_state <= STATE_HIDDEN;
           end
         end
 
-        HIDDEN_STATE: begin
-          H_OUT <= fp_mul(o_buf[idx_l], fp_tanh(s_buf[idx_l]));
-          H_OUT_ENABLE <= 1'b1;
+        STATE_HIDDEN: begin
+          h_out        <= fp_mul(o_buf[idx_l], fp_tanh(s_buf[idx_l]));
+          h_out_enable <= 1'b1;
           if (idx_l + 1 == len_l) begin
-            idx_l <= 0;
-            state <= STARTER_STATE;
-            READY <= 1'b1;
+            idx_l         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= 1'b1;
           end else begin
             idx_l <= idx_l + 1;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_hidden_gate_vector

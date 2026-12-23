@@ -37,69 +37,82 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sample trainer linear outputs on falling edges and check data and completion counts.
 module accelerator_trainer_linear_testbench;
   import accelerator_core_verilog_pkg::*;
 
   // Unit dimensions. H and S ramp from 1 to 3, gate inputs are 0.5. dU uses H(t-1).
-  logic CLK = 0, RST = 0, START = 0, valid = 0;
-  logic [63:0] sample_in = 0;
-  wire dut0_ready;
-  wire dut0_w_out_x_enable;
-  wire dut0_b_out_l_enable;
-  wire [63:0] dut0_w_out;
-  wire [63:0] dut0_b_out;
-  integer dut0_w_count = 0;
-  integer dut0_b_count = 0;
-  integer dut0_ready_count = 0;
+  logic          clk = 0;
+  logic          rst = 0;
+  logic          start = 0;
+  logic          valid = 0;
+  logic   [63:0] sample_in = 0;
+  // Completion signal returned by the selected operation.
+  wire           dut0_ready;
+  wire           dut0_w_out_x_enable;
+  wire           dut0_b_out_l_enable;
+  wire    [63:0] dut0_w_out;
+  wire    [63:0] dut0_b_out;
+  // Count accepted outputs and completion pulses from the device.
+  integer        dut0_w_count = 0;
+  integer        dut0_b_count = 0;
+  integer        dut0_ready_count = 0;
 
-  always #5 CLK = ~CLK;
+  // Clock the fixture until the test completes.
+  always begin : p_update_clk
+    #5 clk = ~clk;
+  end
 
-  accelerator_trainer dut0 (
-    .CLK(CLK),
-    .RST(RST),
-    .START(START),
-    .READY(dut0_ready),
-    .X_IN_T_ENABLE(valid),
-    .X_IN_X_ENABLE(valid),
-    .X_OUT_T_ENABLE(),
-    .X_OUT_X_ENABLE(),
-    .W_OUT_L_ENABLE(),
-    .W_OUT_X_ENABLE(dut0_w_out_x_enable),
-    .B_OUT_L_ENABLE(dut0_b_out_l_enable),
-    .SIZE_T_IN(4'd3),
-    .SIZE_X_IN(4'd1),
-    .SIZE_L_IN(4'd1),
-    .X_IN(64'h4000000000000000),
-    .W_OUT(dut0_w_out),
-    .B_OUT(dut0_b_out),
-    .H_IN_T_ENABLE(valid),
-    .H_IN_L_ENABLE(valid),
-    .H_OUT_T_ENABLE(),
-    .H_OUT_L_ENABLE(),
-    .H_IN(sample_in)
+  // Connect the trainer to the test fixture.
+  accelerator_trainer u_trainer (
+    .clk           (clk),
+    .rst           (rst),
+    .start         (start),
+    .ready         (dut0_ready),
+    .x_in_t_enable (valid),
+    .x_in_x_enable (valid),
+    .x_out_t_enable(),
+    .x_out_x_enable(),
+    .w_out_l_enable(),
+    .w_out_x_enable(dut0_w_out_x_enable),
+    .b_out_l_enable(dut0_b_out_l_enable),
+    .size_t_in     (4'd3),
+    .size_x_in     (4'd1),
+    .size_l_in     (4'd1),
+    .x_in          (64'h4000000000000000),
+    .w_out         (dut0_w_out),
+    .b_out         (dut0_b_out),
+    .h_in_t_enable (valid),
+    .h_in_l_enable (valid),
+    .h_out_t_enable(),
+    .h_out_l_enable(),
+    .h_in          (sample_in)
   );
 
-  initial begin
-    repeat (2) @(negedge CLK);
-    RST = 1;
-    START = 1;
-    @(negedge CLK);
-    START = 0;
+  // Reset the interface and check the response to each request.
+  initial begin : p_check_vectors
+    repeat (2) @(negedge clk);
+    rst   = 1;
+    start = 1;
+    @(negedge clk);
+    start = 0;
     for (integer cycle = 0; cycle < 128; cycle = cycle + 1) begin
       valid = cycle != 1 && cycle <= 3;
       case (cycle)
-        0: sample_in = 64'h3ff0000000000000;
-        2: sample_in = 64'h4000000000000000;
-        3: sample_in = 64'h4008000000000000;
+        0:       sample_in = 64'h3ff0000000000000;
+        2:       sample_in = 64'h4000000000000000;
+        3:       sample_in = 64'h4008000000000000;
         default: sample_in = 0;
       endcase
-      @(negedge CLK);
+      @(negedge clk);
       if (dut0_w_out_x_enable) begin
-        if (dut0_w_count == 0 && dut0_w_out !== 64'h4010000000000000) $fatal(1, "accelerator_trainer W[0] %h", dut0_w_out);
+        if (dut0_w_count == 0 && dut0_w_out !== 64'h4010000000000000)
+          $fatal(1, "accelerator_trainer W[0] %h", dut0_w_out);
         dut0_w_count = dut0_w_count + 1;
       end
       if (dut0_b_out_l_enable) begin
-        if (dut0_b_count == 0 && dut0_b_out !== 64'h4000000000000000) $fatal(1, "accelerator_trainer B[0] %h", dut0_b_out);
+        if (dut0_b_count == 0 && dut0_b_out !== 64'h4000000000000000)
+          $fatal(1, "accelerator_trainer B[0] %h", dut0_b_out);
         dut0_b_count = dut0_b_count + 1;
       end
       if (dut0_ready) begin
@@ -112,4 +125,4 @@ module accelerator_trainer_linear_testbench;
     $display("PASS accelerator_trainer_linear_testbench");
     $finish;
   end
-endmodule
+endmodule : accelerator_trainer_linear_testbench

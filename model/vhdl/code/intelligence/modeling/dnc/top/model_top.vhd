@@ -39,438 +39,460 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Run a complete DNC frame and retain recurrent state between compatible frames.
 
 entity model_top is
   generic (
-    DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 4;
-    USE_LSTM     : boolean := false;
+    -- Data and control widths in bits and controller selection.
+    DATA_SIZE    : integer              := 64;
+    CONTROL_SIZE : integer              := 4;
+    USE_LSTM     : boolean              := false;
     STORAGE_BITS : natural range 0 to 8 := 0
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    W_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
-    W_IN_X_ENABLE : in std_logic;       -- for x in 0 to X-1
+    w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+    w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-    W_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    W_OUT_X_ENABLE : out std_logic;     -- for x in 0 to X-1
+    w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-    K_IN_I_ENABLE : in std_logic;       -- for i in 0 to R-1 (read heads flow)
-    K_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
-    K_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+    k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    K_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    K_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    K_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    U_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
-    U_IN_P_ENABLE : in std_logic;       -- for p in 0 to L-1
+    u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+    u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-    U_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    U_OUT_P_ENABLE : out std_logic;     -- for p in 0 to L-1
+    u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-    V_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
-    V_IN_S_ENABLE : in std_logic;       -- for s in 0 to S-1
+    v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+    v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-    V_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    V_OUT_S_ENABLE : out std_logic;     -- for s in 0 to S-1
+    v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-    D_IN_I_ENABLE : in std_logic;       -- for i in 0 to R-1 (read heads flow)
-    D_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
-    D_IN_M_ENABLE : in std_logic;       -- for m in 0 to M-1
+    d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+    d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-    D_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    D_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    D_OUT_M_ENABLE : out std_logic;     -- for m in 0 to M-1
+    d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-    B_IN_ENABLE : in std_logic;         -- for l in 0 to L-1
+    b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-    B_OUT_ENABLE : out std_logic;       -- for l in 0 to L-1
+    b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-    X_IN_ENABLE : in std_logic;         -- for x in 0 to X-1
+    x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-    X_OUT_ENABLE : out std_logic;       -- for x in 0 to X-1
+    x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-    P_IN_I_ENABLE : in std_logic;       -- for i in 0 to R-1
-    P_IN_Y_ENABLE : in std_logic;       -- for y in 0 to Y-1
-    P_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    p_in_i_enable : in    std_logic; -- for i in 0 to R-1
+    p_in_y_enable : in    std_logic; -- for y in 0 to Y-1
+    p_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    P_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1
-    P_OUT_Y_ENABLE : out std_logic;     -- for y in 0 to Y-1
-    P_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    p_out_i_enable : out   std_logic; -- for i in 0 to R-1
+    p_out_y_enable : out   std_logic; -- for y in 0 to Y-1
+    p_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    Q_IN_Y_ENABLE : in std_logic;       -- for y in 0 to Y-1
-    Q_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
+    q_in_y_enable : in    std_logic; -- for y in 0 to Y-1
+    q_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-    Q_OUT_Y_ENABLE : out std_logic;     -- for y in 0 to Y-1
-    Q_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    q_out_y_enable : out   std_logic; -- for y in 0 to Y-1
+    q_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    Y_OUT_ENABLE : out std_logic;       -- for y in 0 to Y-1
+    y_out_enable : out   std_logic; -- for y in 0 to Y-1
 
-    -- DATA
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Controller parameters presented to the datapath.
+    w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- X input stream.
+    x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    P_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with P.
+    p_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Y result stream.
+    y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_top;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture model_top_architecture of model_top is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- Recurrent DNC with FNN (default) or shared-weight LSTM controller. M = W+5, S = 3*W+3.
   -- W arrives in X,L order. The other streams use the port order, last index fastest.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
   -- A wide control port need not imply exponentially large memories.
   -- Zero follows CONTROL_SIZE through 8 bits, then uses the bus profile.
+
   function index_width return positive is
   begin
+
     if STORAGE_BITS > 0 and STORAGE_BITS < CONTROL_SIZE then return STORAGE_BITS; end if;
+
     if CONTROL_SIZE > 8 then
       if STORAGE_BITS > 0 then return STORAGE_BITS; end if;
       return 4;
     end if;
+
     return CONTROL_SIZE;
-  end function;
+
+  end function index_width;
+
+  -- Index width and maximum addressable dimension.
   constant INDEX_BITS : positive := index_width;
-  constant MAX_DIM : positive := 2**INDEX_BITS-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    PREVIOUS_STATE,
-    XI_START_STATE,
-    XI_SUM_STATE,
-    XI_STORE_STATE,
-    RHO_START_STATE,
-    RHO_SUM_STATE,
-    RHO_STORE_STATE,
-    MODES_START_STATE,
-    MODES_MAXIMUM_STATE,
-    MODES_EXPONENT_STATE,
-    MODES_SUM_STATE,
-    MODES_NORMALIZE_STATE,
-    MODES_NEXT_STATE,
-    READ_KEY_STATE,
-    WRITE_GATE_STATE,
-    WRITE_KEY_STATE,
-    ADDRESS_START_STATE,
-    ADDRESS_WAIT_STATE,
-    HIDDEN_BIAS_STATE,
-    HIDDEN_INPUT_STATE,
-    HIDDEN_READ_STATE,
-    HIDDEN_RHO_STATE,
-    HIDDEN_XI_STATE,
-    HIDDEN_RECURRENT_STATE,
-    HIDDEN_STORE_STATE,
-    OUTPUT_START_STATE,
-    OUTPUT_READ_STATE,
-    OUTPUT_HIDDEN_STATE,
-    OUTPUT_VALID_STATE
-    );
+  constant MAX_DIM    : positive := 2 ** INDEX_BITS - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_PREVIOUS,
+    STATE_XI_START,
+    STATE_XI_SUM,
+    STATE_XI_STORE,
+    STATE_RHO_START,
+    STATE_RHO_SUM,
+    STATE_RHO_STORE,
+    STATE_MODES_START,
+    STATE_MODES_MAXIMUM,
+    STATE_MODES_EXPONENT,
+    STATE_MODES_SUM,
+    STATE_MODES_NORMALIZE,
+    STATE_MODES_NEXT,
+    STATE_READ_KEY,
+    STATE_WRITE_GATE,
+    STATE_WRITE_KEY,
+    STATE_ADDRESS_START,
+    STATE_ADDRESS_WAIT,
+    STATE_HIDDEN_BIAS,
+    STATE_HIDDEN_INPUT,
+    STATE_HIDDEN_READ,
+    STATE_HIDDEN_RHO,
+    STATE_HIDDEN_XI,
+    STATE_HIDDEN_RECURRENT,
+    STATE_HIDDEN_STORE,
+    STATE_OUTPUT_START,
+    STATE_OUTPUT_READ,
+    STATE_OUTPUT_HIDDEN,
+    STATE_OUTPUT_VALID
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_x : natural range 0 to MAX_DIM;
-  signal len_y : natural range 0 to MAX_DIM;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal len_w : natural range 0 to MAX_DIM;
-  signal len_l : natural range 0 to MAX_DIM;
-  signal len_r : natural range 0 to MAX_DIM;
-  signal len_m : natural range 0 to (MAX_DIM+5);
-  signal len_s : natural range 0 to (3*MAX_DIM+3);
-  signal idx_i : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal idx_l : natural range 0 to MAX_DIM;
-  signal idx_m : natural range 0 to 3*MAX_DIM+3;
-  signal idx_p : natural range 0 to MAX_DIM;
-  signal idx_s : natural range 0 to 3*MAX_DIM+3;
-  signal idx_x : natural range 0 to MAX_DIM;
-  signal idx_y : natural range 0 to MAX_DIM;
-  signal count_w : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_w_1 : natural range 0 to MAX_DIM;
-  signal count_k : natural range 0 to MAX_DIM*MAX_DIM*MAX_DIM;
-  signal pos_k_1 : natural range 0 to MAX_DIM;
-  signal pos_k_2 : natural range 0 to MAX_DIM;
-  signal count_u : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_u_1 : natural range 0 to MAX_DIM;
-  signal count_v : natural range 0 to MAX_DIM*(3*MAX_DIM+3);
-  signal pos_v_1 : natural range 0 to (3*MAX_DIM+3);
-  signal count_d : natural range 0 to MAX_DIM*MAX_DIM*(MAX_DIM+5);
-  signal pos_d_1 : natural range 0 to MAX_DIM;
-  signal pos_d_2 : natural range 0 to (MAX_DIM+5);
-  signal count_b : natural range 0 to MAX_DIM;
-  signal count_x : natural range 0 to MAX_DIM;
-  signal count_p : natural range 0 to MAX_DIM*MAX_DIM*MAX_DIM;
-  signal pos_p_1 : natural range 0 to MAX_DIM;
-  signal pos_p_2 : natural range 0 to MAX_DIM;
-  signal count_q : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_q_1 : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_x         : natural range 0 to MAX_DIM;
+  signal len_y         : natural range 0 to MAX_DIM;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal len_w         : natural range 0 to MAX_DIM;
+  signal len_l         : natural range 0 to MAX_DIM;
+  signal len_r         : natural range 0 to MAX_DIM;
+  signal len_m         : natural range 0 to (MAX_DIM + 5);
+  signal len_s         : natural range 0 to (3 * MAX_DIM + 3);
+  signal idx_i         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal idx_l         : natural range 0 to MAX_DIM;
+  signal idx_m         : natural range 0 to 3 * MAX_DIM + 3;
+  signal idx_p         : natural range 0 to MAX_DIM;
+  signal idx_s         : natural range 0 to 3 * MAX_DIM + 3;
+  signal idx_x         : natural range 0 to MAX_DIM;
+  signal idx_y         : natural range 0 to MAX_DIM;
+  signal count_w       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_w_1       : natural range 0 to MAX_DIM;
+  signal count_k       : natural range 0 to MAX_DIM * MAX_DIM * MAX_DIM;
+  signal pos_k_1       : natural range 0 to MAX_DIM;
+  signal pos_k_2       : natural range 0 to MAX_DIM;
+  signal count_u       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_u_1       : natural range 0 to MAX_DIM;
+  signal count_v       : natural range 0 to MAX_DIM * (3 * MAX_DIM + 3);
+  signal pos_v_1       : natural range 0 to (3 * MAX_DIM + 3);
+  signal count_d       : natural range 0 to MAX_DIM * MAX_DIM * (MAX_DIM + 5);
+  signal pos_d_1       : natural range 0 to MAX_DIM;
+  signal pos_d_2       : natural range 0 to (MAX_DIM + 5);
+  signal count_b       : natural range 0 to MAX_DIM;
+  signal count_x       : natural range 0 to MAX_DIM;
+  signal count_p       : natural range 0 to MAX_DIM * MAX_DIM * MAX_DIM;
+  signal pos_p_1       : natural range 0 to MAX_DIM;
+  signal pos_p_2       : natural range 0 to MAX_DIM;
+  signal count_q       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_q_1       : natural range 0 to MAX_DIM;
 
-  signal activation : dnc_word;
-  signal acc_xi : dnc_word;
-  signal acc_rho : dnc_word;
-  signal mode_max : dnc_word;
-  signal mode_total : dnc_word;
-  signal gw_buf : dnc_word;
-  signal ga_buf : dnc_word;
-  signal beta_write_buf : dnc_word;
-  signal projection : dnc_word;
-  signal initialized : std_logic;
-  signal w_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal k_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
-  signal u_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal v_buf : dnc_buffer(0 to MAX_DIM*(3*MAX_DIM+3)-1);
-  signal d_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*(MAX_DIM+5)-1);
-  signal b_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal x_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal p_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
-  signal q_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal cell_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal h_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal prev_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal xi_buf : dnc_buffer(0 to (3*MAX_DIM+3)-1);
-  signal rho_buf : dnc_buffer(0 to MAX_DIM*(MAX_DIM+5)-1);
-  signal r_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal pi_buf : dnc_buffer(0 to MAX_DIM*3-1);
-  signal f_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal beta_read_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal k_read_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal v_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal e_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal k_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal size_r, size_n, size_w : std_logic_vector(INDEX_BITS-1 downto 0);
-  signal address_start : std_logic;
-  signal address_ready : std_logic;
-  signal read_valid : std_logic;
-  signal address_rst : std_logic;
-  signal read_data : dnc_word;
-  signal read_count : natural range 0 to MAX_DIM*MAX_DIM;
-  signal k_read_pos : natural range 0 to MAX_DIM*MAX_DIM;
-  signal beta_read_pos : natural range 0 to MAX_DIM;
-  signal f_pos : natural range 0 to MAX_DIM;
-  signal pi_pos : natural range 0 to MAX_DIM*3;
-  signal k_write_pos : natural range 0 to MAX_DIM;
-  signal e_write_pos : natural range 0 to MAX_DIM;
-  signal v_write_pos : natural range 0 to MAX_DIM;
-  signal k_read_sample : dnc_word;
+  -- Activation and interface accumulators.
+  signal activation       : dnc_word;
+  signal acc_xi           : dnc_word;
+  signal acc_rho          : dnc_word;
+  signal mode_max         : dnc_word;
+  signal mode_total       : dnc_word;
+  signal gw_buf           : dnc_word;
+  signal ga_buf           : dnc_word;
+  signal beta_write_buf   : dnc_word;
+  signal projection       : dnc_word;
+  signal initialized      : std_logic;
+  signal w_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal k_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM * MAX_DIM - 1);
+  signal u_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal v_buf            : dnc_buffer_t(0 to MAX_DIM * (3 * MAX_DIM + 3) - 1);
+  signal d_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM * (MAX_DIM + 5) - 1);
+  signal b_buf            : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal x_buf            : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal p_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM * MAX_DIM - 1);
+  signal q_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal cell_buf         : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal h_buf            : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal prev_buf         : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal xi_buf           : dnc_buffer_t(0 to (3 * MAX_DIM + 3) - 1);
+  signal rho_buf          : dnc_buffer_t(0 to MAX_DIM * (MAX_DIM + 5) - 1);
+  signal r_buf            : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal pi_buf           : dnc_buffer_t(0 to MAX_DIM * 3 - 1);
+  signal f_buf            : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal beta_read_buf    : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal k_read_buf       : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal v_write_buf      : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal e_write_buf      : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal k_write_buf      : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal size_r           : std_logic_vector(INDEX_BITS - 1 downto 0);
+  signal size_n           : std_logic_vector(INDEX_BITS - 1 downto 0);
+  signal size_w           : std_logic_vector(INDEX_BITS - 1 downto 0);
+  signal address_start    : std_logic;
+  signal address_ready    : std_logic;
+  signal read_valid       : std_logic;
+  signal address_rst      : std_logic;
+  signal read_data        : dnc_word;
+  signal read_count       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal k_read_pos       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal beta_read_pos    : natural range 0 to MAX_DIM;
+  signal f_pos            : natural range 0 to MAX_DIM;
+  signal pi_pos           : natural range 0 to MAX_DIM * 3;
+  signal k_write_pos      : natural range 0 to MAX_DIM;
+  signal e_write_pos      : natural range 0 to MAX_DIM;
+  signal v_write_pos      : natural range 0 to MAX_DIM;
+  signal k_read_sample    : dnc_word;
   signal beta_read_sample : dnc_word;
-  signal f_sample : dnc_word;
-  signal pi_sample : dnc_word;
-  signal k_write_sample : dnc_word;
-  signal e_write_sample : dnc_word;
-  signal v_write_sample : dnc_word;
+  signal f_sample         : dnc_word;
+  signal pi_sample        : dnc_word;
+  signal k_write_sample   : dnc_word;
+  signal e_write_sample   : dnc_word;
+  signal v_write_sample   : dnc_word;
 
 begin
-
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
 
   size_r <= std_logic_vector(to_unsigned(len_r, INDEX_BITS));
   size_n <= std_logic_vector(to_unsigned(len_n, INDEX_BITS));
   size_w <= std_logic_vector(to_unsigned(len_w, INDEX_BITS));
   -- Feed independent memory streams. Hold each final sample until the memory step completes.
-  k_read_sample <= k_read_buf(k_read_pos);
+  k_read_sample    <= k_read_buf(k_read_pos);
   beta_read_sample <= beta_read_buf(beta_read_pos);
-  f_sample <= f_buf(f_pos);
-  pi_sample <= pi_buf(pi_pos);
-  k_write_sample <= k_write_buf(k_write_pos);
-  e_write_sample <= e_write_buf(e_write_pos);
-  v_write_sample <= v_write_buf(v_write_pos);
-  address_rst <= RST when initialized = '1' or state = ADDRESS_WAIT_STATE else '0';
-  memory : model_addressing
+  f_sample         <= f_buf(f_pos);
+  pi_sample        <= pi_buf(pi_pos);
+  k_write_sample   <= k_write_buf(k_write_pos);
+  e_write_sample   <= e_write_buf(e_write_pos);
+  v_write_sample   <= v_write_buf(v_write_pos);
+  address_rst      <= rst when initialized = '1' or current_state = STATE_ADDRESS_WAIT else '0';
+
+  -- Connect the memory and addressing paths.
+  u_memory : model_addressing
     generic map (DATA_SIZE => DATA_SIZE, CONTROL_SIZE => INDEX_BITS)
     port map (
-      CLK => CLK,
-      RST => address_rst,
-      START => address_start,
-      READY => address_ready,
-      R_OUT_I_ENABLE => open,
-      R_OUT_K_ENABLE => read_valid,
-      R_OUT => read_data,
-      SIZE_R_IN => size_r,
-      SIZE_N_IN => size_n,
-      SIZE_W_IN => size_w,
-      BETA_WRITE_IN => beta_write_buf,
-      GA_WRITE_IN => ga_buf,
-      GW_WRITE_IN => gw_buf,
-      K_READ_IN_I_ENABLE => '1',
-      K_READ_OUT_I_ENABLE => open,
-      K_READ_IN_K_ENABLE => '1',
-      K_READ_OUT_K_ENABLE => open,
-      K_READ_IN => k_read_sample,
-      BETA_READ_IN_ENABLE => '1',
-      BETA_READ_OUT_ENABLE => open,
-      BETA_READ_IN => beta_read_sample,
-      F_READ_IN_ENABLE => '1',
-      F_READ_OUT_ENABLE => open,
-      F_READ_IN => f_sample,
-      PI_READ_IN_I_ENABLE => '1',
-      PI_READ_OUT_I_ENABLE => open,
-      PI_READ_IN_P_ENABLE => '1',
-      PI_READ_OUT_P_ENABLE => open,
-      PI_READ_IN => pi_sample,
-      K_WRITE_IN_K_ENABLE => '1',
-      K_WRITE_OUT_K_ENABLE => open,
-      K_WRITE_IN => k_write_sample,
-      E_WRITE_IN_K_ENABLE => '1',
-      E_WRITE_OUT_K_ENABLE => open,
-      E_WRITE_IN => e_write_sample,
-      V_WRITE_IN_K_ENABLE => '1',
-      V_WRITE_OUT_K_ENABLE => open,
-      V_WRITE_IN => v_write_sample
-      );
+      clk                  => clk,
+      rst                  => address_rst,
+      start                => address_start,
+      ready                => address_ready,
+      r_out_i_enable       => open,
+      r_out_k_enable       => read_valid,
+      r_out                => read_data,
+      size_r_in            => size_r,
+      size_n_in            => size_n,
+      size_w_in            => size_w,
+      beta_write_in        => beta_write_buf,
+      ga_write_in          => ga_buf,
+      gw_write_in          => gw_buf,
+      k_read_in_i_enable   => '1',
+      k_read_out_i_enable  => open,
+      k_read_in_k_enable   => '1',
+      k_read_out_k_enable  => open,
+      k_read_in            => k_read_sample,
+      beta_read_in_enable  => '1',
+      beta_read_out_enable => open,
+      beta_read_in         => beta_read_sample,
+      f_read_in_enable     => '1',
+      f_read_out_enable    => open,
+      f_read_in            => f_sample,
+      pi_read_in_i_enable  => '1',
+      pi_read_out_i_enable => open,
+      pi_read_in_p_enable  => '1',
+      pi_read_out_p_enable => open,
+      pi_read_in           => pi_sample,
+      k_write_in_k_enable  => '1',
+      k_write_out_k_enable => open,
+      k_write_in           => k_write_sample,
+      e_write_in_k_enable  => '1',
+      e_write_out_k_enable => open,
+      e_write_in           => e_write_sample,
+      v_write_in_k_enable  => '1',
+      v_write_out_k_enable => open,
+      v_write_in           => v_write_sample
+    );
 
-  ctrl_fsm : process(CLK, RST)
-    variable gate, next_cell : dnc_word;
+  -- Sequence the top datapath and completion handshake.
+  p_control : process (clk, rst)
+
+    -- Gate value and candidate cell state.
+    variable gate      : dnc_word;
+    variable next_cell : dnc_word;
+
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      W_OUT_L_ENABLE <= '0';
-      W_OUT_X_ENABLE <= '0';
-      K_OUT_I_ENABLE <= '0';
-      K_OUT_L_ENABLE <= '0';
-      K_OUT_K_ENABLE <= '0';
-      U_OUT_L_ENABLE <= '0';
-      U_OUT_P_ENABLE <= '0';
-      V_OUT_L_ENABLE <= '0';
-      V_OUT_S_ENABLE <= '0';
-      D_OUT_I_ENABLE <= '0';
-      D_OUT_L_ENABLE <= '0';
-      D_OUT_M_ENABLE <= '0';
-      B_OUT_ENABLE <= '0';
-      X_OUT_ENABLE <= '0';
-      P_OUT_I_ENABLE <= '0';
-      P_OUT_Y_ENABLE <= '0';
-      P_OUT_K_ENABLE <= '0';
-      Q_OUT_Y_ENABLE <= '0';
-      Q_OUT_L_ENABLE <= '0';
-      Y_OUT_ENABLE <= '0';
-      Y_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_k <= 0;
-      idx_l <= 0;
-      idx_m <= 0;
-      idx_p <= 0;
-      idx_s <= 0;
-      idx_x <= 0;
-      idx_y <= 0;
-      initialized <= '0';
-      address_start <= '0';
-      read_count <= 0;
-      k_read_pos <= 0;
-      beta_read_pos <= 0;
-      f_pos <= 0;
-      pi_pos <= 0;
-      k_write_pos <= 0;
-      e_write_pos <= 0;
-      v_write_pos <= 0;
-      len_x <= 0;
-      len_y <= 0;
-      len_n <= 0;
-      len_w <= 0;
-      len_l <= 0;
-      len_r <= 0;
-      len_m <= 0;
-      len_s <= 0;
-      count_w <= 0;
-      pos_w_1 <= 0;
-      count_k <= 0;
-      pos_k_1 <= 0;
-      pos_k_2 <= 0;
-      count_u <= 0;
-      pos_u_1 <= 0;
-      count_v <= 0;
-      pos_v_1 <= 0;
-      count_d <= 0;
-      pos_d_1 <= 0;
-      pos_d_2 <= 0;
-      count_b <= 0;
-      count_x <= 0;
-      count_p <= 0;
-      pos_p_1 <= 0;
-      pos_p_2 <= 0;
-      count_q <= 0;
-      pos_q_1 <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      W_OUT_L_ENABLE <= '0';
-      W_OUT_X_ENABLE <= '0';
-      K_OUT_I_ENABLE <= '0';
-      K_OUT_L_ENABLE <= '0';
-      K_OUT_K_ENABLE <= '0';
-      U_OUT_L_ENABLE <= '0';
-      U_OUT_P_ENABLE <= '0';
-      V_OUT_L_ENABLE <= '0';
-      V_OUT_S_ENABLE <= '0';
-      D_OUT_I_ENABLE <= '0';
-      D_OUT_L_ENABLE <= '0';
-      D_OUT_M_ENABLE <= '0';
-      B_OUT_ENABLE <= '0';
-      X_OUT_ENABLE <= '0';
-      P_OUT_I_ENABLE <= '0';
-      P_OUT_Y_ENABLE <= '0';
-      P_OUT_K_ENABLE <= '0';
-      Q_OUT_Y_ENABLE <= '0';
-      Q_OUT_L_ENABLE <= '0';
-      Y_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if START = '1' and (unsigned(SIZE_X_IN) > MAX_DIM or unsigned(SIZE_Y_IN) > MAX_DIM or
-               unsigned(SIZE_N_IN) > MAX_DIM or unsigned(SIZE_W_IN) > MAX_DIM or
-               unsigned(SIZE_L_IN) > MAX_DIM or unsigned(SIZE_R_IN) > MAX_DIM) then
+    if (rst = '0') then
+      current_state  <= STATE_STARTER;
+      ready          <= '0';
+      w_out_l_enable <= '0';
+      w_out_x_enable <= '0';
+      k_out_i_enable <= '0';
+      k_out_l_enable <= '0';
+      k_out_k_enable <= '0';
+      u_out_l_enable <= '0';
+      u_out_p_enable <= '0';
+      v_out_l_enable <= '0';
+      v_out_s_enable <= '0';
+      d_out_i_enable <= '0';
+      d_out_l_enable <= '0';
+      d_out_m_enable <= '0';
+      b_out_enable   <= '0';
+      x_out_enable   <= '0';
+      p_out_i_enable <= '0';
+      p_out_y_enable <= '0';
+      p_out_k_enable <= '0';
+      q_out_y_enable <= '0';
+      q_out_l_enable <= '0';
+      y_out_enable   <= '0';
+      y_out          <= ZERO_DATA;
+      idx_i          <= 0;
+      idx_k          <= 0;
+      idx_l          <= 0;
+      idx_m          <= 0;
+      idx_p          <= 0;
+      idx_s          <= 0;
+      idx_x          <= 0;
+      idx_y          <= 0;
+      initialized    <= '0';
+      address_start  <= '0';
+      read_count     <= 0;
+      k_read_pos     <= 0;
+      beta_read_pos  <= 0;
+      f_pos          <= 0;
+      pi_pos         <= 0;
+      k_write_pos    <= 0;
+      e_write_pos    <= 0;
+      v_write_pos    <= 0;
+      len_x          <= 0;
+      len_y          <= 0;
+      len_n          <= 0;
+      len_w          <= 0;
+      len_l          <= 0;
+      len_r          <= 0;
+      len_m          <= 0;
+      len_s          <= 0;
+      count_w        <= 0;
+      pos_w_1        <= 0;
+      count_k        <= 0;
+      pos_k_1        <= 0;
+      pos_k_2        <= 0;
+      count_u        <= 0;
+      pos_u_1        <= 0;
+      count_v        <= 0;
+      pos_v_1        <= 0;
+      count_d        <= 0;
+      pos_d_1        <= 0;
+      pos_d_2        <= 0;
+      count_b        <= 0;
+      count_x        <= 0;
+      count_p        <= 0;
+      pos_p_1        <= 0;
+      pos_p_2        <= 0;
+      count_q        <= 0;
+      pos_q_1        <= 0;
+    elsif rising_edge(clk) then
+      ready          <= '0';
+      w_out_l_enable <= '0';
+      w_out_x_enable <= '0';
+      k_out_i_enable <= '0';
+      k_out_l_enable <= '0';
+      k_out_k_enable <= '0';
+      u_out_l_enable <= '0';
+      u_out_p_enable <= '0';
+      v_out_l_enable <= '0';
+      v_out_s_enable <= '0';
+      d_out_i_enable <= '0';
+      d_out_l_enable <= '0';
+      d_out_m_enable <= '0';
+      b_out_enable   <= '0';
+      x_out_enable   <= '0';
+      p_out_i_enable <= '0';
+      p_out_y_enable <= '0';
+      p_out_k_enable <= '0';
+      q_out_y_enable <= '0';
+      q_out_l_enable <= '0';
+      y_out_enable   <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if start = '1' and (unsigned(size_x_in) > MAX_DIM or unsigned(size_y_in) > MAX_DIM or
+                              unsigned(size_n_in) > MAX_DIM or unsigned(size_w_in) > MAX_DIM or
+                              unsigned(size_l_in) > MAX_DIM or unsigned(size_r_in) > MAX_DIM) then
             -- Reject oversized frames before narrowing a dimension or changing state.
-            READY <= '1';
-          elsif (START = '1') then
-            len_x <= to_integer(unsigned(SIZE_X_IN));
-            len_y <= to_integer(unsigned(SIZE_Y_IN));
-            len_n <= to_integer(unsigned(SIZE_N_IN));
-            len_w <= to_integer(unsigned(SIZE_W_IN));
-            len_l <= to_integer(unsigned(SIZE_L_IN));
-            len_r <= to_integer(unsigned(SIZE_R_IN));
-            len_s <= 3*to_integer(unsigned(SIZE_W_IN)) + 3;
-            len_m <= to_integer(unsigned(SIZE_W_IN)) + 5;
+            ready <= '1';
+          elsif (start = '1') then
+            len_x <= to_integer(unsigned(size_x_in));
+            len_y <= to_integer(unsigned(size_y_in));
+            len_n <= to_integer(unsigned(size_n_in));
+            len_w <= to_integer(unsigned(size_w_in));
+            len_l <= to_integer(unsigned(size_l_in));
+            len_r <= to_integer(unsigned(size_r_in));
+            len_s <= 3 * to_integer(unsigned(size_w_in)) + 3;
+            len_m <= to_integer(unsigned(size_w_in)) + 5;
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
@@ -479,63 +501,64 @@ begin
             idx_s <= 0;
             idx_x <= 0;
             idx_y <= 0;
-            if (len_x /= to_integer(unsigned(SIZE_X_IN)) or len_y /= to_integer(unsigned(SIZE_Y_IN)) or len_n /= to_integer(unsigned(SIZE_N_IN)) or len_w /= to_integer(unsigned(SIZE_W_IN)) or len_l /= to_integer(unsigned(SIZE_L_IN)) or len_r /= to_integer(unsigned(SIZE_R_IN))) then
+            if (len_x /= to_integer(unsigned(size_x_in)) or len_y /= to_integer(unsigned(size_y_in)) or len_n /= to_integer(unsigned(size_n_in)) or len_w /= to_integer(unsigned(size_w_in)) or len_l /= to_integer(unsigned(size_l_in)) or len_r /= to_integer(unsigned(size_r_in))) then
               initialized <= '0';
             end if;
-            if (to_integer(unsigned(SIZE_X_IN)) = 0 or to_integer(unsigned(SIZE_Y_IN)) = 0 or to_integer(unsigned(SIZE_N_IN)) = 0 or to_integer(unsigned(SIZE_W_IN)) = 0 or to_integer(unsigned(SIZE_L_IN)) = 0 or to_integer(unsigned(SIZE_R_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_x_in)) = 0 or to_integer(unsigned(size_y_in)) = 0 or to_integer(unsigned(size_n_in)) = 0 or to_integer(unsigned(size_w_in)) = 0 or to_integer(unsigned(size_l_in)) = 0 or to_integer(unsigned(size_r_in)) = 0) then
+              ready <= '1';
             else
-              count_w <= 0;
-              pos_w_1 <= 0;
-              W_OUT_X_ENABLE <= '1';
-              W_OUT_L_ENABLE <= '1';
-              count_k <= 0;
-              pos_k_1 <= 0;
-              pos_k_2 <= 0;
-              K_OUT_I_ENABLE <= '1';
-              K_OUT_L_ENABLE <= '1';
-              K_OUT_K_ENABLE <= '1';
-              count_u <= 0;
-              pos_u_1 <= 0;
-              U_OUT_L_ENABLE <= '1';
-              U_OUT_P_ENABLE <= '1';
-              count_v <= 0;
-              pos_v_1 <= 0;
-              V_OUT_L_ENABLE <= '1';
-              V_OUT_S_ENABLE <= '1';
-              count_d <= 0;
-              pos_d_1 <= 0;
-              pos_d_2 <= 0;
-              D_OUT_I_ENABLE <= '1';
-              D_OUT_L_ENABLE <= '1';
-              D_OUT_M_ENABLE <= '1';
-              count_b <= 0;
-              B_OUT_ENABLE <= '1';
-              count_x <= 0;
-              X_OUT_ENABLE <= '1';
-              count_p <= 0;
-              pos_p_1 <= 0;
-              pos_p_2 <= 0;
-              P_OUT_I_ENABLE <= '1';
-              P_OUT_Y_ENABLE <= '1';
-              P_OUT_K_ENABLE <= '1';
-              count_q <= 0;
-              pos_q_1 <= 0;
-              Q_OUT_Y_ENABLE <= '1';
-              Q_OUT_L_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_w        <= 0;
+              pos_w_1        <= 0;
+              w_out_x_enable <= '1';
+              w_out_l_enable <= '1';
+              count_k        <= 0;
+              pos_k_1        <= 0;
+              pos_k_2        <= 0;
+              k_out_i_enable <= '1';
+              k_out_l_enable <= '1';
+              k_out_k_enable <= '1';
+              count_u        <= 0;
+              pos_u_1        <= 0;
+              u_out_l_enable <= '1';
+              u_out_p_enable <= '1';
+              count_v        <= 0;
+              pos_v_1        <= 0;
+              v_out_l_enable <= '1';
+              v_out_s_enable <= '1';
+              count_d        <= 0;
+              pos_d_1        <= 0;
+              pos_d_2        <= 0;
+              d_out_i_enable <= '1';
+              d_out_l_enable <= '1';
+              d_out_m_enable <= '1';
+              count_b        <= 0;
+              b_out_enable   <= '1';
+              count_x        <= 0;
+              x_out_enable   <= '1';
+              count_p        <= 0;
+              pos_p_1        <= 0;
+              pos_p_2        <= 0;
+              p_out_i_enable <= '1';
+              p_out_y_enable <= '1';
+              p_out_k_enable <= '1';
+              count_q        <= 0;
+              pos_q_1        <= 0;
+              q_out_y_enable <= '1';
+              q_out_l_enable <= '1';
+              current_state  <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_w < len_x*len_l and W_IN_L_ENABLE = '1' and (W_IN_X_ENABLE = '1' or pos_w_1 /= 0)) then
-            w_buf(count_w) <= W_IN;
-            count_w <= count_w + 1;
-            if (count_w + 1 < len_x*len_l) then
+        when STATE_INPUT =>
+
+          if (count_w < len_x * len_l and w_in_l_enable = '1' and (w_in_x_enable = '1' or pos_w_1 /= 0)) then
+            w_buf(count_w) <= w_in;
+            count_w        <= count_w + 1;
+            if (count_w + 1 < len_x * len_l) then
               if (pos_w_1 + 1 = len_l) then
-                W_OUT_X_ENABLE <= '1';
+                w_out_x_enable <= '1';
               end if;
-              W_OUT_L_ENABLE <= '1';
+              w_out_l_enable <= '1';
             end if;
             if (pos_w_1 + 1 = len_l) then
               pos_w_1 <= 0;
@@ -543,17 +566,17 @@ begin
               pos_w_1 <= pos_w_1 + 1;
             end if;
           end if;
-          if (count_k < len_r*len_l*len_w and K_IN_K_ENABLE = '1' and (K_IN_I_ENABLE = '1' or pos_k_1 /= 0 or pos_k_2 /= 0) and (K_IN_L_ENABLE = '1' or pos_k_2 /= 0)) then
-            k_buf(count_k) <= K_IN;
-            count_k <= count_k + 1;
-            if (count_k + 1 < len_r*len_l*len_w) then
+          if (count_k < len_r * len_l * len_w and k_in_k_enable = '1' and (k_in_i_enable = '1' or pos_k_1 /= 0 or pos_k_2 /= 0) and (k_in_l_enable = '1' or pos_k_2 /= 0)) then
+            k_buf(count_k) <= k_in;
+            count_k        <= count_k + 1;
+            if (count_k + 1 < len_r * len_l * len_w) then
               if (pos_k_1 + 1 = len_l and pos_k_2 + 1 = len_w) then
-                K_OUT_I_ENABLE <= '1';
+                k_out_i_enable <= '1';
               end if;
               if (pos_k_2 + 1 = len_w) then
-                K_OUT_L_ENABLE <= '1';
+                k_out_l_enable <= '1';
               end if;
-              K_OUT_K_ENABLE <= '1';
+              k_out_k_enable <= '1';
             end if;
             if (pos_k_2 + 1 = len_w) then
               pos_k_2 <= 0;
@@ -566,14 +589,14 @@ begin
               pos_k_2 <= pos_k_2 + 1;
             end if;
           end if;
-          if (count_u < len_l*len_l and U_IN_P_ENABLE = '1' and (U_IN_L_ENABLE = '1' or pos_u_1 /= 0)) then
-            u_buf(count_u) <= U_IN;
-            count_u <= count_u + 1;
-            if (count_u + 1 < len_l*len_l) then
+          if (count_u < len_l * len_l and u_in_p_enable = '1' and (u_in_l_enable = '1' or pos_u_1 /= 0)) then
+            u_buf(count_u) <= u_in;
+            count_u        <= count_u + 1;
+            if (count_u + 1 < len_l * len_l) then
               if (pos_u_1 + 1 = len_l) then
-                U_OUT_L_ENABLE <= '1';
+                u_out_l_enable <= '1';
               end if;
-              U_OUT_P_ENABLE <= '1';
+              u_out_p_enable <= '1';
             end if;
             if (pos_u_1 + 1 = len_l) then
               pos_u_1 <= 0;
@@ -581,14 +604,14 @@ begin
               pos_u_1 <= pos_u_1 + 1;
             end if;
           end if;
-          if (count_v < len_l*len_s and V_IN_S_ENABLE = '1' and (V_IN_L_ENABLE = '1' or pos_v_1 /= 0)) then
-            v_buf(count_v) <= V_IN;
-            count_v <= count_v + 1;
-            if (count_v + 1 < len_l*len_s) then
+          if (count_v < len_l * len_s and v_in_s_enable = '1' and (v_in_l_enable = '1' or pos_v_1 /= 0)) then
+            v_buf(count_v) <= v_in;
+            count_v        <= count_v + 1;
+            if (count_v + 1 < len_l * len_s) then
               if (pos_v_1 + 1 = len_s) then
-                V_OUT_L_ENABLE <= '1';
+                v_out_l_enable <= '1';
               end if;
-              V_OUT_S_ENABLE <= '1';
+              v_out_s_enable <= '1';
             end if;
             if (pos_v_1 + 1 = len_s) then
               pos_v_1 <= 0;
@@ -596,17 +619,17 @@ begin
               pos_v_1 <= pos_v_1 + 1;
             end if;
           end if;
-          if (count_d < len_r*len_l*len_m and D_IN_M_ENABLE = '1' and (D_IN_I_ENABLE = '1' or pos_d_1 /= 0 or pos_d_2 /= 0) and (D_IN_L_ENABLE = '1' or pos_d_2 /= 0)) then
-            d_buf(count_d) <= D_IN;
-            count_d <= count_d + 1;
-            if (count_d + 1 < len_r*len_l*len_m) then
+          if (count_d < len_r * len_l * len_m and d_in_m_enable = '1' and (d_in_i_enable = '1' or pos_d_1 /= 0 or pos_d_2 /= 0) and (d_in_l_enable = '1' or pos_d_2 /= 0)) then
+            d_buf(count_d) <= d_in;
+            count_d        <= count_d + 1;
+            if (count_d + 1 < len_r * len_l * len_m) then
               if (pos_d_1 + 1 = len_l and pos_d_2 + 1 = len_m) then
-                D_OUT_I_ENABLE <= '1';
+                d_out_i_enable <= '1';
               end if;
               if (pos_d_2 + 1 = len_m) then
-                D_OUT_L_ENABLE <= '1';
+                d_out_l_enable <= '1';
               end if;
-              D_OUT_M_ENABLE <= '1';
+              d_out_m_enable <= '1';
             end if;
             if (pos_d_2 + 1 = len_m) then
               pos_d_2 <= 0;
@@ -619,31 +642,31 @@ begin
               pos_d_2 <= pos_d_2 + 1;
             end if;
           end if;
-          if (count_b < len_l and B_IN_ENABLE = '1') then
-            b_buf(count_b) <= B_IN;
-            count_b <= count_b + 1;
+          if (count_b < len_l and b_in_enable = '1') then
+            b_buf(count_b) <= b_in;
+            count_b        <= count_b + 1;
             if (count_b + 1 < len_l) then
-              B_OUT_ENABLE <= '1';
+              b_out_enable <= '1';
             end if;
           end if;
-          if (count_x < len_x and X_IN_ENABLE = '1') then
-            x_buf(count_x) <= X_IN;
-            count_x <= count_x + 1;
+          if (count_x < len_x and x_in_enable = '1') then
+            x_buf(count_x) <= x_in;
+            count_x        <= count_x + 1;
             if (count_x + 1 < len_x) then
-              X_OUT_ENABLE <= '1';
+              x_out_enable <= '1';
             end if;
           end if;
-          if (count_p < len_r*len_y*len_w and P_IN_K_ENABLE = '1' and (P_IN_I_ENABLE = '1' or pos_p_1 /= 0 or pos_p_2 /= 0) and (P_IN_Y_ENABLE = '1' or pos_p_2 /= 0)) then
-            p_buf(count_p) <= P_IN;
-            count_p <= count_p + 1;
-            if (count_p + 1 < len_r*len_y*len_w) then
+          if (count_p < len_r * len_y * len_w and p_in_k_enable = '1' and (p_in_i_enable = '1' or pos_p_1 /= 0 or pos_p_2 /= 0) and (p_in_y_enable = '1' or pos_p_2 /= 0)) then
+            p_buf(count_p) <= p_in;
+            count_p        <= count_p + 1;
+            if (count_p + 1 < len_r * len_y * len_w) then
               if (pos_p_1 + 1 = len_y and pos_p_2 + 1 = len_w) then
-                P_OUT_I_ENABLE <= '1';
+                p_out_i_enable <= '1';
               end if;
               if (pos_p_2 + 1 = len_w) then
-                P_OUT_Y_ENABLE <= '1';
+                p_out_y_enable <= '1';
               end if;
-              P_OUT_K_ENABLE <= '1';
+              p_out_k_enable <= '1';
             end if;
             if (pos_p_2 + 1 = len_w) then
               pos_p_2 <= 0;
@@ -656,14 +679,14 @@ begin
               pos_p_2 <= pos_p_2 + 1;
             end if;
           end if;
-          if (count_q < len_y*len_l and Q_IN_L_ENABLE = '1' and (Q_IN_Y_ENABLE = '1' or pos_q_1 /= 0)) then
-            q_buf(count_q) <= Q_IN;
-            count_q <= count_q + 1;
-            if (count_q + 1 < len_y*len_l) then
+          if (count_q < len_y * len_l and q_in_l_enable = '1' and (q_in_y_enable = '1' or pos_q_1 /= 0)) then
+            q_buf(count_q) <= q_in;
+            count_q        <= count_q + 1;
+            if (count_q + 1 < len_y * len_l) then
               if (pos_q_1 + 1 = len_l) then
-                Q_OUT_Y_ENABLE <= '1';
+                q_out_y_enable <= '1';
               end if;
-              Q_OUT_L_ENABLE <= '1';
+              q_out_l_enable <= '1';
             end if;
             if (pos_q_1 + 1 = len_l) then
               pos_q_1 <= 0;
@@ -671,11 +694,12 @@ begin
               pos_q_1 <= pos_q_1 + 1;
             end if;
           end if;
-          if (count_w = len_x*len_l and count_k = len_r*len_l*len_w and count_u = len_l*len_l and count_v = len_l*len_s and count_d = len_r*len_l*len_m and count_b = len_l and count_x = len_x and count_p = len_r*len_y*len_w and count_q = len_y*len_l) then
-            state <= PREVIOUS_STATE;
+          if (count_w = len_x * len_l and count_k = len_r * len_l * len_w and count_u = len_l * len_l and count_v = len_l * len_s and count_d = len_r * len_l * len_m and count_b = len_l and count_x = len_x and count_p = len_r * len_y * len_w and count_q = len_y * len_l) then
+            current_state <= STATE_PREVIOUS;
           end if;
 
-        when PREVIOUS_STATE =>
+        when STATE_PREVIOUS =>
+
           -- Retain the previous hidden state until all neurons have been updated.
           if (initialized = '0') then
             prev_buf(idx_l) <= ZERO_DATA;
@@ -684,126 +708,139 @@ begin
             prev_buf(idx_l) <= h_buf(idx_l);
           end if;
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= XI_START_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_XI_START;
           else
             idx_l <= idx_l + 1;
           end if;
 
-        when XI_START_STATE =>
-          acc_xi <= ZERO_DATA;
-          state <= XI_SUM_STATE;
+        when STATE_XI_START =>
 
-        when XI_SUM_STATE =>
-          acc_xi <= fp_add(acc_xi, fp_mul(v_buf((idx_l*len_s + idx_s)), prev_buf(idx_l)));
+          acc_xi        <= ZERO_DATA;
+          current_state <= STATE_XI_SUM;
+
+        when STATE_XI_SUM =>
+
+          acc_xi <= fp_add(acc_xi, fp_mul(v_buf((idx_l * len_s + idx_s)), prev_buf(idx_l)));
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= XI_STORE_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_XI_STORE;
           else
             idx_l <= idx_l + 1;
           end if;
 
-        when XI_STORE_STATE =>
+        when STATE_XI_STORE =>
+
           xi_buf(idx_s) <= acc_xi;
           if (idx_s + 1 = len_s) then
-            idx_s <= 0;
-            state <= RHO_START_STATE;
+            idx_s         <= 0;
+            current_state <= STATE_RHO_START;
           else
-            idx_s <= idx_s + 1;
-            state <= XI_START_STATE;
+            idx_s         <= idx_s + 1;
+            current_state <= STATE_XI_START;
           end if;
 
-        when RHO_START_STATE =>
-          acc_rho <= ZERO_DATA;
-          state <= RHO_SUM_STATE;
+        when STATE_RHO_START =>
 
-        when RHO_SUM_STATE =>
-          acc_rho <= fp_add(acc_rho, fp_mul(d_buf(((idx_i*len_l + idx_l)*len_m + idx_m)), prev_buf(idx_l)));
+          acc_rho       <= ZERO_DATA;
+          current_state <= STATE_RHO_SUM;
+
+        when STATE_RHO_SUM =>
+
+          acc_rho <= fp_add(acc_rho, fp_mul(d_buf(((idx_i * len_l + idx_l) * len_m + idx_m)), prev_buf(idx_l)));
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= RHO_STORE_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_RHO_STORE;
           else
             idx_l <= idx_l + 1;
           end if;
 
-        when RHO_STORE_STATE =>
-          rho_buf((idx_i*len_m + idx_m)) <= acc_rho;
+        when STATE_RHO_STORE =>
+
+          rho_buf((idx_i * len_m + idx_m)) <= acc_rho;
           if (idx_m + 1 = len_m) then
             idx_m <= 0;
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= MODES_START_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_MODES_START;
             else
-              idx_i <= idx_i + 1;
-              state <= RHO_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_RHO_START;
             end if;
           else
-            idx_m <= idx_m + 1;
-            state <= RHO_START_STATE;
+            idx_m         <= idx_m + 1;
+            current_state <= STATE_RHO_START;
           end if;
 
-        when MODES_START_STATE =>
+        when STATE_MODES_START =>
+
           -- Rho layout per head: three modes, free gate, strength, then key.
-          mode_max <= rho_buf((idx_i*len_m + 0));
-          mode_total <= ZERO_DATA;
-          f_buf(idx_i) <= logistic(rho_buf((idx_i*len_m + 3)));
-          beta_read_buf(idx_i) <= oneplus(rho_buf((idx_i*len_m + 4)));
-          state <= MODES_MAXIMUM_STATE;
+          mode_max             <= rho_buf((idx_i * len_m + 0));
+          mode_total           <= ZERO_DATA;
+          f_buf(idx_i)         <= logistic(rho_buf((idx_i * len_m + 3)));
+          beta_read_buf(idx_i) <= oneplus(rho_buf((idx_i * len_m + 4)));
+          current_state        <= STATE_MODES_MAXIMUM;
 
-        when MODES_MAXIMUM_STATE =>
-          if (fp_less(mode_max, rho_buf((idx_i*len_m + idx_p)))) then
-            mode_max <= rho_buf((idx_i*len_m + idx_p));
+        when STATE_MODES_MAXIMUM =>
+
+          if (fp_less(mode_max, rho_buf((idx_i * len_m + idx_p)))) then
+            mode_max <= rho_buf((idx_i * len_m + idx_p));
           end if;
           if (idx_p + 1 = 3) then
-            idx_p <= 0;
-            state <= MODES_EXPONENT_STATE;
+            idx_p         <= 0;
+            current_state <= STATE_MODES_EXPONENT;
           else
             idx_p <= idx_p + 1;
           end if;
 
-        when MODES_EXPONENT_STATE =>
-          pi_buf((idx_i*3 + idx_p)) <= exp_negative(fp_sub(mode_max, rho_buf((idx_i*len_m + idx_p))));
+        when STATE_MODES_EXPONENT =>
+
+          pi_buf((idx_i * 3 + idx_p)) <= exp_negative(fp_sub(mode_max, rho_buf((idx_i * len_m + idx_p))));
           if (idx_p + 1 = 3) then
-            idx_p <= 0;
-            state <= MODES_SUM_STATE;
+            idx_p         <= 0;
+            current_state <= STATE_MODES_SUM;
           else
             idx_p <= idx_p + 1;
           end if;
 
-        when MODES_SUM_STATE =>
-          mode_total <= fp_add(mode_total, pi_buf((idx_i*3 + idx_p)));
+        when STATE_MODES_SUM =>
+
+          mode_total <= fp_add(mode_total, pi_buf((idx_i * 3 + idx_p)));
           if (idx_p + 1 = 3) then
-            idx_p <= 0;
-            state <= MODES_NORMALIZE_STATE;
+            idx_p         <= 0;
+            current_state <= STATE_MODES_NORMALIZE;
           else
             idx_p <= idx_p + 1;
           end if;
 
-        when MODES_NORMALIZE_STATE =>
-          pi_buf((idx_i*3 + idx_p)) <= fp_div(pi_buf((idx_i*3 + idx_p)), mode_total);
+        when STATE_MODES_NORMALIZE =>
+
+          pi_buf((idx_i * 3 + idx_p)) <= fp_div(pi_buf((idx_i * 3 + idx_p)), mode_total);
           if (idx_p + 1 = 3) then
-            idx_p <= 0;
-            state <= MODES_NEXT_STATE;
+            idx_p         <= 0;
+            current_state <= STATE_MODES_NEXT;
           else
             idx_p <= idx_p + 1;
           end if;
 
-        when MODES_NEXT_STATE =>
+        when STATE_MODES_NEXT =>
+
           if (idx_i + 1 = len_r) then
-            idx_i <= 0;
-            state <= READ_KEY_STATE;
+            idx_i         <= 0;
+            current_state <= STATE_READ_KEY;
           else
-            idx_i <= idx_i + 1;
-            state <= MODES_START_STATE;
+            idx_i         <= idx_i + 1;
+            current_state <= STATE_MODES_START;
           end if;
 
-        when READ_KEY_STATE =>
-          k_read_buf((idx_i*len_w + idx_k)) <= rho_buf((idx_i*len_m + idx_k + 5));
+        when STATE_READ_KEY =>
+
+          k_read_buf((idx_i * len_w + idx_k)) <= rho_buf((idx_i * len_m + idx_k + 5));
           if (idx_k + 1 = len_w) then
             idx_k <= 0;
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= WRITE_GATE_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_WRITE_GATE;
             else
               idx_i <= idx_i + 1;
             end if;
@@ -811,40 +848,44 @@ begin
             idx_k <= idx_k + 1;
           end if;
 
-        when WRITE_GATE_STATE =>
-          -- Xi layout: write gate, allocation gate, value, erase, strength, key.
-          gw_buf <= logistic(xi_buf(0));
-          ga_buf <= logistic(xi_buf(1));
-          beta_write_buf <= oneplus(xi_buf(2 * len_w + 2));
-          state <= WRITE_KEY_STATE;
+        when STATE_WRITE_GATE =>
 
-        when WRITE_KEY_STATE =>
+          -- Xi layout: write gate, allocation gate, value, erase, strength, key.
+          gw_buf         <= logistic(xi_buf(0));
+          ga_buf         <= logistic(xi_buf(1));
+          beta_write_buf <= oneplus(xi_buf(2 * len_w + 2));
+          current_state  <= STATE_WRITE_KEY;
+
+        when STATE_WRITE_KEY =>
+
           v_write_buf(idx_k) <= xi_buf(idx_k + 2);
           e_write_buf(idx_k) <= logistic(xi_buf(len_w + idx_k + 2));
           k_write_buf(idx_k) <= xi_buf(2 * len_w + idx_k + 3);
           if (idx_k + 1 = len_w) then
-            idx_k <= 0;
-            state <= ADDRESS_START_STATE;
+            idx_k         <= 0;
+            current_state <= STATE_ADDRESS_START;
           else
             idx_k <= idx_k + 1;
           end if;
 
-        when ADDRESS_START_STATE =>
-          address_start <= '1';
-          read_count <= 0;
-          k_read_pos <= 0;
-          beta_read_pos <= 0;
-          f_pos <= 0;
-          pi_pos <= 0;
-          k_write_pos <= 0;
-          e_write_pos <= 0;
-          v_write_pos <= 0;
-          state <= ADDRESS_WAIT_STATE;
+        when STATE_ADDRESS_START =>
 
-        when ADDRESS_WAIT_STATE =>
+          address_start <= '1';
+          read_count    <= 0;
+          k_read_pos    <= 0;
+          beta_read_pos <= 0;
+          f_pos         <= 0;
+          pi_pos        <= 0;
+          k_write_pos   <= 0;
+          e_write_pos   <= 0;
+          v_write_pos   <= 0;
+          current_state <= STATE_ADDRESS_WAIT;
+
+        when STATE_ADDRESS_WAIT =>
+
           address_start <= '0';
           if (address_start = '0') then
-            if (k_read_pos + 1 < len_r*len_w) then
+            if (k_read_pos + 1 < len_r * len_w) then
               k_read_pos <= k_read_pos + 1;
             end if;
             if (beta_read_pos + 1 < len_r) then
@@ -853,7 +894,7 @@ begin
             if (f_pos + 1 < len_r) then
               f_pos <= f_pos + 1;
             end if;
-            if (pi_pos + 1 < len_r*3) then
+            if (pi_pos + 1 < len_r * 3) then
               pi_pos <= pi_pos + 1;
             end if;
             if (k_write_pos + 1 < len_w) then
@@ -868,34 +909,37 @@ begin
           end if;
           if (read_valid = '1') then
             r_buf(read_count) <= read_data;
-            read_count <= read_count + 1;
+            read_count        <= read_count + 1;
           end if;
           if (address_ready = '1') then
-            initialized <= '1';
-            state <= HIDDEN_BIAS_STATE;
+            initialized   <= '1';
+            current_state <= STATE_HIDDEN_BIAS;
           end if;
 
-        when HIDDEN_BIAS_STATE =>
-          -- Accumulate one term per cycle before applying the activation.
-          activation <= b_buf(idx_l);
-          state <= HIDDEN_INPUT_STATE;
+        when STATE_HIDDEN_BIAS =>
 
-        when HIDDEN_INPUT_STATE =>
-          activation <= fp_add(activation, fp_mul(w_buf((idx_x*len_l + idx_l)), x_buf(idx_x)));
+          -- Accumulate one term per cycle before applying the activation.
+          activation    <= b_buf(idx_l);
+          current_state <= STATE_HIDDEN_INPUT;
+
+        when STATE_HIDDEN_INPUT =>
+
+          activation <= fp_add(activation, fp_mul(w_buf((idx_x * len_l + idx_l)), x_buf(idx_x)));
           if (idx_x + 1 = len_x) then
-            idx_x <= 0;
-            state <= HIDDEN_READ_STATE;
+            idx_x         <= 0;
+            current_state <= STATE_HIDDEN_READ;
           else
             idx_x <= idx_x + 1;
           end if;
 
-        when HIDDEN_READ_STATE =>
-          activation <= fp_add(activation, fp_mul(k_buf(((idx_i*len_l + idx_l)*len_w + idx_k)), r_buf((idx_i*len_w + idx_k))));
+        when STATE_HIDDEN_READ =>
+
+          activation <= fp_add(activation, fp_mul(k_buf(((idx_i * len_l + idx_l) * len_w + idx_k)), r_buf((idx_i * len_w + idx_k))));
           if (idx_k + 1 = len_w) then
             idx_k <= 0;
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= HIDDEN_RHO_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_HIDDEN_RHO;
             else
               idx_i <= idx_i + 1;
             end if;
@@ -903,13 +947,14 @@ begin
             idx_k <= idx_k + 1;
           end if;
 
-        when HIDDEN_RHO_STATE =>
-          activation <= fp_add(activation, fp_mul(d_buf(((idx_i*len_l + idx_l)*len_m + idx_m)), rho_buf((idx_i*len_m + idx_m))));
+        when STATE_HIDDEN_RHO =>
+
+          activation <= fp_add(activation, fp_mul(d_buf(((idx_i * len_l + idx_l) * len_m + idx_m)), rho_buf((idx_i * len_m + idx_m))));
           if (idx_m + 1 = len_m) then
             idx_m <= 0;
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= HIDDEN_XI_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_HIDDEN_XI;
             else
               idx_i <= idx_i + 1;
             end if;
@@ -917,54 +962,59 @@ begin
             idx_m <= idx_m + 1;
           end if;
 
-        when HIDDEN_XI_STATE =>
-          activation <= fp_add(activation, fp_mul(v_buf((idx_l*len_s + idx_s)), xi_buf(idx_s)));
+        when STATE_HIDDEN_XI =>
+
+          activation <= fp_add(activation, fp_mul(v_buf((idx_l * len_s + idx_s)), xi_buf(idx_s)));
           if (idx_s + 1 = len_s) then
-            idx_s <= 0;
-            state <= HIDDEN_RECURRENT_STATE;
+            idx_s         <= 0;
+            current_state <= STATE_HIDDEN_RECURRENT;
           else
             idx_s <= idx_s + 1;
           end if;
 
-        when HIDDEN_RECURRENT_STATE =>
-          activation <= fp_add(activation, fp_mul(u_buf((idx_l*len_l + idx_p)), prev_buf(idx_p)));
+        when STATE_HIDDEN_RECURRENT =>
+
+          activation <= fp_add(activation, fp_mul(u_buf((idx_l * len_l + idx_p)), prev_buf(idx_p)));
           if (idx_p + 1 = len_l) then
-            idx_p <= 0;
-            state <= HIDDEN_STORE_STATE;
+            idx_p         <= 0;
+            current_state <= STATE_HIDDEN_STORE;
           else
             idx_p <= idx_p + 1;
           end if;
 
-        when HIDDEN_STORE_STATE =>
+        when STATE_HIDDEN_STORE =>
+
           -- The input, forget and output gates share the supplied weights.
           gate := logistic(activation);
           if USE_LSTM then
-            next_cell := fp_add(fp_mul(gate, cell_buf(idx_l)), fp_mul(gate, fp_tanh(activation)));
+            next_cell       := fp_add(fp_mul(gate, cell_buf(idx_l)), fp_mul(gate, fp_tanh(activation)));
             cell_buf(idx_l) <= next_cell;
-            h_buf(idx_l) <= fp_mul(gate, fp_tanh(next_cell));
+            h_buf(idx_l)    <= fp_mul(gate, fp_tanh(next_cell));
           else
             h_buf(idx_l) <= gate;
           end if;
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= OUTPUT_START_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_OUTPUT_START;
           else
-            idx_l <= idx_l + 1;
-            state <= HIDDEN_BIAS_STATE;
+            idx_l         <= idx_l + 1;
+            current_state <= STATE_HIDDEN_BIAS;
           end if;
 
-        when OUTPUT_START_STATE =>
-          -- Project the read vectors and hidden state.
-          projection <= ZERO_DATA;
-          state <= OUTPUT_READ_STATE;
+        when STATE_OUTPUT_START =>
 
-        when OUTPUT_READ_STATE =>
-          projection <= fp_add(projection, fp_mul(p_buf(((idx_i*len_y + idx_y)*len_w + idx_k)), r_buf((idx_i*len_w + idx_k))));
+          -- Project the read vectors and hidden state.
+          projection    <= ZERO_DATA;
+          current_state <= STATE_OUTPUT_READ;
+
+        when STATE_OUTPUT_READ =>
+
+          projection <= fp_add(projection, fp_mul(p_buf(((idx_i * len_y + idx_y) * len_w + idx_k)), r_buf((idx_i * len_w + idx_k))));
           if (idx_k + 1 = len_w) then
             idx_k <= 0;
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= OUTPUT_HIDDEN_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_OUTPUT_HIDDEN;
             else
               idx_i <= idx_i + 1;
             end if;
@@ -972,30 +1022,35 @@ begin
             idx_k <= idx_k + 1;
           end if;
 
-        when OUTPUT_HIDDEN_STATE =>
-          projection <= fp_add(projection, fp_mul(q_buf((idx_y*len_l + idx_l)), h_buf(idx_l)));
+        when STATE_OUTPUT_HIDDEN =>
+
+          projection <= fp_add(projection, fp_mul(q_buf((idx_y * len_l + idx_l)), h_buf(idx_l)));
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= OUTPUT_VALID_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_OUTPUT_VALID;
           else
             idx_l <= idx_l + 1;
           end if;
 
-        when OUTPUT_VALID_STATE =>
-          Y_OUT <= projection;
-          Y_OUT_ENABLE <= '1';
+        when STATE_OUTPUT_VALID =>
+
+          y_out        <= projection;
+          y_out_enable <= '1';
           if (idx_y + 1 = len_y) then
-            idx_y <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_y         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
-            idx_y <= idx_y + 1;
-            state <= OUTPUT_START_STATE;
+            idx_y         <= idx_y + 1;
+            current_state <= STATE_OUTPUT_START;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture model_top_architecture;

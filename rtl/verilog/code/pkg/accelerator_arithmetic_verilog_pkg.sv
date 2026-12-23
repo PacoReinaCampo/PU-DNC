@@ -37,15 +37,16 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Define shared arithmetic declarations for the RTL hierarchy.
 package accelerator_arithmetic_verilog_pkg;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
+  // Data and control widths in bits.
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 4;
 
+  // Encoded control values.
   localparam logic [CONTROL_SIZE-1:0] ZERO_CONTROL = 0;
   localparam logic [CONTROL_SIZE-1:0] ONE_CONTROL = 1;
   localparam logic [CONTROL_SIZE-1:0] TWO_CONTROL = 2;
@@ -53,6 +54,7 @@ package accelerator_arithmetic_verilog_pkg;
   localparam logic [CONTROL_SIZE-1:0] FOUR_CONTROL = 4;
   localparam logic [CONTROL_SIZE-1:0] FIVE_CONTROL = 5;
 
+  // Unsigned integer constants.
   localparam logic [DATA_SIZE-1:0] ZERO_UDATA = 0;
   localparam logic [DATA_SIZE-1:0] ONE_UDATA = 1;
   localparam logic [DATA_SIZE-1:0] TWO_UDATA = 2;
@@ -60,6 +62,7 @@ package accelerator_arithmetic_verilog_pkg;
   localparam logic [DATA_SIZE-1:0] FOUR_UDATA = 4;
   localparam logic [DATA_SIZE-1:0] FIVE_UDATA = 5;
 
+  // Signed integer constants.
   localparam logic [DATA_SIZE-1:0] ZERO_SDATA = 0;
   localparam logic [DATA_SIZE-1:0] ONE_SDATA = 1;
   localparam logic [DATA_SIZE-1:0] TWO_SDATA = 2;
@@ -67,6 +70,7 @@ package accelerator_arithmetic_verilog_pkg;
   localparam logic [DATA_SIZE-1:0] FOUR_SDATA = 4;
   localparam logic [DATA_SIZE-1:0] FIVE_SDATA = 5;
 
+  // Real-valued reference constants.
   localparam real ZERO_REAL = 0.0;
   localparam real ONE_REAL = 1.0;
   localparam real TWO_REAL = 2.0;
@@ -74,6 +78,7 @@ package accelerator_arithmetic_verilog_pkg;
   localparam real FOUR_REAL = 4.0;
   localparam real FIVE_REAL = 5.0;
 
+  // Floating-point data constants.
   localparam logic [DATA_SIZE-1:0] ZERO_DATA = 64'h0000000000000000;
   localparam logic [DATA_SIZE-1:0] ONE_DATA = 64'h3ff0000000000000;
   localparam logic [DATA_SIZE-1:0] TWO_DATA = 64'h4000000000000000;
@@ -81,29 +86,34 @@ package accelerator_arithmetic_verilog_pkg;
   localparam logic [DATA_SIZE-1:0] FOUR_DATA = 64'h4010000000000000;
   localparam logic [DATA_SIZE-1:0] FIVE_DATA = 64'h4014000000000000;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
+  // Storage layout for vector elements.
   typedef logic [CONTROL_SIZE-1:0][DATA_SIZE-1:0] vector_buffer;
+  // Storage layout for matrix elements.
   typedef logic [CONTROL_SIZE*CONTROL_SIZE-1:0][DATA_SIZE-1:0] matrix_buffer;
+  // Storage layout for tensor elements.
   typedef logic [CONTROL_SIZE*CONTROL_SIZE*CONTROL_SIZE-1:0][DATA_SIZE-1:0] tensor_buffer;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functions
-  //////////////////////////////////////////////////////////////////////////////
 
   // Packed buffers store the last index contiguously.
-  function automatic int matrix_index(input int i, input int j);
+  function automatic int matrix_index(input int i,  // First coordinate.
+                                      input int j);
     return i * CONTROL_SIZE + j;
   endfunction
 
-  function automatic int tensor_index(input int i, input int j, input int k);
+  // Flatten three coordinates with CONTROL_SIZE as the stride between rows.
+  function automatic int tensor_index(input int i,  // First coordinate.
+                                      input int j,  // Second coordinate.
+                                      input int k);
     return matrix_index(i, j) * CONTROL_SIZE + k;
   endfunction
 
   // Match IEEE float_pkg.to_real for metavalues, zeros and special values.
-  function automatic real float_to_real(input logic [63:0] value);
+  function automatic real float_to_real(
+  // Encoded input value.
+                                        input logic [63:0] value);
     if (^value === 1'bx || value[62:0] == 0) return 0.0;
     if (&value[62:52]) begin
       if (|value[51:0]) return 0.0;
@@ -113,8 +123,11 @@ package accelerator_arithmetic_verilog_pkg;
   endfunction
 
   // IEEE math_real.UNIFORM, with both seeds carried between samples.
-  function automatic logic [64:0] uniform_sample(input integer seed1, input integer seed2);
-    integer k, z;
+  function automatic logic [64:0] uniform_sample(input integer seed1,  // First generator state.
+                                                 input integer seed2);
+    // Quotient for each seed update and difference of the two sequences.
+    integer k;
+    integer z;
     k     = seed1 / 53668;
     seed1 = 40014 * (seed1 - k * 53668) - k * 12211;
     if (seed1 < 0) seed1 += 2147483563;
@@ -126,7 +139,11 @@ package accelerator_arithmetic_verilog_pkg;
     return {seed1, seed2, z * 4.656613e-10 > 0.5};
   endfunction
 
-  function automatic logic [DATA_SIZE-1:0] scalar_randomness_generation(input integer seed1_in, input integer seed2_in);
+  // Generate pseudo-random scalar samples.
+  function automatic logic [DATA_SIZE-1:0] scalar_randomness_generation(
+    input integer seed1_in,  // First generator state.
+    input integer seed2_in);
+    // State of the pseudo-random generator.
     integer                 seed1;
     integer                 seed2;
     logic                   r;
@@ -139,14 +156,18 @@ package accelerator_arithmetic_verilog_pkg;
     for (int m = 0; m < DATA_SIZE; m++) begin
       {seed1, seed2, r} = uniform_sample(seed1, seed2);
 
-      random_sample[m]  = r;
+      random_sample[m] = r;
     end
 
     return random_sample;
 
   endfunction
 
-  function automatic vector_buffer vector_randomness_generation(input integer DATA_L_IN, input integer seed1_in, input integer seed2_in);
+  // Fill the vector one bit at a time, carrying both seeds between samples.
+  function automatic vector_buffer vector_randomness_generation(input integer data_l_in,  // Sample count for L.
+                                                                input integer seed1_in,  // First generator state.
+                                                                input integer seed2_in);
+    // State of the pseudo-random generator.
     integer                       seed1;
     integer                       seed2;
     logic                         r;
@@ -157,11 +178,11 @@ package accelerator_arithmetic_verilog_pkg;
     seed2 = seed2_in;
 
     // randomness generation
-    for (int l = 0; l < DATA_L_IN; l++) begin
+    for (int l = 0; l < data_l_in; l++) begin
       for (int m = 0; m < DATA_SIZE; m++) begin
         {seed1, seed2, r} = uniform_sample(seed1, seed2);
 
-        word_sample[m]    = r;
+        word_sample[m] = r;
       end
       random_sample[l] = word_sample;
     end
@@ -170,7 +191,12 @@ package accelerator_arithmetic_verilog_pkg;
 
   endfunction
 
-  function automatic matrix_buffer matrix_randomness_generation(input integer DATA_I_IN, input integer DATA_J_IN, input integer seed1_in, input integer seed2_in);
+  // Fill the matrix one bit at a time, carrying both seeds between samples.
+  function automatic matrix_buffer matrix_randomness_generation(input integer data_i_in,  // Sample count for I.
+                                                                input integer data_j_in,  // Sample count for J.
+                                                                input integer seed1_in,  // First generator state.
+                                                                input integer seed2_in);
+    // State of the pseudo-random generator.
     integer                       seed1;
     integer                       seed2;
     logic                         r;
@@ -181,12 +207,12 @@ package accelerator_arithmetic_verilog_pkg;
     seed2 = seed2_in;
 
     // randomness generation
-    for (int i = 0; i < DATA_I_IN; i++) begin
-      for (int j = 0; j < DATA_J_IN; j++) begin
+    for (int i = 0; i < data_i_in; i++) begin
+      for (int j = 0; j < data_j_in; j++) begin
         for (int m = 0; m < DATA_SIZE; m++) begin
           {seed1, seed2, r} = uniform_sample(seed1, seed2);
 
-          word_sample[m]    = r;
+          word_sample[m] = r;
         end
         random_sample[matrix_index(i, j)] = word_sample;
       end
@@ -196,7 +222,13 @@ package accelerator_arithmetic_verilog_pkg;
 
   endfunction
 
-  function automatic tensor_buffer tensor_randomness_generation(input integer DATA_I_IN, input integer DATA_J_IN, input integer DATA_K_IN, input integer seed1_in, input integer seed2_in);
+  // Fill the tensor one bit at a time, carrying both seeds between samples.
+  function automatic tensor_buffer tensor_randomness_generation(input integer data_i_in,  // Sample count for I.
+                                                                input integer data_j_in,  // Sample count for J.
+                                                                input integer data_k_in,  // Sample count for K.
+                                                                input integer seed1_in,  // First generator state.
+                                                                input integer seed2_in);
+    // State of the pseudo-random generator.
     integer                       seed1;
     integer                       seed2;
     logic                         r;
@@ -207,13 +239,13 @@ package accelerator_arithmetic_verilog_pkg;
     seed2 = seed2_in;
 
     // randomness generation
-    for (int i = 0; i < DATA_I_IN; i++) begin
-      for (int j = 0; j < DATA_J_IN; j++) begin
-        for (int k = 0; k < DATA_K_IN; k++) begin
+    for (int i = 0; i < data_i_in; i++) begin
+      for (int j = 0; j < data_j_in; j++) begin
+        for (int k = 0; k < data_k_in; k++) begin
           for (int m = 0; m < DATA_SIZE; m++) begin
             {seed1, seed2, r} = uniform_sample(seed1, seed2);
 
-            word_sample[m]    = r;
+            word_sample[m] = r;
           end
           random_sample[tensor_index(i, j, k)] = word_sample;
         end
@@ -224,4 +256,4 @@ package accelerator_arithmetic_verilog_pkg;
 
   endfunction
 
-endpackage
+endpackage : accelerator_arithmetic_verilog_pkg

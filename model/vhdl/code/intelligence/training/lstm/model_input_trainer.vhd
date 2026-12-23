@@ -39,348 +39,358 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_math_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_math_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Accumulate LSTM input gate gradients from the supplied time series.
 
 entity model_input_trainer is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    X_IN_T_ENABLE : in std_logic;       -- for t in 0 to X-1
-    X_IN_X_ENABLE : in std_logic;       -- for x in 0 to X-1
+    x_in_t_enable : in    std_logic; -- for t in 0 to X-1
+    x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-    X_OUT_T_ENABLE : out std_logic;     -- for t in 0 to X-1
-    X_OUT_X_ENABLE : out std_logic;     -- for x in 0 to X-1
+    x_out_t_enable : out   std_logic; -- for t in 0 to X-1
+    x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-    R_IN_T_ENABLE : in std_logic;       -- for t in 0 to T-1
-    R_IN_I_ENABLE : in std_logic;       -- for i in 0 to R-1 (read heads flow)
-    R_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    r_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    R_OUT_T_ENABLE : out std_logic;     -- for t in 0 to T-1
-    R_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    R_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    r_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    RHO_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-    RHO_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-    RHO_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+    rho_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-    RHO_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-    RHO_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-    RHO_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+    rho_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-    XI_IN_T_ENABLE : in std_logic;      -- for t in 0 to T-1
-    XI_IN_S_ENABLE : in std_logic;      -- for s in 0 to S-1
+    xi_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-    XI_OUT_T_ENABLE : out std_logic;    -- for t in 0 to T-1
-    XI_OUT_S_ENABLE : out std_logic;    -- for s in 0 to S-1
+    xi_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    xi_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-    H_IN_T_ENABLE : in std_logic;       -- for t in 0 to T-1
-    H_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
+    h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-    H_OUT_T_ENABLE : out std_logic;     -- for t in 0 to T-1
-    H_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    A_IN_T_ENABLE : in std_logic;       -- for t in 0 to T-1
-    A_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
+    a_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    a_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-    A_OUT_T_ENABLE : out std_logic;     -- for t in 0 to T-1
-    A_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    a_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    a_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    I_IN_T_ENABLE : in std_logic;       -- for t in 0 to T-1
-    I_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
+    i_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    i_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-    I_OUT_T_ENABLE : out std_logic;     -- for t in 0 to T-1
-    I_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    i_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    i_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    S_IN_T_ENABLE : in std_logic;       -- for t in 0 to T-1
-    S_IN_L_ENABLE : in std_logic;       -- for l in 0 to L-1
+    s_in_t_enable : in    std_logic; -- for t in 0 to T-1
+    s_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-    S_OUT_T_ENABLE : out std_logic;     -- for t in 0 to T-1
-    S_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    s_out_t_enable : out   std_logic; -- for t in 0 to T-1
+    s_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    W_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    W_OUT_X_ENABLE : out std_logic;     -- for x in 0 to X-1
+    w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-    K_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    K_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    K_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    D_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    D_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    D_OUT_M_ENABLE : out std_logic;     -- for s in 0 to M-1
+    d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    d_out_m_enable : out   std_logic; -- for s in 0 to M-1
 
-    U_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    U_OUT_P_ENABLE : out std_logic;     -- for p in 0 to L-1
+    u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-    V_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
-    V_OUT_S_ENABLE : out std_logic;     -- for s in 0 to S-1
+    v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+    v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-    B_OUT_L_ENABLE : out std_logic;     -- for l in 0 to L-1
+    b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-    -- DATA
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-    R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-    RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-    H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with X.
+    x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    I_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with A.
+    a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-    B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Weight and bias results from the controller update.
+    w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_input_trainer;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture model_input_trainer_architecture of model_input_trainer is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- Accumulate parameter gradients from the input differences.
   -- Use unit time steps, zero initial derivative and the previous hidden state for dU.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    DERIVATIVE_DIFFERENCE_STATE,
-    DERIVATIVE_GATE_STATE,
-    WEIGHT_START_STATE,
-    WEIGHT_SUM_STATE,
-    WEIGHT_STORE_STATE,
-    READ_START_STATE,
-    READ_SUM_STATE,
-    READ_STORE_STATE,
-    INTERFACE_START_STATE,
-    INTERFACE_SUM_STATE,
-    INTERFACE_STORE_STATE,
-    CONTEXT_START_STATE,
-    CONTEXT_SUM_STATE,
-    CONTEXT_STORE_STATE,
-    BIAS_START_STATE,
-    BIAS_SUM_STATE,
-    BIAS_STORE_STATE,
-    RECURRENT_START_STATE,
-    RECURRENT_SUM_STATE,
-    RECURRENT_STORE_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_DERIVATIVE_DIFFERENCE,
+    STATE_DERIVATIVE_GATE,
+    STATE_WEIGHT_START,
+    STATE_WEIGHT_SUM,
+    STATE_WEIGHT_STORE,
+    STATE_READ_START,
+    STATE_READ_SUM,
+    STATE_READ_STORE,
+    STATE_INTERFACE_START,
+    STATE_INTERFACE_SUM,
+    STATE_INTERFACE_STORE,
+    STATE_CONTEXT_START,
+    STATE_CONTEXT_SUM,
+    STATE_CONTEXT_STORE,
+    STATE_BIAS_START,
+    STATE_BIAS_SUM,
+    STATE_BIAS_STORE,
+    STATE_RECURRENT_START,
+    STATE_RECURRENT_SUM,
+    STATE_RECURRENT_STORE
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_t : natural range 0 to MAX_DIM;
-  signal len_x : natural range 0 to MAX_DIM;
-  signal len_w : natural range 0 to MAX_DIM;
-  signal len_l : natural range 0 to MAX_DIM;
-  signal len_r : natural range 0 to MAX_DIM;
-  signal len_s : natural range 0 to MAX_DIM;
-  signal len_m : natural range 0 to MAX_DIM;
-  signal idx_i : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal idx_l : natural range 0 to MAX_DIM;
-  signal idx_m : natural range 0 to MAX_DIM;
-  signal idx_p : natural range 0 to MAX_DIM;
-  signal idx_s : natural range 0 to MAX_DIM;
-  signal idx_t : natural range 0 to MAX_DIM;
-  signal idx_x : natural range 0 to MAX_DIM;
-  signal count_x : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_x_1 : natural range 0 to MAX_DIM;
-  signal count_r : natural range 0 to MAX_DIM*MAX_DIM*MAX_DIM;
-  signal pos_r_1 : natural range 0 to MAX_DIM;
-  signal pos_r_2 : natural range 0 to MAX_DIM;
-  signal count_rho : natural range 0 to MAX_DIM*MAX_DIM*MAX_DIM;
-  signal pos_rho_1 : natural range 0 to MAX_DIM;
-  signal pos_rho_2 : natural range 0 to MAX_DIM;
-  signal count_xi : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_xi_1 : natural range 0 to MAX_DIM;
-  signal count_h : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_h_1 : natural range 0 to MAX_DIM;
-  signal count_a : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_a_1 : natural range 0 to MAX_DIM;
-  signal count_i : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_i_1 : natural range 0 to MAX_DIM;
-  signal count_s : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_s_1 : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_t         : natural range 0 to MAX_DIM;
+  signal len_x         : natural range 0 to MAX_DIM;
+  signal len_w         : natural range 0 to MAX_DIM;
+  signal len_l         : natural range 0 to MAX_DIM;
+  signal len_r         : natural range 0 to MAX_DIM;
+  signal len_s         : natural range 0 to MAX_DIM;
+  signal len_m         : natural range 0 to MAX_DIM;
+  signal idx_i         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal idx_l         : natural range 0 to MAX_DIM;
+  signal idx_m         : natural range 0 to MAX_DIM;
+  signal idx_p         : natural range 0 to MAX_DIM;
+  signal idx_s         : natural range 0 to MAX_DIM;
+  signal idx_t         : natural range 0 to MAX_DIM;
+  signal idx_x         : natural range 0 to MAX_DIM;
+  signal count_x       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_x_1       : natural range 0 to MAX_DIM;
+  signal count_r       : natural range 0 to MAX_DIM * MAX_DIM * MAX_DIM;
+  signal pos_r_1       : natural range 0 to MAX_DIM;
+  signal pos_r_2       : natural range 0 to MAX_DIM;
+  signal count_rho     : natural range 0 to MAX_DIM * MAX_DIM * MAX_DIM;
+  signal pos_rho_1     : natural range 0 to MAX_DIM;
+  signal pos_rho_2     : natural range 0 to MAX_DIM;
+  signal count_xi      : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_xi_1      : natural range 0 to MAX_DIM;
+  signal count_h       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_h_1       : natural range 0 to MAX_DIM;
+  signal count_a       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_a_1       : natural range 0 to MAX_DIM;
+  signal count_i       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_i_1       : natural range 0 to MAX_DIM;
+  signal count_s       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_s_1       : natural range 0 to MAX_DIM;
 
-  signal change : dnc_word;
-  signal acc_weight : dnc_word;
-  signal acc_read : dnc_word;
+  -- Change between time steps and accumulated updates.
+  signal change        : dnc_word;
+  signal acc_weight    : dnc_word;
+  signal acc_read      : dnc_word;
   signal acc_interface : dnc_word;
-  signal acc_context : dnc_word;
-  signal acc_bias : dnc_word;
+  signal acc_context   : dnc_word;
+  signal acc_bias      : dnc_word;
   signal acc_recurrent : dnc_word;
-  signal x_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal r_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
-  signal rho_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
-  signal xi_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal h_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal a_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal i_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal s_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal delta_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
+  signal x_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal r_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM * MAX_DIM - 1);
+  signal rho_buf       : dnc_buffer_t(0 to MAX_DIM * MAX_DIM * MAX_DIM - 1);
+  signal xi_buf        : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal h_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal a_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal i_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal s_buf         : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal delta_buf     : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  -- Sequence the input trainer datapath and completion handshake.
+  p_control : process (clk, rst)
 
-  ctrl_fsm : process(CLK, RST)
+    -- Accumulators for the input reduction.
     variable total : dnc_word;
-  begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      X_OUT_T_ENABLE <= '0';
-      X_OUT_X_ENABLE <= '0';
-      R_OUT_T_ENABLE <= '0';
-      R_OUT_I_ENABLE <= '0';
-      R_OUT_K_ENABLE <= '0';
-      RHO_OUT_T_ENABLE <= '0';
-      RHO_OUT_I_ENABLE <= '0';
-      RHO_OUT_M_ENABLE <= '0';
-      XI_OUT_T_ENABLE <= '0';
-      XI_OUT_S_ENABLE <= '0';
-      H_OUT_T_ENABLE <= '0';
-      H_OUT_L_ENABLE <= '0';
-      A_OUT_T_ENABLE <= '0';
-      A_OUT_L_ENABLE <= '0';
-      I_OUT_T_ENABLE <= '0';
-      I_OUT_L_ENABLE <= '0';
-      S_OUT_T_ENABLE <= '0';
-      S_OUT_L_ENABLE <= '0';
-      W_OUT_L_ENABLE <= '0';
-      W_OUT_X_ENABLE <= '0';
-      K_OUT_L_ENABLE <= '0';
-      K_OUT_I_ENABLE <= '0';
-      K_OUT_K_ENABLE <= '0';
-      D_OUT_L_ENABLE <= '0';
-      D_OUT_I_ENABLE <= '0';
-      D_OUT_M_ENABLE <= '0';
-      U_OUT_L_ENABLE <= '0';
-      U_OUT_P_ENABLE <= '0';
-      V_OUT_L_ENABLE <= '0';
-      V_OUT_S_ENABLE <= '0';
-      B_OUT_L_ENABLE <= '0';
-      W_OUT <= ZERO_DATA;
-      D_OUT <= ZERO_DATA;
-      K_OUT <= ZERO_DATA;
-      U_OUT <= ZERO_DATA;
-      V_OUT <= ZERO_DATA;
-      B_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_k <= 0;
-      idx_l <= 0;
-      idx_m <= 0;
-      idx_p <= 0;
-      idx_s <= 0;
-      idx_t <= 0;
-      idx_x <= 0;
-      len_t <= 0;
-      len_x <= 0;
-      len_w <= 0;
-      len_l <= 0;
-      len_r <= 0;
-      len_s <= 0;
-      len_m <= 0;
-      count_x <= 0;
-      pos_x_1 <= 0;
-      count_r <= 0;
-      pos_r_1 <= 0;
-      pos_r_2 <= 0;
-      count_rho <= 0;
-      pos_rho_1 <= 0;
-      pos_rho_2 <= 0;
-      count_xi <= 0;
-      pos_xi_1 <= 0;
-      count_h <= 0;
-      pos_h_1 <= 0;
-      count_a <= 0;
-      pos_a_1 <= 0;
-      count_i <= 0;
-      pos_i_1 <= 0;
-      count_s <= 0;
-      pos_s_1 <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      X_OUT_T_ENABLE <= '0';
-      X_OUT_X_ENABLE <= '0';
-      R_OUT_T_ENABLE <= '0';
-      R_OUT_I_ENABLE <= '0';
-      R_OUT_K_ENABLE <= '0';
-      RHO_OUT_T_ENABLE <= '0';
-      RHO_OUT_I_ENABLE <= '0';
-      RHO_OUT_M_ENABLE <= '0';
-      XI_OUT_T_ENABLE <= '0';
-      XI_OUT_S_ENABLE <= '0';
-      H_OUT_T_ENABLE <= '0';
-      H_OUT_L_ENABLE <= '0';
-      A_OUT_T_ENABLE <= '0';
-      A_OUT_L_ENABLE <= '0';
-      I_OUT_T_ENABLE <= '0';
-      I_OUT_L_ENABLE <= '0';
-      S_OUT_T_ENABLE <= '0';
-      S_OUT_L_ENABLE <= '0';
-      W_OUT_L_ENABLE <= '0';
-      W_OUT_X_ENABLE <= '0';
-      K_OUT_L_ENABLE <= '0';
-      K_OUT_I_ENABLE <= '0';
-      K_OUT_K_ENABLE <= '0';
-      D_OUT_L_ENABLE <= '0';
-      D_OUT_I_ENABLE <= '0';
-      D_OUT_M_ENABLE <= '0';
-      U_OUT_L_ENABLE <= '0';
-      U_OUT_P_ENABLE <= '0';
-      V_OUT_L_ENABLE <= '0';
-      V_OUT_S_ENABLE <= '0';
-      B_OUT_L_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_t <= to_integer(unsigned(SIZE_T_IN));
-            len_x <= to_integer(unsigned(SIZE_X_IN));
-            len_w <= to_integer(unsigned(SIZE_W_IN));
-            len_l <= to_integer(unsigned(SIZE_L_IN));
-            len_r <= to_integer(unsigned(SIZE_R_IN));
-            len_s <= to_integer(unsigned(SIZE_S_IN));
-            len_m <= to_integer(unsigned(SIZE_M_IN));
+  begin
+
+    if (rst = '0') then
+      current_state    <= STATE_STARTER;
+      ready            <= '0';
+      x_out_t_enable   <= '0';
+      x_out_x_enable   <= '0';
+      r_out_t_enable   <= '0';
+      r_out_i_enable   <= '0';
+      r_out_k_enable   <= '0';
+      rho_out_t_enable <= '0';
+      rho_out_i_enable <= '0';
+      rho_out_m_enable <= '0';
+      xi_out_t_enable  <= '0';
+      xi_out_s_enable  <= '0';
+      h_out_t_enable   <= '0';
+      h_out_l_enable   <= '0';
+      a_out_t_enable   <= '0';
+      a_out_l_enable   <= '0';
+      i_out_t_enable   <= '0';
+      i_out_l_enable   <= '0';
+      s_out_t_enable   <= '0';
+      s_out_l_enable   <= '0';
+      w_out_l_enable   <= '0';
+      w_out_x_enable   <= '0';
+      k_out_l_enable   <= '0';
+      k_out_i_enable   <= '0';
+      k_out_k_enable   <= '0';
+      d_out_l_enable   <= '0';
+      d_out_i_enable   <= '0';
+      d_out_m_enable   <= '0';
+      u_out_l_enable   <= '0';
+      u_out_p_enable   <= '0';
+      v_out_l_enable   <= '0';
+      v_out_s_enable   <= '0';
+      b_out_l_enable   <= '0';
+      w_out            <= ZERO_DATA;
+      d_out            <= ZERO_DATA;
+      k_out            <= ZERO_DATA;
+      u_out            <= ZERO_DATA;
+      v_out            <= ZERO_DATA;
+      b_out            <= ZERO_DATA;
+      idx_i            <= 0;
+      idx_k            <= 0;
+      idx_l            <= 0;
+      idx_m            <= 0;
+      idx_p            <= 0;
+      idx_s            <= 0;
+      idx_t            <= 0;
+      idx_x            <= 0;
+      len_t            <= 0;
+      len_x            <= 0;
+      len_w            <= 0;
+      len_l            <= 0;
+      len_r            <= 0;
+      len_s            <= 0;
+      len_m            <= 0;
+      count_x          <= 0;
+      pos_x_1          <= 0;
+      count_r          <= 0;
+      pos_r_1          <= 0;
+      pos_r_2          <= 0;
+      count_rho        <= 0;
+      pos_rho_1        <= 0;
+      pos_rho_2        <= 0;
+      count_xi         <= 0;
+      pos_xi_1         <= 0;
+      count_h          <= 0;
+      pos_h_1          <= 0;
+      count_a          <= 0;
+      pos_a_1          <= 0;
+      count_i          <= 0;
+      pos_i_1          <= 0;
+      count_s          <= 0;
+      pos_s_1          <= 0;
+    elsif rising_edge(clk) then
+      ready            <= '0';
+      x_out_t_enable   <= '0';
+      x_out_x_enable   <= '0';
+      r_out_t_enable   <= '0';
+      r_out_i_enable   <= '0';
+      r_out_k_enable   <= '0';
+      rho_out_t_enable <= '0';
+      rho_out_i_enable <= '0';
+      rho_out_m_enable <= '0';
+      xi_out_t_enable  <= '0';
+      xi_out_s_enable  <= '0';
+      h_out_t_enable   <= '0';
+      h_out_l_enable   <= '0';
+      a_out_t_enable   <= '0';
+      a_out_l_enable   <= '0';
+      i_out_t_enable   <= '0';
+      i_out_l_enable   <= '0';
+      s_out_t_enable   <= '0';
+      s_out_l_enable   <= '0';
+      w_out_l_enable   <= '0';
+      w_out_x_enable   <= '0';
+      k_out_l_enable   <= '0';
+      k_out_i_enable   <= '0';
+      k_out_k_enable   <= '0';
+      d_out_l_enable   <= '0';
+      d_out_i_enable   <= '0';
+      d_out_m_enable   <= '0';
+      u_out_l_enable   <= '0';
+      u_out_p_enable   <= '0';
+      v_out_l_enable   <= '0';
+      v_out_s_enable   <= '0';
+      b_out_l_enable   <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_t <= to_integer(unsigned(size_t_in));
+            len_x <= to_integer(unsigned(size_x_in));
+            len_w <= to_integer(unsigned(size_w_in));
+            len_l <= to_integer(unsigned(size_l_in));
+            len_r <= to_integer(unsigned(size_r_in));
+            len_s <= to_integer(unsigned(size_s_in));
+            len_m <= to_integer(unsigned(size_m_in));
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
@@ -389,58 +399,59 @@ begin
             idx_s <= 0;
             idx_t <= 0;
             idx_x <= 0;
-            if (to_integer(unsigned(SIZE_T_IN)) = 0 or to_integer(unsigned(SIZE_X_IN)) = 0 or to_integer(unsigned(SIZE_W_IN)) = 0 or to_integer(unsigned(SIZE_L_IN)) = 0 or to_integer(unsigned(SIZE_R_IN)) = 0 or to_integer(unsigned(SIZE_S_IN)) = 0 or to_integer(unsigned(SIZE_M_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_t_in)) = 0 or to_integer(unsigned(size_x_in)) = 0 or to_integer(unsigned(size_w_in)) = 0 or to_integer(unsigned(size_l_in)) = 0 or to_integer(unsigned(size_r_in)) = 0 or to_integer(unsigned(size_s_in)) = 0 or to_integer(unsigned(size_m_in)) = 0) then
+              ready <= '1';
             else
-              count_x <= 0;
-              pos_x_1 <= 0;
-              X_OUT_T_ENABLE <= '1';
-              X_OUT_X_ENABLE <= '1';
-              count_r <= 0;
-              pos_r_1 <= 0;
-              pos_r_2 <= 0;
-              R_OUT_T_ENABLE <= '1';
-              R_OUT_I_ENABLE <= '1';
-              R_OUT_K_ENABLE <= '1';
-              count_rho <= 0;
-              pos_rho_1 <= 0;
-              pos_rho_2 <= 0;
-              RHO_OUT_T_ENABLE <= '1';
-              RHO_OUT_I_ENABLE <= '1';
-              RHO_OUT_M_ENABLE <= '1';
-              count_xi <= 0;
-              pos_xi_1 <= 0;
-              XI_OUT_T_ENABLE <= '1';
-              XI_OUT_S_ENABLE <= '1';
-              count_h <= 0;
-              pos_h_1 <= 0;
-              H_OUT_T_ENABLE <= '1';
-              H_OUT_L_ENABLE <= '1';
-              count_a <= 0;
-              pos_a_1 <= 0;
-              A_OUT_T_ENABLE <= '1';
-              A_OUT_L_ENABLE <= '1';
-              count_i <= 0;
-              pos_i_1 <= 0;
-              I_OUT_T_ENABLE <= '1';
-              I_OUT_L_ENABLE <= '1';
-              count_s <= 0;
-              pos_s_1 <= 0;
-              S_OUT_T_ENABLE <= '1';
-              S_OUT_L_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_x          <= 0;
+              pos_x_1          <= 0;
+              x_out_t_enable   <= '1';
+              x_out_x_enable   <= '1';
+              count_r          <= 0;
+              pos_r_1          <= 0;
+              pos_r_2          <= 0;
+              r_out_t_enable   <= '1';
+              r_out_i_enable   <= '1';
+              r_out_k_enable   <= '1';
+              count_rho        <= 0;
+              pos_rho_1        <= 0;
+              pos_rho_2        <= 0;
+              rho_out_t_enable <= '1';
+              rho_out_i_enable <= '1';
+              rho_out_m_enable <= '1';
+              count_xi         <= 0;
+              pos_xi_1         <= 0;
+              xi_out_t_enable  <= '1';
+              xi_out_s_enable  <= '1';
+              count_h          <= 0;
+              pos_h_1          <= 0;
+              h_out_t_enable   <= '1';
+              h_out_l_enable   <= '1';
+              count_a          <= 0;
+              pos_a_1          <= 0;
+              a_out_t_enable   <= '1';
+              a_out_l_enable   <= '1';
+              count_i          <= 0;
+              pos_i_1          <= 0;
+              i_out_t_enable   <= '1';
+              i_out_l_enable   <= '1';
+              count_s          <= 0;
+              pos_s_1          <= 0;
+              s_out_t_enable   <= '1';
+              s_out_l_enable   <= '1';
+              current_state    <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_x < len_t*len_x and X_IN_X_ENABLE = '1' and (X_IN_T_ENABLE = '1' or pos_x_1 /= 0)) then
-            x_buf(count_x) <= X_IN;
-            count_x <= count_x + 1;
-            if (count_x + 1 < len_t*len_x) then
+        when STATE_INPUT =>
+
+          if (count_x < len_t * len_x and x_in_x_enable = '1' and (x_in_t_enable = '1' or pos_x_1 /= 0)) then
+            x_buf(count_x) <= x_in;
+            count_x        <= count_x + 1;
+            if (count_x + 1 < len_t * len_x) then
               if (pos_x_1 + 1 = len_x) then
-                X_OUT_T_ENABLE <= '1';
+                x_out_t_enable <= '1';
               end if;
-              X_OUT_X_ENABLE <= '1';
+              x_out_x_enable <= '1';
             end if;
             if (pos_x_1 + 1 = len_x) then
               pos_x_1 <= 0;
@@ -448,17 +459,17 @@ begin
               pos_x_1 <= pos_x_1 + 1;
             end if;
           end if;
-          if (count_r < len_t*len_r*len_w and R_IN_K_ENABLE = '1' and (R_IN_T_ENABLE = '1' or pos_r_1 /= 0 or pos_r_2 /= 0) and (R_IN_I_ENABLE = '1' or pos_r_2 /= 0)) then
-            r_buf(count_r) <= R_IN;
-            count_r <= count_r + 1;
-            if (count_r + 1 < len_t*len_r*len_w) then
+          if (count_r < len_t * len_r * len_w and r_in_k_enable = '1' and (r_in_t_enable = '1' or pos_r_1 /= 0 or pos_r_2 /= 0) and (r_in_i_enable = '1' or pos_r_2 /= 0)) then
+            r_buf(count_r) <= r_in;
+            count_r        <= count_r + 1;
+            if (count_r + 1 < len_t * len_r * len_w) then
               if (pos_r_1 + 1 = len_r and pos_r_2 + 1 = len_w) then
-                R_OUT_T_ENABLE <= '1';
+                r_out_t_enable <= '1';
               end if;
               if (pos_r_2 + 1 = len_w) then
-                R_OUT_I_ENABLE <= '1';
+                r_out_i_enable <= '1';
               end if;
-              R_OUT_K_ENABLE <= '1';
+              r_out_k_enable <= '1';
             end if;
             if (pos_r_2 + 1 = len_w) then
               pos_r_2 <= 0;
@@ -471,17 +482,17 @@ begin
               pos_r_2 <= pos_r_2 + 1;
             end if;
           end if;
-          if (count_rho < len_t*len_r*len_m and RHO_IN_M_ENABLE = '1' and (RHO_IN_T_ENABLE = '1' or pos_rho_1 /= 0 or pos_rho_2 /= 0) and (RHO_IN_I_ENABLE = '1' or pos_rho_2 /= 0)) then
-            rho_buf(count_rho) <= RHO_IN;
-            count_rho <= count_rho + 1;
-            if (count_rho + 1 < len_t*len_r*len_m) then
+          if (count_rho < len_t * len_r * len_m and rho_in_m_enable = '1' and (rho_in_t_enable = '1' or pos_rho_1 /= 0 or pos_rho_2 /= 0) and (rho_in_i_enable = '1' or pos_rho_2 /= 0)) then
+            rho_buf(count_rho) <= rho_in;
+            count_rho          <= count_rho + 1;
+            if (count_rho + 1 < len_t * len_r * len_m) then
               if (pos_rho_1 + 1 = len_r and pos_rho_2 + 1 = len_m) then
-                RHO_OUT_T_ENABLE <= '1';
+                rho_out_t_enable <= '1';
               end if;
               if (pos_rho_2 + 1 = len_m) then
-                RHO_OUT_I_ENABLE <= '1';
+                rho_out_i_enable <= '1';
               end if;
-              RHO_OUT_M_ENABLE <= '1';
+              rho_out_m_enable <= '1';
             end if;
             if (pos_rho_2 + 1 = len_m) then
               pos_rho_2 <= 0;
@@ -494,14 +505,14 @@ begin
               pos_rho_2 <= pos_rho_2 + 1;
             end if;
           end if;
-          if (count_xi < len_t*len_s and XI_IN_S_ENABLE = '1' and (XI_IN_T_ENABLE = '1' or pos_xi_1 /= 0)) then
-            xi_buf(count_xi) <= XI_IN;
-            count_xi <= count_xi + 1;
-            if (count_xi + 1 < len_t*len_s) then
+          if (count_xi < len_t * len_s and xi_in_s_enable = '1' and (xi_in_t_enable = '1' or pos_xi_1 /= 0)) then
+            xi_buf(count_xi) <= xi_in;
+            count_xi         <= count_xi + 1;
+            if (count_xi + 1 < len_t * len_s) then
               if (pos_xi_1 + 1 = len_s) then
-                XI_OUT_T_ENABLE <= '1';
+                xi_out_t_enable <= '1';
               end if;
-              XI_OUT_S_ENABLE <= '1';
+              xi_out_s_enable <= '1';
             end if;
             if (pos_xi_1 + 1 = len_s) then
               pos_xi_1 <= 0;
@@ -509,14 +520,14 @@ begin
               pos_xi_1 <= pos_xi_1 + 1;
             end if;
           end if;
-          if (count_h < len_t*len_l and H_IN_L_ENABLE = '1' and (H_IN_T_ENABLE = '1' or pos_h_1 /= 0)) then
-            h_buf(count_h) <= H_IN;
-            count_h <= count_h + 1;
-            if (count_h + 1 < len_t*len_l) then
+          if (count_h < len_t * len_l and h_in_l_enable = '1' and (h_in_t_enable = '1' or pos_h_1 /= 0)) then
+            h_buf(count_h) <= h_in;
+            count_h        <= count_h + 1;
+            if (count_h + 1 < len_t * len_l) then
               if (pos_h_1 + 1 = len_l) then
-                H_OUT_T_ENABLE <= '1';
+                h_out_t_enable <= '1';
               end if;
-              H_OUT_L_ENABLE <= '1';
+              h_out_l_enable <= '1';
             end if;
             if (pos_h_1 + 1 = len_l) then
               pos_h_1 <= 0;
@@ -524,14 +535,14 @@ begin
               pos_h_1 <= pos_h_1 + 1;
             end if;
           end if;
-          if (count_a < len_t*len_l and A_IN_L_ENABLE = '1' and (A_IN_T_ENABLE = '1' or pos_a_1 /= 0)) then
-            a_buf(count_a) <= A_IN;
-            count_a <= count_a + 1;
-            if (count_a + 1 < len_t*len_l) then
+          if (count_a < len_t * len_l and a_in_l_enable = '1' and (a_in_t_enable = '1' or pos_a_1 /= 0)) then
+            a_buf(count_a) <= a_in;
+            count_a        <= count_a + 1;
+            if (count_a + 1 < len_t * len_l) then
               if (pos_a_1 + 1 = len_l) then
-                A_OUT_T_ENABLE <= '1';
+                a_out_t_enable <= '1';
               end if;
-              A_OUT_L_ENABLE <= '1';
+              a_out_l_enable <= '1';
             end if;
             if (pos_a_1 + 1 = len_l) then
               pos_a_1 <= 0;
@@ -539,14 +550,14 @@ begin
               pos_a_1 <= pos_a_1 + 1;
             end if;
           end if;
-          if (count_i < len_t*len_l and I_IN_L_ENABLE = '1' and (I_IN_T_ENABLE = '1' or pos_i_1 /= 0)) then
-            i_buf(count_i) <= I_IN;
-            count_i <= count_i + 1;
-            if (count_i + 1 < len_t*len_l) then
+          if (count_i < len_t * len_l and i_in_l_enable = '1' and (i_in_t_enable = '1' or pos_i_1 /= 0)) then
+            i_buf(count_i) <= i_in;
+            count_i        <= count_i + 1;
+            if (count_i + 1 < len_t * len_l) then
               if (pos_i_1 + 1 = len_l) then
-                I_OUT_T_ENABLE <= '1';
+                i_out_t_enable <= '1';
               end if;
-              I_OUT_L_ENABLE <= '1';
+              i_out_l_enable <= '1';
             end if;
             if (pos_i_1 + 1 = len_l) then
               pos_i_1 <= 0;
@@ -554,14 +565,14 @@ begin
               pos_i_1 <= pos_i_1 + 1;
             end if;
           end if;
-          if (count_s < len_t*len_l and S_IN_L_ENABLE = '1' and (S_IN_T_ENABLE = '1' or pos_s_1 /= 0)) then
-            s_buf(count_s) <= S_IN;
-            count_s <= count_s + 1;
-            if (count_s + 1 < len_t*len_l) then
+          if (count_s < len_t * len_l and s_in_l_enable = '1' and (s_in_t_enable = '1' or pos_s_1 /= 0)) then
+            s_buf(count_s) <= s_in;
+            count_s        <= count_s + 1;
+            if (count_s + 1 < len_t * len_l) then
               if (pos_s_1 + 1 = len_l) then
-                S_OUT_T_ENABLE <= '1';
+                s_out_t_enable <= '1';
               end if;
-              S_OUT_L_ENABLE <= '1';
+              s_out_l_enable <= '1';
             end if;
             if (pos_s_1 + 1 = len_l) then
               pos_s_1 <= 0;
@@ -569,243 +580,290 @@ begin
               pos_s_1 <= pos_s_1 + 1;
             end if;
           end if;
-          if (count_x = len_t*len_x and count_r = len_t*len_r*len_w and count_rho = len_t*len_r*len_m and count_xi = len_t*len_s and count_h = len_t*len_l and count_a = len_t*len_l and count_i = len_t*len_l and count_s = len_t*len_l) then
-            state <= DERIVATIVE_DIFFERENCE_STATE;
+          if (count_x = len_t * len_x and count_r = len_t * len_r * len_w and count_rho = len_t * len_r * len_m and count_xi = len_t * len_s and count_h = len_t * len_l and count_a = len_t * len_l and count_i = len_t * len_l and count_s = len_t * len_l) then
+            current_state <= STATE_DERIVATIVE_DIFFERENCE;
           end if;
 
-        when DERIVATIVE_DIFFERENCE_STATE =>
+        when STATE_DERIVATIVE_DIFFERENCE =>
+
           if (idx_t = 0) then
             change <= ZERO_DATA;
           else
-            change <= fp_sub(s_buf((idx_t*len_l + idx_l)), s_buf(((idx_t - 1)*len_l + idx_l)));
+            change <= fp_sub(s_buf((idx_t * len_l + idx_l)), s_buf(((idx_t - 1) * len_l + idx_l)));
           end if;
-          state <= DERIVATIVE_GATE_STATE;
+          current_state <= STATE_DERIVATIVE_GATE;
 
-        when DERIVATIVE_GATE_STATE =>
+        when STATE_DERIVATIVE_GATE =>
+
           if (idx_t = 0) then
-            delta_buf((idx_t*len_l + idx_l)) <= ZERO_DATA;
+            delta_buf((idx_t * len_l + idx_l)) <= ZERO_DATA;
           else
-            delta_buf((idx_t*len_l + idx_l)) <= fp_mul(fp_mul(fp_mul(change, a_buf((idx_t*len_l + idx_l))), i_buf((idx_t*len_l + idx_l))), fp_sub(ONE_DATA, i_buf((idx_t*len_l + idx_l))));
+            delta_buf((idx_t * len_l + idx_l)) <= fp_mul(fp_mul(fp_mul(change, a_buf((idx_t * len_l + idx_l))), i_buf((idx_t * len_l + idx_l))), fp_sub(ONE_DATA, i_buf((idx_t * len_l + idx_l))));
           end if;
           if (idx_l + 1 = len_l) then
             idx_l <= 0;
             if (idx_t + 1 = len_t) then
-              idx_t <= 0;
-              state <= WEIGHT_START_STATE;
+              idx_t         <= 0;
+              current_state <= STATE_WEIGHT_START;
             else
-              idx_t <= idx_t + 1;
-              state <= DERIVATIVE_DIFFERENCE_STATE;
+              idx_t         <= idx_t + 1;
+              current_state <= STATE_DERIVATIVE_DIFFERENCE;
             end if;
           else
-            idx_l <= idx_l + 1;
-            state <= DERIVATIVE_DIFFERENCE_STATE;
+            idx_l         <= idx_l + 1;
+            current_state <= STATE_DERIVATIVE_DIFFERENCE;
           end if;
 
-        when WEIGHT_START_STATE =>
-          acc_weight <= ZERO_DATA;
-          state <= WEIGHT_SUM_STATE;
+        when STATE_WEIGHT_START =>
 
-        when WEIGHT_SUM_STATE =>
+          acc_weight    <= ZERO_DATA;
+          current_state <= STATE_WEIGHT_SUM;
+
+        when STATE_WEIGHT_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, fp_mul(delta_buf((sample*len_l + idx_l)), x_buf((sample*len_x + idx_x))));
-          end loop;
-          acc_weight <= total;
-          state <= WEIGHT_STORE_STATE;
 
-        when WEIGHT_STORE_STATE =>
-          W_OUT <= acc_weight;
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, fp_mul(delta_buf((sample * len_l + idx_l)), x_buf((sample * len_x + idx_x))));
+
+          end loop;
+
+          acc_weight    <= total;
+          current_state <= STATE_WEIGHT_STORE;
+
+        when STATE_WEIGHT_STORE =>
+
+          w_out <= acc_weight;
           if (idx_x = 0) then
-            W_OUT_L_ENABLE <= '1';
+            w_out_l_enable <= '1';
           end if;
-          W_OUT_X_ENABLE <= '1';
+          w_out_x_enable <= '1';
           if (idx_x + 1 = len_x) then
             idx_x <= 0;
             if (idx_l + 1 = len_l) then
-              idx_l <= 0;
-              state <= READ_START_STATE;
+              idx_l         <= 0;
+              current_state <= STATE_READ_START;
             else
-              idx_l <= idx_l + 1;
-              state <= WEIGHT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_WEIGHT_START;
             end if;
           else
-            idx_x <= idx_x + 1;
-            state <= WEIGHT_START_STATE;
+            idx_x         <= idx_x + 1;
+            current_state <= STATE_WEIGHT_START;
           end if;
 
-        when READ_START_STATE =>
-          acc_read <= ZERO_DATA;
-          state <= READ_SUM_STATE;
+        when STATE_READ_START =>
 
-        when READ_SUM_STATE =>
+          acc_read      <= ZERO_DATA;
+          current_state <= STATE_READ_SUM;
+
+        when STATE_READ_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, fp_mul(delta_buf((sample*len_l + idx_l)), r_buf(((sample*len_r + idx_i)*len_w + idx_k))));
-          end loop;
-          acc_read <= total;
-          state <= READ_STORE_STATE;
 
-        when READ_STORE_STATE =>
-          K_OUT <= acc_read;
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, fp_mul(delta_buf((sample * len_l + idx_l)), r_buf(((sample * len_r + idx_i) * len_w + idx_k))));
+
+          end loop;
+
+          acc_read      <= total;
+          current_state <= STATE_READ_STORE;
+
+        when STATE_READ_STORE =>
+
+          k_out <= acc_read;
           if (idx_i = 0 and idx_k = 0) then
-            K_OUT_L_ENABLE <= '1';
+            k_out_l_enable <= '1';
           end if;
           if (idx_k = 0) then
-            K_OUT_I_ENABLE <= '1';
+            k_out_i_enable <= '1';
           end if;
-          K_OUT_K_ENABLE <= '1';
+          k_out_k_enable <= '1';
           if (idx_k + 1 = len_w) then
             idx_k <= 0;
             if (idx_i + 1 = len_r) then
               idx_i <= 0;
               if (idx_l + 1 = len_l) then
-                idx_l <= 0;
-                state <= INTERFACE_START_STATE;
+                idx_l         <= 0;
+                current_state <= STATE_INTERFACE_START;
               else
-                idx_l <= idx_l + 1;
-                state <= READ_START_STATE;
+                idx_l         <= idx_l + 1;
+                current_state <= STATE_READ_START;
               end if;
             else
-              idx_i <= idx_i + 1;
-              state <= READ_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_READ_START;
             end if;
           else
-            idx_k <= idx_k + 1;
-            state <= READ_START_STATE;
+            idx_k         <= idx_k + 1;
+            current_state <= STATE_READ_START;
           end if;
 
-        when INTERFACE_START_STATE =>
+        when STATE_INTERFACE_START =>
+
           acc_interface <= ZERO_DATA;
-          state <= INTERFACE_SUM_STATE;
+          current_state <= STATE_INTERFACE_SUM;
 
-        when INTERFACE_SUM_STATE =>
+        when STATE_INTERFACE_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, fp_mul(delta_buf((sample*len_l + idx_l)), rho_buf(((sample*len_r + idx_i)*len_m + idx_m))));
-          end loop;
-          acc_interface <= total;
-          state <= INTERFACE_STORE_STATE;
 
-        when INTERFACE_STORE_STATE =>
-          D_OUT <= acc_interface;
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, fp_mul(delta_buf((sample * len_l + idx_l)), rho_buf(((sample * len_r + idx_i) * len_m + idx_m))));
+
+          end loop;
+
+          acc_interface <= total;
+          current_state <= STATE_INTERFACE_STORE;
+
+        when STATE_INTERFACE_STORE =>
+
+          d_out <= acc_interface;
           if (idx_i = 0 and idx_m = 0) then
-            D_OUT_L_ENABLE <= '1';
+            d_out_l_enable <= '1';
           end if;
           if (idx_m = 0) then
-            D_OUT_I_ENABLE <= '1';
+            d_out_i_enable <= '1';
           end if;
-          D_OUT_M_ENABLE <= '1';
+          d_out_m_enable <= '1';
           if (idx_m + 1 = len_m) then
             idx_m <= 0;
             if (idx_i + 1 = len_r) then
               idx_i <= 0;
               if (idx_l + 1 = len_l) then
-                idx_l <= 0;
-                state <= CONTEXT_START_STATE;
+                idx_l         <= 0;
+                current_state <= STATE_CONTEXT_START;
               else
-                idx_l <= idx_l + 1;
-                state <= INTERFACE_START_STATE;
+                idx_l         <= idx_l + 1;
+                current_state <= STATE_INTERFACE_START;
               end if;
             else
-              idx_i <= idx_i + 1;
-              state <= INTERFACE_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_INTERFACE_START;
             end if;
           else
-            idx_m <= idx_m + 1;
-            state <= INTERFACE_START_STATE;
+            idx_m         <= idx_m + 1;
+            current_state <= STATE_INTERFACE_START;
           end if;
 
-        when CONTEXT_START_STATE =>
-          acc_context <= ZERO_DATA;
-          state <= CONTEXT_SUM_STATE;
+        when STATE_CONTEXT_START =>
 
-        when CONTEXT_SUM_STATE =>
+          acc_context   <= ZERO_DATA;
+          current_state <= STATE_CONTEXT_SUM;
+
+        when STATE_CONTEXT_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, fp_mul(delta_buf((sample*len_l + idx_l)), xi_buf((sample*len_s + idx_s))));
-          end loop;
-          acc_context <= total;
-          state <= CONTEXT_STORE_STATE;
 
-        when CONTEXT_STORE_STATE =>
-          V_OUT <= acc_context;
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, fp_mul(delta_buf((sample * len_l + idx_l)), xi_buf((sample * len_s + idx_s))));
+
+          end loop;
+
+          acc_context   <= total;
+          current_state <= STATE_CONTEXT_STORE;
+
+        when STATE_CONTEXT_STORE =>
+
+          v_out <= acc_context;
           if (idx_s = 0) then
-            V_OUT_L_ENABLE <= '1';
+            v_out_l_enable <= '1';
           end if;
-          V_OUT_S_ENABLE <= '1';
+          v_out_s_enable <= '1';
           if (idx_s + 1 = len_s) then
             idx_s <= 0;
             if (idx_l + 1 = len_l) then
-              idx_l <= 0;
-              state <= BIAS_START_STATE;
+              idx_l         <= 0;
+              current_state <= STATE_BIAS_START;
             else
-              idx_l <= idx_l + 1;
-              state <= CONTEXT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_CONTEXT_START;
             end if;
           else
-            idx_s <= idx_s + 1;
-            state <= CONTEXT_START_STATE;
+            idx_s         <= idx_s + 1;
+            current_state <= STATE_CONTEXT_START;
           end if;
 
-        when BIAS_START_STATE =>
-          acc_bias <= ZERO_DATA;
-          state <= BIAS_SUM_STATE;
+        when STATE_BIAS_START =>
 
-        when BIAS_SUM_STATE =>
+          acc_bias      <= ZERO_DATA;
+          current_state <= STATE_BIAS_SUM;
+
+        when STATE_BIAS_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, delta_buf((sample*len_l + idx_l)));
-          end loop;
-          acc_bias <= total;
-          state <= BIAS_STORE_STATE;
 
-        when BIAS_STORE_STATE =>
-          B_OUT <= acc_bias;
-          B_OUT_L_ENABLE <= '1';
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, delta_buf((sample * len_l + idx_l)));
+
+          end loop;
+
+          acc_bias      <= total;
+          current_state <= STATE_BIAS_STORE;
+
+        when STATE_BIAS_STORE =>
+
+          b_out          <= acc_bias;
+          b_out_l_enable <= '1';
           if (idx_l + 1 = len_l) then
-            idx_l <= 0;
-            state <= RECURRENT_START_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_RECURRENT_START;
           else
-            idx_l <= idx_l + 1;
-            state <= BIAS_START_STATE;
+            idx_l         <= idx_l + 1;
+            current_state <= STATE_BIAS_START;
           end if;
 
-        when RECURRENT_START_STATE =>
+        when STATE_RECURRENT_START =>
+
           acc_recurrent <= ZERO_DATA;
-          state <= RECURRENT_SUM_STATE;
+          current_state <= STATE_RECURRENT_SUM;
 
-        when RECURRENT_SUM_STATE =>
+        when STATE_RECURRENT_SUM =>
+
           total := ZERO_DATA;
-          for sample in 1 to len_t-1 loop
-            total := fp_add(total, fp_mul(delta_buf((sample*len_l + idx_l)), h_buf(((sample - 1)*len_l + idx_p))));
-          end loop;
-          acc_recurrent <= total;
-          state <= RECURRENT_STORE_STATE;
 
-        when RECURRENT_STORE_STATE =>
-          U_OUT <= acc_recurrent;
+          for sample in 1 to len_t - 1 loop
+
+            total := fp_add(total, fp_mul(delta_buf((sample * len_l + idx_l)), h_buf(((sample - 1) * len_l + idx_p))));
+
+          end loop;
+
+          acc_recurrent <= total;
+          current_state <= STATE_RECURRENT_STORE;
+
+        when STATE_RECURRENT_STORE =>
+
+          u_out <= acc_recurrent;
           if (idx_p = 0) then
-            U_OUT_L_ENABLE <= '1';
+            u_out_l_enable <= '1';
           end if;
-          U_OUT_P_ENABLE <= '1';
+          u_out_p_enable <= '1';
           if (idx_p + 1 = len_l) then
             idx_p <= 0;
             if (idx_l + 1 = len_l) then
-              idx_l <= 0;
-              state <= STARTER_STATE;
-              READY <= '1';
+              idx_l         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= '1';
             else
-              idx_l <= idx_l + 1;
-              state <= RECURRENT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_RECURRENT_START;
             end if;
           else
-            idx_p <= idx_p + 1;
-            state <= RECURRENT_START_STATE;
+            idx_p         <= idx_p + 1;
+            current_state <= STATE_RECURRENT_START;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture model_input_trainer_architecture;

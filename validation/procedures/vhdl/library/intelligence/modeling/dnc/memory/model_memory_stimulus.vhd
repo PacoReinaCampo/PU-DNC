@@ -39,11 +39,12 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_math_pkg.all;
+  use work.model_memory_pkg.all;
 
-use work.model_math_pkg.all;
-use work.model_memory_pkg.all;
+-- Sequence memory inputs and observe completion under the selected test controls.
 
 entity model_memory_stimulus is
   generic (
@@ -51,122 +52,137 @@ entity model_memory_stimulus is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-    );
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
+  );
   port (
-    -- GLOBAL
-    CLK : out std_logic;
-    RST : out std_logic;
+    -- Clock and reset for the test fixture.
+    clk : out   std_logic;
+    rst : out   std_logic;
 
     -- FORWARD WEIGHTING
-    -- CONTROL
-    DNC_MEMORY_FORWARD_WEIGHTING_START : out std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_READY : in  std_logic;
+    -- Launch and completion handshake for DNC memory forward weighting.
+    dnc_memory_forward_weighting_start : out   std_logic;
+    dnc_memory_forward_weighting_ready : in    std_logic;
 
-    DNC_MEMORY_FORWARD_WEIGHTING_L_IN_G_ENABLE : out std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_L_IN_J_ENABLE : out std_logic;
+    -- Qualify input samples on the G stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_l_in_g_enable : out   std_logic;
+    dnc_memory_forward_weighting_l_in_j_enable : out   std_logic;
 
-    DNC_MEMORY_FORWARD_WEIGHTING_L_OUT_G_ENABLE : in std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_L_OUT_J_ENABLE : in std_logic;
+    -- Qualify output samples on the G stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_l_out_g_enable : in    std_logic;
+    dnc_memory_forward_weighting_l_out_j_enable : in    std_logic;
 
-    DNC_MEMORY_FORWARD_WEIGHTING_W_IN_I_ENABLE : out std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_W_IN_J_ENABLE : out std_logic;
+    -- Qualify input samples on the W stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_w_in_i_enable : out   std_logic;
+    dnc_memory_forward_weighting_w_in_j_enable : out   std_logic;
 
-    DNC_MEMORY_FORWARD_WEIGHTING_W_OUT_I_ENABLE : in std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_W_OUT_J_ENABLE : in std_logic;
+    -- Qualify output samples on the W stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_w_out_i_enable : in    std_logic;
+    dnc_memory_forward_weighting_w_out_j_enable : in    std_logic;
 
-    DNC_MEMORY_FORWARD_WEIGHTING_F_OUT_I_ENABLE : in std_logic;
-    DNC_MEMORY_FORWARD_WEIGHTING_F_OUT_J_ENABLE : in std_logic;
+    -- Qualify output samples on the F stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_f_out_i_enable : in    std_logic;
+    dnc_memory_forward_weighting_f_out_j_enable : in    std_logic;
 
-    -- DATA
-    DNC_MEMORY_FORWARD_WEIGHTING_SIZE_R_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_MEMORY_FORWARD_WEIGHTING_SIZE_N_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for DNC memory forward weighting r.
+    dnc_memory_forward_weighting_size_r_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_memory_forward_weighting_size_n_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    DNC_MEMORY_FORWARD_WEIGHTING_L_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the L stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_l_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_MEMORY_FORWARD_WEIGHTING_W_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the W stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_w_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_MEMORY_FORWARD_WEIGHTING_F_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Output samples on the F stream for DNC memory forward weighting.
+    dnc_memory_forward_weighting_f_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
     -- SORT VECTOR
-    -- CONTROL
-    DNC_MEMORY_SORT_VECTOR_START : out std_logic;
-    DNC_MEMORY_SORT_VECTOR_READY : in  std_logic;
+    -- Launch and completion handshake for DNC memory sort vector.
+    dnc_memory_sort_vector_start : out   std_logic;
+    dnc_memory_sort_vector_ready : in    std_logic;
 
-    DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE : out std_logic;  -- for j in 0 to N-1
+    dnc_memory_sort_vector_u_in_enable : out   std_logic; -- for j in 0 to N-1
 
-    DNC_MEMORY_SORT_VECTOR_U_OUT_ENABLE : in std_logic;  -- for j in 0 to N-1
+    dnc_memory_sort_vector_u_out_enable : in    std_logic; -- for j in 0 to N-1
 
-    DNC_MEMORY_SORT_VECTOR_PHI_OUT_ENABLE : in std_logic;  -- for j in 0 to N-1
+    dnc_memory_sort_vector_phi_out_enable : in    std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    DNC_MEMORY_SORT_VECTOR_SIZE_N_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for DNC memory sort vector n.
+    dnc_memory_sort_vector_size_n_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    DNC_MEMORY_SORT_VECTOR_U_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the U stream for DNC memory sort vector.
+    dnc_memory_sort_vector_u_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_MEMORY_SORT_VECTOR_PHI_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Output samples on the PHI stream for DNC memory sort vector.
+    dnc_memory_sort_vector_phi_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
     -- ADDRESSING
-    -- CONTROL
-    DNC_MEMORY_START : out std_logic;
-    DNC_MEMORY_READY : in  std_logic;
+    -- Launch and completion handshake for DNC memory.
+    dnc_memory_start : out   std_logic;
+    dnc_memory_ready : in    std_logic;
 
-    DNC_MEMORY_K_READ_IN_I_ENABLE : out std_logic;  -- for i out 0 to R-1
-    DNC_MEMORY_K_READ_IN_K_ENABLE : out std_logic;  -- for k out 0 to W-1
+    dnc_memory_k_read_in_i_enable : out   std_logic; -- for i out 0 to R-1
+    dnc_memory_k_read_in_k_enable : out   std_logic; -- for k out 0 to W-1
 
-    DNC_MEMORY_K_READ_OUT_I_ENABLE : in std_logic;  -- for i out 0 to R-1
-    DNC_MEMORY_K_READ_OUT_K_ENABLE : in std_logic;  -- for k out 0 to W-1
+    dnc_memory_k_read_out_i_enable : in    std_logic; -- for i out 0 to R-1
+    dnc_memory_k_read_out_k_enable : in    std_logic; -- for k out 0 to W-1
 
-    DNC_MEMORY_BETA_READ_IN_ENABLE : out std_logic;  -- for i out 0 to R-1
+    dnc_memory_beta_read_in_enable : out   std_logic; -- for i out 0 to R-1
 
-    DNC_MEMORY_BETA_READ_OUT_ENABLE : in std_logic;  -- for i out 0 to R-1
+    dnc_memory_beta_read_out_enable : in    std_logic; -- for i out 0 to R-1
 
-    DNC_MEMORY_F_READ_IN_ENABLE : out std_logic;  -- for i out 0 to R-1
+    dnc_memory_f_read_in_enable : out   std_logic; -- for i out 0 to R-1
 
-    DNC_MEMORY_F_READ_OUT_ENABLE : in std_logic;  -- for i out 0 to R-1
+    dnc_memory_f_read_out_enable : in    std_logic; -- for i out 0 to R-1
 
-    DNC_MEMORY_PI_READ_IN_I_ENABLE : out std_logic;  -- for i out 0 to R-1
-    DNC_MEMORY_PI_READ_IN_P_ENABLE : out std_logic;  -- for i out 0 to 2
+    dnc_memory_pi_read_in_i_enable : out   std_logic; -- for i out 0 to R-1
+    dnc_memory_pi_read_in_p_enable : out   std_logic; -- for i out 0 to 2
 
-    DNC_MEMORY_PI_READ_OUT_I_ENABLE : in std_logic;  -- for i out 0 to R-1
-    DNC_MEMORY_PI_READ_OUT_P_ENABLE : in std_logic;  -- for i out 0 to 2
+    dnc_memory_pi_read_out_i_enable : in    std_logic; -- for i out 0 to R-1
+    dnc_memory_pi_read_out_p_enable : in    std_logic; -- for i out 0 to 2
 
-    DNC_MEMORY_K_WRITE_IN_K_ENABLE : out std_logic;  -- for k out 0 to W-1
-    DNC_MEMORY_E_WRITE_IN_K_ENABLE : out std_logic;  -- for k out 0 to W-1
-    DNC_MEMORY_V_WRITE_IN_K_ENABLE : out std_logic;  -- for k out 0 to W-1
+    dnc_memory_k_write_in_k_enable : out   std_logic; -- for k out 0 to W-1
+    dnc_memory_e_write_in_k_enable : out   std_logic; -- for k out 0 to W-1
+    dnc_memory_v_write_in_k_enable : out   std_logic; -- for k out 0 to W-1
 
-    DNC_MEMORY_K_WRITE_OUT_K_ENABLE : in std_logic;  -- for k out 0 to W-1
-    DNC_MEMORY_E_WRITE_OUT_K_ENABLE : in std_logic;  -- for k out 0 to W-1
-    DNC_MEMORY_V_WRITE_OUT_K_ENABLE : in std_logic;  -- for k out 0 to W-1
+    dnc_memory_k_write_out_k_enable : in    std_logic; -- for k out 0 to W-1
+    dnc_memory_e_write_out_k_enable : in    std_logic; -- for k out 0 to W-1
+    dnc_memory_v_write_out_k_enable : in    std_logic; -- for k out 0 to W-1
 
-    DNC_MEMORY_R_OUT_I_ENABLE : in std_logic;  -- for i out 0 to R-1
-    DNC_MEMORY_R_OUT_K_ENABLE : in std_logic;  -- for k out 0 to W-1
+    dnc_memory_r_out_i_enable : in    std_logic; -- for i out 0 to R-1
+    dnc_memory_r_out_k_enable : in    std_logic; -- for k out 0 to W-1
 
-    -- DATA
-    DNC_MEMORY_SIZE_R_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_MEMORY_SIZE_N_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_MEMORY_SIZE_W_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for DNC memory r.
+    dnc_memory_size_r_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_memory_size_n_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_memory_size_w_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    DNC_MEMORY_K_READ_IN    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_BETA_READ_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_F_READ_IN    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_PI_READ_IN   : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the READ stream for DNC memory k.
+    dnc_memory_k_read_in    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_beta_read_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_f_read_in    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_pi_read_in   : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_MEMORY_K_WRITE_IN    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_BETA_WRITE_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_E_WRITE_IN    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_V_WRITE_IN    : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_GA_WRITE_IN   : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_MEMORY_GW_WRITE_IN   : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the WRITE stream for DNC memory k.
+    dnc_memory_k_write_in    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_beta_write_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_e_write_in    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_v_write_in    : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_ga_write_in   : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_memory_gw_write_in   : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_MEMORY_R_OUT : in std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Output samples on the R stream for DNC memory.
+    dnc_memory_r_out : in    std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_memory_stimulus;
+
+-- Drive the configured cases and sequence the input streams.
 
 architecture model_memory_stimulus_architecture of model_memory_stimulus is
 
@@ -178,40 +194,46 @@ architecture model_memory_stimulus_architecture of model_memory_stimulus is
   -- Constants
   ------------------------------------------------------------------------------
 
+  -- Clock cycle duration for the stimulus generator.
   constant PERIOD : time := 10 ns;
 
+  -- Timing intervals for reset and stimulus generation.
   constant WAITING : time := 50 ns;
   constant WORKING : time := 1 ms;
 
-  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
-  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
-  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
-  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
+  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
+  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
+  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
 
-  constant ZERO_DATA  : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
-  constant ONE_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
-  constant TWO_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
-  constant THREE_DATA : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_DATA  : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
+  constant ONE_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
+  constant TWO_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
+  constant THREE_DATA : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
 
-  constant FULL  : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '1');
-  constant EMPTY : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Full-width stimulus pattern.
+  constant FULL  : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '1');
+  constant EMPTY : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
-  constant EULER : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Bit pattern for the base of natural logarithms.
+  constant EULER : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- LOOP
-  signal index_i_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_j_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_k_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Track stream positions across operand dimensions.
+  signal index_i_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_j_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_k_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  -- GLOBAL
+  -- Clock and reset for the test fixture.
   signal clk_int : std_logic;
   signal rst_int : std_logic;
 
-  -- CONTROL
+  -- Internal launch pulse shared by the enabled tests.
   signal start_int : std_logic;
 
 begin
@@ -221,32 +243,37 @@ begin
   ------------------------------------------------------------------------------
 
   -- clk generation
-  clk_process : process
+  p_clock : process
   begin
+
     clk_int <= '1';
-    wait for PERIOD/2;
+    wait for PERIOD / 2;
 
     clk_int <= '0';
-    wait for PERIOD/2;
-  end process;
+    wait for PERIOD / 2;
 
-  CLK <= clk_int;
+  end process p_clock;
+
+  clk <= clk_int;
 
   -- rst generation
-  rst_process : process
+  p_reset : process
   begin
+
     rst_int <= '0';
     wait for WAITING;
 
     rst_int <= '1';
     wait for WORKING;
-  end process;
 
-  RST <= rst_int;
+  end process p_reset;
+
+  rst <= rst_int;
 
   -- start generation
-  start_process : process
+  p_start : process
   begin
+
     start_int <= '0';
     wait for WAITING;
 
@@ -255,125 +282,130 @@ begin
 
     start_int <= '0';
     wait for WORKING;
-  end process;
+
+  end process p_start;
 
   -- FUNCTIONALITY
-  DNC_MEMORY_SORT_VECTOR_START <= start_int;
+  dnc_memory_sort_vector_start <= start_int;
 
   ------------------------------------------------------------------------------
   -- STIMULUS
   ------------------------------------------------------------------------------
 
-  main_test : process
+  -- Run the enabled cases and advance the operand streams.
+  p_main_test : process
   begin
 
     if (STIMULUS_DNC_MEMORY_SORT_VECTOR_TEST) then
-
       -------------------------------------------------------------------
       MONITOR_TEST <= "STIMULUS_DNC_MEMORY_SORT_VECTOR_TEST    ";
       -------------------------------------------------------------------
 
       -- DATA
-      DNC_MEMORY_SORT_VECTOR_SIZE_N_IN <= THREE_CONTROL;
+      dnc_memory_sort_vector_size_n_in <= THREE_CONTROL;
 
       if (STIMULUS_DNC_MEMORY_SORT_VECTOR_CASE_0) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_DNC_MEMORY_SORT_VECTOR_CASE 0  ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        DNC_MEMORY_SORT_VECTOR_U_IN <= ZERO_DATA;
+        dnc_memory_sort_vector_u_in <= ZERO_DATA;
 
         -- LOOP
         index_i_loop <= ZERO_CONTROL;
 
         SORT_VECTOR_FIRST_RUN : loop
-          if (DNC_MEMORY_SORT_VECTOR_U_OUT_ENABLE = '1' and (unsigned(index_i_loop) = unsigned(DNC_MEMORY_SORT_VECTOR_SIZE_N_IN)-unsigned(ONE_CONTROL))) then
+
+          if (dnc_memory_sort_vector_u_out_enable = '1' and (unsigned(index_i_loop) = unsigned(dnc_memory_sort_vector_size_n_in) - unsigned(ONE_CONTROL))) then
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '1';
+            dnc_memory_sort_vector_u_in_enable <= '1';
 
             -- DATA
-            DNC_MEMORY_SORT_VECTOR_U_IN <= VECTOR_SAMPLE_A(to_integer(unsigned(index_i_loop)));
+            dnc_memory_sort_vector_u_in <= VECTOR_SAMPLE_A(to_integer(unsigned(index_i_loop)));
 
             -- LOOP
             index_i_loop <= ZERO_CONTROL;
-          elsif ((DNC_MEMORY_SORT_VECTOR_U_OUT_ENABLE = '1' or DNC_MEMORY_SORT_VECTOR_START = '1') and (unsigned(index_i_loop) < unsigned(DNC_MEMORY_SORT_VECTOR_SIZE_N_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((dnc_memory_sort_vector_u_out_enable = '1' or dnc_memory_sort_vector_start = '1') and (unsigned(index_i_loop) < unsigned(dnc_memory_sort_vector_size_n_in) - unsigned(ONE_CONTROL))) then
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '1';
+            dnc_memory_sort_vector_u_in_enable <= '1';
 
             -- DATA
-            DNC_MEMORY_SORT_VECTOR_U_IN <= VECTOR_SAMPLE_A(to_integer(unsigned(index_i_loop)));
+            dnc_memory_sort_vector_u_in <= VECTOR_SAMPLE_A(to_integer(unsigned(index_i_loop)));
 
             -- LOOP
             index_i_loop <= std_logic_vector(unsigned(index_i_loop) + unsigned(ONE_CONTROL));
           else
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '0';
+            dnc_memory_sort_vector_u_in_enable <= '0';
           end if;
 
           -- GLOBAL
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit SORT_VECTOR_FIRST_RUN when DNC_MEMORY_SORT_VECTOR_READY = '1';
+          exit SORT_VECTOR_FIRST_RUN when dnc_memory_sort_vector_ready = '1';
+
         end loop SORT_VECTOR_FIRST_RUN;
+
       end if;
 
       if (STIMULUS_DNC_MEMORY_SORT_VECTOR_CASE_1) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_DNC_MEMORY_SORT_VECTOR_CASE 1  ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        DNC_MEMORY_SORT_VECTOR_U_IN <= ZERO_DATA;
+        dnc_memory_sort_vector_u_in <= ZERO_DATA;
 
         -- LOOP
         index_i_loop <= ZERO_CONTROL;
 
         SORT_VECTOR_SECOND_RUN : loop
-          if (DNC_MEMORY_SORT_VECTOR_U_OUT_ENABLE = '1' and (unsigned(index_i_loop) = unsigned(DNC_MEMORY_SORT_VECTOR_SIZE_N_IN)-unsigned(ONE_CONTROL))) then
+
+          if (dnc_memory_sort_vector_u_out_enable = '1' and (unsigned(index_i_loop) = unsigned(dnc_memory_sort_vector_size_n_in) - unsigned(ONE_CONTROL))) then
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '1';
+            dnc_memory_sort_vector_u_in_enable <= '1';
 
             -- DATA
-            DNC_MEMORY_SORT_VECTOR_U_IN <= VECTOR_SAMPLE_B(to_integer(unsigned(index_i_loop)));
+            dnc_memory_sort_vector_u_in <= VECTOR_SAMPLE_B(to_integer(unsigned(index_i_loop)));
 
             -- LOOP
             index_i_loop <= ZERO_CONTROL;
-          elsif ((DNC_MEMORY_SORT_VECTOR_U_OUT_ENABLE = '1' or DNC_MEMORY_SORT_VECTOR_START = '1') and (unsigned(index_i_loop) < unsigned(DNC_MEMORY_SORT_VECTOR_SIZE_N_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((dnc_memory_sort_vector_u_out_enable = '1' or dnc_memory_sort_vector_start = '1') and (unsigned(index_i_loop) < unsigned(dnc_memory_sort_vector_size_n_in) - unsigned(ONE_CONTROL))) then
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '1';
+            dnc_memory_sort_vector_u_in_enable <= '1';
 
             -- DATA
-            DNC_MEMORY_SORT_VECTOR_U_IN <= VECTOR_SAMPLE_B(to_integer(unsigned(index_i_loop)));
+            dnc_memory_sort_vector_u_in <= VECTOR_SAMPLE_B(to_integer(unsigned(index_i_loop)));
 
             -- LOOP
             index_i_loop <= std_logic_vector(unsigned(index_i_loop) + unsigned(ONE_CONTROL));
           else
             -- CONTROL
-            DNC_MEMORY_SORT_VECTOR_U_IN_ENABLE <= '0';
+            dnc_memory_sort_vector_u_in_enable <= '0';
           end if;
 
           -- GLOBAL
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit SORT_VECTOR_SECOND_RUN when DNC_MEMORY_SORT_VECTOR_READY = '1';
+          exit SORT_VECTOR_SECOND_RUN when dnc_memory_sort_vector_ready = '1';
+
         end loop SORT_VECTOR_SECOND_RUN;
+
       end if;
 
       wait for WORKING;
-
     end if;
 
-    assert false
+    -- Use the final assertion to stop the stimulus sequence.
+    a_end_of_test : assert false
       report "END OF TEST"
       severity failure;
 
-  end process main_test;
+  end process p_main_test;
 
-end architecture;
+end architecture model_memory_stimulus_architecture;

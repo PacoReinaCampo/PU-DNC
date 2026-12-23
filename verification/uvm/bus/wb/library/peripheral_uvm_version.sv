@@ -1,2 +1,3 @@
+// Publish the bus verification kit version and release date to UVM clients.
 `define PERIPHERAL_UVM_KIT_VERSION "1.0ea"
 `define PERIPHERAL_UVM_KIT_DATE "2010-04-30"

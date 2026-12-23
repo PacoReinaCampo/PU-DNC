@@ -7,24 +7,28 @@
 // CLASS: peripheral_uvm_example_testbench
 ////////////////////////////////////////////////////////////////////////////////
 
+// Define the peripheral uvm example testbench transaction behavior for the bus test.
 class peripheral_uvm_example_testbench extends uvm_env;
 
   // Provide implementations of virtual methods such as get_type_name and create
   `uvm_component_utils(peripheral_uvm_example_testbench)
 
   // peripheral_uvm environment
-  peripheral_uvm_environment        ubus0;
+  peripheral_uvm_environment ubus0;
 
   // Scoreboard to check the memory operation of the slave.
   peripheral_uvm_example_scoreboard scoreboard0;
 
   // new
-  function new(string name, uvm_component parent = null);
+  function new(string name,  // Instance name registered with UVM.
+               input uvm_component parent = null);
     super.new(name, parent);
   endfunction : new
 
   // build_phase
-  virtual function void build_phase(uvm_phase phase);
+  virtual function void build_phase(  // Construct and configure the components for this phase.
+    // UVM phase controlling this callback.
+    uvm_phase phase);
     super.build_phase(phase);
     uvm_config_db#(int)::set(this, "ubus0", "num_masters", 1);
     uvm_config_db#(int)::set(this, "ubus0", "num_slaves", 1);

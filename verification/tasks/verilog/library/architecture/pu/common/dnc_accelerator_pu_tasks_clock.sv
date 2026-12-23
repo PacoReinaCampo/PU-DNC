@@ -1,11 +1,17 @@
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
-module dnc_accelerator_pu_tasks_clock (input wire finished, output bit clk);
-  initial begin
+// Generate clock transitions until the driver signals completion.
+module dnc_accelerator_pu_tasks_clock (
+  // Stop the clock once all responses have been checked.
+  input  wire finished,
+  output bit  clk
+);
+  // Reset the interface and check the response to each request.
+  initial begin : p_check_vectors
     clk = 0;
     while (!finished) begin
       #5 clk = ~clk;
       if ($time > 5000000) $fatal(1, "Architecture test timed out");
     end
   end
-endmodule
+endmodule : dnc_accelerator_pu_tasks_clock

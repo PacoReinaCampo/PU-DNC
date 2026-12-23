@@ -1,9 +1,12 @@
+// Respond to memory transfers for the bus verification environment.
 module peripheral_design #(
   parameter MEMORY_SIZE = 256  // Memory Size
 ) (
-  input  wire        mclk,
-  input  wire        rst,
+  // Clock and controls for the peripheral interface.
+  input wire mclk,
+  input wire rst,
 
+  // Byte write enables for memory updates.
   input  wire [ 1:0] wen,
   input  wire        cen,
   input  wire [15:0] addr,
@@ -13,16 +16,19 @@ module peripheral_design #(
 
   // RAM Memory
 
-  reg  [7:0] memory [0:(MEMORY_SIZE/2)-1];
+  reg [7:0] memory[0:(MEMORY_SIZE/2)-1];
 
-  reg  [15:0] ram_address_register;
+  // Retain the address for the registered memory access.
+  reg [15:0] ram_address_register;
 
+  // Read data returned by the memory.
   wire [7:0] memory_value = memory[addr];
 
-  always @(posedge mclk) begin
+  // Register the address used for the next memory access.
+  always @(posedge mclk) begin : p_update_ram_address_register
     if (~rst) begin
       memory[addr] <= 0;
-    end else if (~cen & addr < (MEMORY_SIZE/2)) begin
+    end else if (~cen & addr < (MEMORY_SIZE / 2)) begin
       if (wen == 2'b00) begin
         memory[addr] <= din;
       end else if (wen == 2'b01) begin
@@ -37,4 +43,4 @@ module peripheral_design #(
 
   assign dout = memory[ram_address_register];
 
-endmodule
+endmodule : peripheral_design

@@ -6,29 +6,29 @@ add wave -noupdate -divider {=========================================}
 add wave -noupdate -divider {ACCELERATOR VECTOR TRAINER DIFFERENTIATION TEST}
 add wave -noupdate -divider {=========================================}
 
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/CLK
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/RST
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/clk
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/rst
 
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/START
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/start
 
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/SIZE_T_IN
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/SIZE_L_IN
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/size_t_in
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/size_l_in
 
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/X_IN_T_ENABLE
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/x_in_t_enable
 add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/index_t_x_in_loop
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/X_IN_L_ENABLE
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/x_in_l_enable
 add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/index_l_x_in_loop
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/X_IN
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/x_in
 add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/data_x_in_enable_int
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/X_OUT_T_ENABLE
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/X_OUT_L_ENABLE
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/x_out_t_enable
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/x_out_l_enable
 
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/READY
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/Y_OUT_T_ENABLE
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/ready
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/y_out_t_enable
 add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/index_t_y_out_loop
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/Y_OUT_L_ENABLE
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/y_out_l_enable
 add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/index_l_y_out_loop
-add wave -noupdate /model_trainer_differentiation_testbench/model_trainer_vector_differentiation_test/trainer_vector_differentiation/Y_OUT
+add wave -noupdate /model_trainer_differentiation_testbench/u_trainer_vector_differentiation/y_out
 
 TreeUpdate [SetDefaultTree]
 WaveRestoreCursors {{Cursor 1} {1042309203 ps} 0} {{Cursor 2} {7446987402 ps} 0}

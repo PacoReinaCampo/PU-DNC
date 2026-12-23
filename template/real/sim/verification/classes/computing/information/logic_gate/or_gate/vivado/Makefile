@@ -48,8 +48,8 @@ build:
 	xvlog -prj system.prj
 
 simulate:
-	xelab testbench
-	xsim -R testbench
+	xelab switch_tb
+	xsim -R switch_tb
 
 clean:
 	rm -rf *.dir *.jou *.log *.pb *.vcd *.wdb .Xil

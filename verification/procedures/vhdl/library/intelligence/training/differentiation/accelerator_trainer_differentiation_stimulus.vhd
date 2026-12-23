@@ -39,13 +39,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_math_vhdl_pkg.all;
+  use work.accelerator_trainer_differentiation_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_math_vhdl_pkg.all;
-
-use work.accelerator_trainer_differentiation_pkg.all;
+-- Sequence trainer differentiation inputs and observe completion under the selected test controls.
 
 entity accelerator_trainer_differentiation_stimulus is
   generic (
@@ -53,71 +53,79 @@ entity accelerator_trainer_differentiation_stimulus is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-    );
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
+  );
   port (
-    -- GLOBAL
-    CLK : out std_logic;
-    RST : out std_logic;
+    -- Clock and reset for the test fixture.
+    clk : out   std_logic;
+    rst : out   std_logic;
 
     -- TRAINER VECTOR DIFFERENTIATION
-    -- CONTROL
-    TRAINER_VECTOR_DIFFERENTIATION_START : out std_logic;
-    TRAINER_VECTOR_DIFFERENTIATION_READY : in  std_logic;
+    -- Launch and completion handshake for trainer vector differentiation.
+    trainer_vector_differentiation_start : out   std_logic;
+    trainer_vector_differentiation_ready : in    std_logic;
 
-    TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE : out std_logic;  -- for t out 0 to T-1
-    TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE : out std_logic;  -- for x out 0 to L-1
+    trainer_vector_differentiation_x_in_t_enable : out   std_logic; -- for t out 0 to T-1
+    trainer_vector_differentiation_x_in_l_enable : out   std_logic; -- for x out 0 to L-1
 
-    TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE : in std_logic;  -- for t out 0 to T-1
-    TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE : in std_logic;  -- for x out 0 to L-1
+    trainer_vector_differentiation_x_out_t_enable : in    std_logic; -- for t out 0 to T-1
+    trainer_vector_differentiation_x_out_l_enable : in    std_logic; -- for x out 0 to L-1
 
-    TRAINER_VECTOR_DIFFERENTIATION_Y_OUT_T_ENABLE : in std_logic;  -- for t out 0 to T-1
-    TRAINER_VECTOR_DIFFERENTIATION_Y_OUT_L_ENABLE : in std_logic;  -- for l out 0 to L-1
+    trainer_vector_differentiation_y_out_t_enable : in    std_logic; -- for t out 0 to T-1
+    trainer_vector_differentiation_y_out_l_enable : in    std_logic; -- for l out 0 to L-1
 
-    -- DATA
-    TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for trainer vector differentiation t.
+    trainer_vector_differentiation_size_t_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    trainer_vector_differentiation_size_l_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    TRAINER_VECTOR_DIFFERENTIATION_LENGTH_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for trainer vector differentiation.
+    trainer_vector_differentiation_length_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    TRAINER_VECTOR_DIFFERENTIATION_X_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the X stream for trainer vector differentiation.
+    trainer_vector_differentiation_x_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    TRAINER_VECTOR_DIFFERENTIATION_Y_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Output samples on the Y stream for trainer vector differentiation.
+    trainer_vector_differentiation_y_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
     -- TRAINER MATRIX DIFFERENTIATION
-    -- CONTROL
-    TRAINER_MATRIX_DIFFERENTIATION_START : out std_logic;
-    TRAINER_MATRIX_DIFFERENTIATION_READY : in  std_logic;
+    -- Launch and completion handshake for trainer matrix differentiation.
+    trainer_matrix_differentiation_start : out   std_logic;
+    trainer_matrix_differentiation_ready : in    std_logic;
 
-    TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE : out std_logic;  -- for t out 0 to T-1
-    TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE : out std_logic;  -- for i out 0 to R-1
-    TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE : out std_logic;  -- for l out 0 to L-1
+    trainer_matrix_differentiation_x_in_t_enable : out   std_logic; -- for t out 0 to T-1
+    trainer_matrix_differentiation_x_in_i_enable : out   std_logic; -- for i out 0 to R-1
+    trainer_matrix_differentiation_x_in_l_enable : out   std_logic; -- for l out 0 to L-1
 
-    TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE : in std_logic;  -- for t out 0 to T-1
-    TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE : in std_logic;  -- for i out 0 to R-1
-    TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE : in std_logic;  -- for l out 0 to L-1
+    trainer_matrix_differentiation_x_out_t_enable : in    std_logic; -- for t out 0 to T-1
+    trainer_matrix_differentiation_x_out_i_enable : in    std_logic; -- for i out 0 to R-1
+    trainer_matrix_differentiation_x_out_l_enable : in    std_logic; -- for l out 0 to L-1
 
-    TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_T_ENABLE : in std_logic;  -- for t out 0 to T-1
-    TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_I_ENABLE : in std_logic;  -- for i out 0 to R-1
-    TRAINER_MATRIX_DIFFERENTIATION_Y_OUT_L_ENABLE : in std_logic;  -- for l out 0 to L-1
+    trainer_matrix_differentiation_y_out_t_enable : in    std_logic; -- for t out 0 to T-1
+    trainer_matrix_differentiation_y_out_i_enable : in    std_logic; -- for i out 0 to R-1
+    trainer_matrix_differentiation_y_out_l_enable : in    std_logic; -- for l out 0 to L-1
 
-    -- DATA
-    TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for trainer matrix differentiation t.
+    trainer_matrix_differentiation_size_t_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    trainer_matrix_differentiation_size_r_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    trainer_matrix_differentiation_size_l_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    TRAINER_MATRIX_DIFFERENTIATION_LENGTH_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for trainer matrix differentiation.
+    trainer_matrix_differentiation_length_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    TRAINER_MATRIX_DIFFERENTIATION_X_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the X stream for trainer matrix differentiation.
+    trainer_matrix_differentiation_x_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    TRAINER_MATRIX_DIFFERENTIATION_Y_OUT : in std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Output samples on the Y stream for trainer matrix differentiation.
+    trainer_matrix_differentiation_y_out : in    std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_trainer_differentiation_stimulus;
+
+-- Drive the configured cases and sequence the input streams.
 
 architecture accelerator_trainer_differentiation_stimulus_architecture of accelerator_trainer_differentiation_stimulus is
 
@@ -129,8 +137,10 @@ architecture accelerator_trainer_differentiation_stimulus_architecture of accele
   -- Constants
   ------------------------------------------------------------------------------
 
+  -- Clock cycle duration for the stimulus generator.
   constant PERIOD : time := 10 ns;
 
+  -- Timing intervals for reset and stimulus generation.
   constant WAITING : time := 50 ns;
   constant WORKING : time := 1 ms;
 
@@ -138,16 +148,16 @@ architecture accelerator_trainer_differentiation_stimulus_architecture of accele
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- LOOP
-  signal index_x_t_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_x_i_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_x_l_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Track stream positions across operand dimensions.
+  signal index_x_t_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_x_i_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_x_l_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  -- GLOBAL
+  -- Clock and reset for the test fixture.
   signal clk_int : std_logic;
   signal rst_int : std_logic;
 
-  -- CONTROL
+  -- Internal launch pulse shared by the enabled tests.
   signal start_int : std_logic;
 
 begin
@@ -157,32 +167,37 @@ begin
   ------------------------------------------------------------------------------
 
   -- clk generation
-  clk_process : process
+  p_clock : process
   begin
+
     clk_int <= '1';
-    wait for PERIOD/2;
+    wait for PERIOD / 2;
 
     clk_int <= '0';
-    wait for PERIOD/2;
-  end process;
+    wait for PERIOD / 2;
 
-  CLK <= clk_int;
+  end process p_clock;
+
+  clk <= clk_int;
 
   -- rst generation
-  rst_process : process
+  p_reset : process
   begin
+
     rst_int <= '0';
     wait for WAITING;
 
     rst_int <= '1';
     wait for WORKING;
-  end process;
 
-  RST <= rst_int;
+  end process p_reset;
+
+  rst <= rst_int;
 
   -- start generation
-  start_process : process
+  p_start : process
   begin
+
     start_int <= '0';
     wait for WAITING;
 
@@ -191,82 +206,83 @@ begin
 
     start_int <= '0';
     wait for WORKING;
-  end process;
+
+  end process p_start;
 
   -- VECTOR-FUNCTIONALITY
-  TRAINER_VECTOR_DIFFERENTIATION_START <= start_int;
+  trainer_vector_differentiation_start <= start_int;
 
   -- MATRIX-FUNCTIONALITY
-  TRAINER_MATRIX_DIFFERENTIATION_START <= start_int;
+  trainer_matrix_differentiation_start <= start_int;
 
   ------------------------------------------------------------------------------
   -- STIMULUS
   ------------------------------------------------------------------------------
 
-  main_test : process
+  -- Run the enabled cases and advance the operand streams.
+  p_main_test : process
   begin
 
     if (STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_TEST) then
-
       -------------------------------------------------------------------
       MONITOR_TEST <= "STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_TEST              ";
       -------------------------------------------------------------------
 
       -- DATA
-      TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN <= FOUR_CONTROL;
-      TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN <= FOUR_CONTROL;
+      trainer_vector_differentiation_size_t_in <= FOUR_CONTROL;
+      trainer_vector_differentiation_size_l_in <= FOUR_CONTROL;
 
-      TRAINER_VECTOR_DIFFERENTIATION_LENGTH_IN <= FOUR_UDATA;
+      trainer_vector_differentiation_length_in <= FOUR_UDATA;
 
       if (STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE_0) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE 0            ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        TRAINER_VECTOR_DIFFERENTIATION_X_IN <= ZERO_DATA;
+        trainer_vector_differentiation_x_in <= ZERO_DATA;
 
         -- LOOP
         index_x_t_loop <= ZERO_CONTROL;
         index_x_l_loop <= ZERO_CONTROL;
 
         TRAINER_VECTOR_DIFFERENTIATION_FIRST_RUN : loop
-          if (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (trainer_vector_differentiation_x_out_t_enable = '1' and trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_vector_differentiation_x_in_t_enable <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_vector_differentiation_x_out_t_enable = '1' and trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
+            trainer_vector_differentiation_x_in_t_enable <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
           else
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '0';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '0';
+            trainer_vector_differentiation_x_in_t_enable <= '0';
+            trainer_vector_differentiation_x_in_l_enable <= '0';
           end if;
 
           -- LOOP
-          if (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          if (trainer_vector_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) = unsigned(trainer_vector_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) < unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_vector_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) < unsigned(trainer_vector_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= std_logic_vector(unsigned(index_x_t_loop) + unsigned(ONE_CONTROL));
             index_x_l_loop <= ZERO_CONTROL;
-          elsif ((TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' or TRAINER_VECTOR_DIFFERENTIATION_START = '1') and (unsigned(index_x_l_loop) < unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((trainer_vector_differentiation_x_out_l_enable = '1' or trainer_vector_differentiation_start = '1') and (unsigned(index_x_l_loop) < unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_l_loop <= std_logic_vector(unsigned(index_x_l_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -274,59 +290,61 @@ begin
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit TRAINER_VECTOR_DIFFERENTIATION_FIRST_RUN when TRAINER_VECTOR_DIFFERENTIATION_READY = '1';
+          exit TRAINER_VECTOR_DIFFERENTIATION_FIRST_RUN when trainer_vector_differentiation_ready = '1';
+
         end loop TRAINER_VECTOR_DIFFERENTIATION_FIRST_RUN;
+
       end if;
 
       if (STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE_1) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_TRAINER_VECTOR_DIFFERENTIATION_CASE 1            ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        TRAINER_VECTOR_DIFFERENTIATION_X_IN <= ZERO_DATA;
+        trainer_vector_differentiation_x_in <= ZERO_DATA;
 
         -- LOOP
         index_x_t_loop <= ZERO_CONTROL;
         index_x_l_loop <= ZERO_CONTROL;
 
         TRAINER_VECTOR_DIFFERENTIATION_SECOND_RUN : loop
-          if (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (trainer_vector_differentiation_x_out_t_enable = '1' and trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_vector_differentiation_x_in_t_enable <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_vector_differentiation_x_out_t_enable = '1' and trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
+            trainer_vector_differentiation_x_in_t_enable <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_vector_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_vector_differentiation_x_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
+            trainer_vector_differentiation_x_in_l_enable <= '1';
           else
             -- CONTROL
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_T_ENABLE <= '0';
-            TRAINER_VECTOR_DIFFERENTIATION_X_IN_L_ENABLE <= '0';
+            trainer_vector_differentiation_x_in_t_enable <= '0';
+            trainer_vector_differentiation_x_in_l_enable <= '0';
           end if;
 
           -- LOOP
-          if (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          if (trainer_vector_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) = unsigned(trainer_vector_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) < unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_vector_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) < unsigned(trainer_vector_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= std_logic_vector(unsigned(index_x_t_loop) + unsigned(ONE_CONTROL));
             index_x_l_loop <= ZERO_CONTROL;
-          elsif ((TRAINER_VECTOR_DIFFERENTIATION_X_OUT_L_ENABLE = '1' or TRAINER_VECTOR_DIFFERENTIATION_START = '1') and (unsigned(index_x_l_loop) < unsigned(TRAINER_VECTOR_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((trainer_vector_differentiation_x_out_l_enable = '1' or trainer_vector_differentiation_start = '1') and (unsigned(index_x_l_loop) < unsigned(trainer_vector_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_l_loop <= std_logic_vector(unsigned(index_x_l_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -334,36 +352,35 @@ begin
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit TRAINER_VECTOR_DIFFERENTIATION_SECOND_RUN when TRAINER_VECTOR_DIFFERENTIATION_READY = '1';
+          exit TRAINER_VECTOR_DIFFERENTIATION_SECOND_RUN when trainer_vector_differentiation_ready = '1';
+
         end loop TRAINER_VECTOR_DIFFERENTIATION_SECOND_RUN;
+
       end if;
 
       wait for WORKING;
-
     end if;
 
     if (STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_TEST) then
-
       -------------------------------------------------------------------
       MONITOR_TEST <= "STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_TEST              ";
       -------------------------------------------------------------------
 
       -- DATA
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN <= FOUR_CONTROL;
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN <= FOUR_CONTROL;
-      TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN <= FOUR_CONTROL;
+      trainer_matrix_differentiation_size_t_in <= FOUR_CONTROL;
+      trainer_matrix_differentiation_size_r_in <= FOUR_CONTROL;
+      trainer_matrix_differentiation_size_l_in <= FOUR_CONTROL;
 
-      TRAINER_MATRIX_DIFFERENTIATION_LENGTH_IN <= FOUR_UDATA;
+      trainer_matrix_differentiation_length_in <= FOUR_UDATA;
 
       if (STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE_0) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE 0            ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        TRAINER_MATRIX_DIFFERENTIATION_X_IN <= ZERO_DATA;
+        trainer_matrix_differentiation_x_in <= ZERO_DATA;
 
         -- LOOP
         index_x_t_loop <= ZERO_CONTROL;
@@ -371,55 +388,56 @@ begin
         index_x_l_loop <= ZERO_CONTROL;
 
         TRAINER_MATRIX_DIFFERENTIATION_FIRST_RUN : loop
-          if (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (trainer_matrix_differentiation_x_out_t_enable = '1' and trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_t_enable <= '1';
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_t_enable = '1' and trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_t_enable <= '1';
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_A(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
           else
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '0';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '0';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '0';
+            trainer_matrix_differentiation_x_in_t_enable <= '0';
+            trainer_matrix_differentiation_x_in_i_enable <= '0';
+            trainer_matrix_differentiation_x_in_l_enable <= '0';
           end if;
 
           -- LOOP
-          if (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          if (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) = unsigned(trainer_matrix_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= ZERO_CONTROL;
             index_x_i_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) < unsigned(trainer_matrix_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= std_logic_vector(unsigned(index_x_t_loop) + unsigned(ONE_CONTROL));
             index_x_i_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_i_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_i_loop) < unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_i_loop <= std_logic_vector(unsigned(index_x_i_loop) + unsigned(ONE_CONTROL));
             index_x_l_loop <= ZERO_CONTROL;
-          elsif ((TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' or TRAINER_MATRIX_DIFFERENTIATION_START = '1') and (unsigned(index_x_l_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((trainer_matrix_differentiation_x_out_l_enable = '1' or trainer_matrix_differentiation_start = '1') and (unsigned(index_x_l_loop) < unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_l_loop <= std_logic_vector(unsigned(index_x_l_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -427,19 +445,20 @@ begin
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit TRAINER_MATRIX_DIFFERENTIATION_FIRST_RUN when TRAINER_MATRIX_DIFFERENTIATION_READY = '1';
+          exit TRAINER_MATRIX_DIFFERENTIATION_FIRST_RUN when trainer_matrix_differentiation_ready = '1';
+
         end loop TRAINER_MATRIX_DIFFERENTIATION_FIRST_RUN;
+
       end if;
 
       if (STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE_1) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_TRAINER_MATRIX_DIFFERENTIATION_CASE 1            ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        TRAINER_MATRIX_DIFFERENTIATION_X_IN <= ZERO_DATA;
+        trainer_matrix_differentiation_x_in <= ZERO_DATA;
 
         -- LOOP
         index_x_t_loop <= ZERO_CONTROL;
@@ -447,55 +466,56 @@ begin
         index_x_l_loop <= ZERO_CONTROL;
 
         TRAINER_MATRIX_DIFFERENTIATION_SECOND_RUN : loop
-          if (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (trainer_matrix_differentiation_x_out_t_enable = '1' and trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_t_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_T_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_t_enable <= '1';
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_t_enable = '1' and trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_I_ENABLE = '1' and TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_t_enable <= '1';
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_i_enable = '1' and trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '1';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
+            trainer_matrix_differentiation_x_in_i_enable <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and unsigned(index_x_l_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
+            trainer_matrix_differentiation_x_in <= TENSOR_SAMPLE_B(to_integer(unsigned(index_x_t_loop)), to_integer(unsigned(index_x_i_loop)), to_integer(unsigned(index_x_l_loop)));
 
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '1';
+            trainer_matrix_differentiation_x_in_l_enable <= '1';
           else
             -- CONTROL
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_T_ENABLE <= '0';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_I_ENABLE <= '0';
-            TRAINER_MATRIX_DIFFERENTIATION_X_IN_L_ENABLE <= '0';
+            trainer_matrix_differentiation_x_in_t_enable <= '0';
+            trainer_matrix_differentiation_x_in_i_enable <= '0';
+            trainer_matrix_differentiation_x_in_l_enable <= '0';
           end if;
 
           -- LOOP
-          if (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          if (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) = unsigned(trainer_matrix_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= ZERO_CONTROL;
             index_x_i_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_t_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_T_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_t_loop) < unsigned(trainer_matrix_differentiation_size_t_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_i_loop) = unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_t_loop <= std_logic_vector(unsigned(index_x_t_loop) + unsigned(ONE_CONTROL));
             index_x_i_loop <= ZERO_CONTROL;
             index_x_l_loop <= ZERO_CONTROL;
-          elsif (TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' and (unsigned(index_x_i_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif (trainer_matrix_differentiation_x_out_l_enable = '1' and (unsigned(index_x_i_loop) < unsigned(trainer_matrix_differentiation_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_x_l_loop) = unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_i_loop <= std_logic_vector(unsigned(index_x_i_loop) + unsigned(ONE_CONTROL));
             index_x_l_loop <= ZERO_CONTROL;
-          elsif ((TRAINER_MATRIX_DIFFERENTIATION_X_OUT_L_ENABLE = '1' or TRAINER_MATRIX_DIFFERENTIATION_START = '1') and (unsigned(index_x_l_loop) < unsigned(TRAINER_MATRIX_DIFFERENTIATION_SIZE_L_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((trainer_matrix_differentiation_x_out_l_enable = '1' or trainer_matrix_differentiation_start = '1') and (unsigned(index_x_l_loop) < unsigned(trainer_matrix_differentiation_size_l_in) - unsigned(ONE_CONTROL))) then
             index_x_l_loop <= std_logic_vector(unsigned(index_x_l_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -503,18 +523,20 @@ begin
           wait until rising_edge(clk_int);
 
           -- CONTROL
-          exit TRAINER_MATRIX_DIFFERENTIATION_SECOND_RUN when TRAINER_MATRIX_DIFFERENTIATION_READY = '1';
+          exit TRAINER_MATRIX_DIFFERENTIATION_SECOND_RUN when trainer_matrix_differentiation_ready = '1';
+
         end loop TRAINER_MATRIX_DIFFERENTIATION_SECOND_RUN;
+
       end if;
 
       wait for WORKING;
-
     end if;
 
-    assert false
+    -- Use the final assertion to stop the stimulus sequence.
+    a_end_of_test : assert false
       report "END OF TEST"
       severity failure;
 
-  end process main_test;
+  end process p_main_test;
 
-end architecture;
+end architecture accelerator_trainer_differentiation_stimulus_architecture;

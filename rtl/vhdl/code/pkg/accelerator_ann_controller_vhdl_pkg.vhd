@@ -37,888 +37,938 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_math_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_math_vhdl_pkg.all;
-
+-- Define shared ANN controller declarations for the RTL hierarchy.
 package accelerator_ann_controller_vhdl_pkg is
 
-  ------------------------------------------------------------------------------
-  -- Components
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- COMPOMENTS
-  ------------------------------------------------------------------------------
 
   component accelerator_masked_multi_head_attention is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      M_IN_M_ENABLE : in std_logic;     -- for n in 0 to N-1
-      M_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
+      m_in_m_enable : in    std_logic; -- for n in 0 to N-1
+      m_in_n_enable : in    std_logic; -- for n in 0 to N-1
 
-      W_OH_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      W_OH_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      w_oh_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_oh_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Y_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      Y_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      y_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      y_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_H_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_h_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      M_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- M input stream.
+      m_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_oh_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_masked_multi_head_attention;
 
   component accelerator_masked_scaled_dot_product_attention is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      M_IN_M_ENABLE : in std_logic;     -- for n in 0 to N-1
-      M_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
+      m_in_m_enable : in    std_logic; -- for n in 0 to N-1
+      m_in_n_enable : in    std_logic; -- for n in 0 to N-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      U_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      U_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      u_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      u_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      M_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- M input stream.
+      m_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- U result stream.
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_masked_scaled_dot_product_attention;
 
   component accelerator_multi_head_attention is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      W_OH_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      W_OH_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      w_oh_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_oh_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Y_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      Y_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      y_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      y_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_H_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_h_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_oh_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_multi_head_attention;
 
   component accelerator_scaled_dot_product_attention is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      U_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      U_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      u_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      u_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- U result stream.
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_scaled_dot_product_attention;
 
-  ------------------------------------------------------------------------------
   -- INPUTS
-  ------------------------------------------------------------------------------
 
   component accelerator_inputs_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      K_IN_R_ENABLE : in std_logic;     -- for r in 0 to R-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_W_ENABLE : in std_logic;     -- for w in 0 to W-1
+      k_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      D_IN_R_ENABLE : in std_logic;     -- for r in 0 to R-1
-      D_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      D_IN_P_ENABLE : in std_logic;     -- for p in 0 to P-1
+      d_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      d_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      d_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      R_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      R_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      R_IN_R_ENABLE : in std_logic;     -- for r in 0 to R-1
-      R_IN_W_ENABLE : in std_logic;     -- for w in 0 to W-1
+      r_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      r_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      r_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      r_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      XI_IN_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      XI_IN_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      XI_IN_S_ENABLE : in std_logic;    -- for s in 0 to S-1
+      xi_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      xi_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      RHO_IN_L_ENABLE : in std_logic;   -- for l in 0 to L-1
-      RHO_IN_N_ENABLE : in std_logic;   -- for n in 0 to N-1
-      RHO_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      RHO_IN_P_ENABLE : in std_logic;   -- for p in 0 to P-1
+      rho_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      rho_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      rho_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      rho_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      X_OUT_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      X_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      X_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      x_out_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_Q_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_P_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_q_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_p_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- X result stream.
+      x_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_inputs_vector;
 
   component accelerator_keys_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      K_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      K_OUT_K_ENABLE : in std_logic;    -- for k in 0 to K-1
+      k_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      k_out_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- K result stream.
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_keys_vector;
 
   component accelerator_queries_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      Q_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      K_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      K_OUT_K_ENABLE : in std_logic;    -- for k in 0 to K-1
+      k_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      k_out_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with Q.
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- K result stream.
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_queries_vector;
 
   component accelerator_values_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_V_ENABLE : in std_logic;     -- for v in 0 to V-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_v_enable : in    std_logic; -- for v in 0 to V-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      V_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      V_OUT_V_ENABLE : in std_logic;    -- for v in 0 to V-1
+      v_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      v_out_v_enable : in    std_logic; -- for v in 0 to V-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with V.
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- V result stream.
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_values_vector;
 
-  ------------------------------------------------------------------------------
   -- FUNCTIONS
-  ------------------------------------------------------------------------------
 
   component accelerator_layer_norm is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      Z_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      Z_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      z_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      z_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      GAMMA_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      GAMMA_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      gamma_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      gamma_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      BETA_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      BETA_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      beta_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      beta_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      N_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      N_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      n_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      n_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      Z_IN     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      GAMMA_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      BETA_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with Z.
+      z_in     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      gamma_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      beta_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      N_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- N result stream.
+      n_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_layer_norm;
 
   component accelerator_positional_encoding is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      PE_IN_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      PE_IN_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      PE_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      pe_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      pe_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      pe_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Y_OUT_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      Y_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      Y_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      y_out_l_enable : in    std_logic; -- for l in 0 to L-1
+      y_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      y_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      PE_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      pe_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_positional_encoding;
 
-  ------------------------------------------------------------------------------
-  -- CONTROLLER
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- FNN
-  ------------------------------------------------------------------------------
 
   component accelerator_fnn is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
-      W1_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      w1_in_m_enable : in    std_logic; -- for m in 0 to M-1
+      w1_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      B1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      b1_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      W2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
-      W2_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      w2_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w2_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      B2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      b2_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Y_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      y_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      W2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      X_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      w2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      x_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_fnn;
 
-  ------------------------------------------------------------------------------
   -- LSTM
-  ------------------------------------------------------------------------------
 
   component accelerator_lstm is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
-      W1_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      w1_in_m_enable : in    std_logic; -- for m in 0 to M-1
+      w1_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      B1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      b1_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      W2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
-      W2_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      w2_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w2_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      B2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      b2_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Y_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      y_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      W2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      X_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      w2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      x_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_lstm;
 
-  ------------------------------------------------------------------------------
   -- TOP
-  ------------------------------------------------------------------------------
 
   component accelerator_controller is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_I_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      W_I_IN_X_ENABLE : in std_logic;   -- for x in 0 to X-1
+      w_i_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w_i_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      K_I_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      K_I_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      K_I_IN_W_ENABLE : in std_logic;   -- for w in 0 to W-1
+      k_i_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      k_i_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_i_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      V_I_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      V_I_IN_S_ENABLE : in std_logic;   -- for s in 0 to S-1
+      v_i_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_i_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      D_I_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      D_I_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      D_I_IN_P_ENABLE : in std_logic;   -- for p in 0 to P-1
+      d_i_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      d_i_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      d_i_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      X_I_IN_L_ENABLE : in std_logic;   -- for l in 0 to L-1
-      X_I_IN_N_ENABLE : in std_logic;   -- for n in 0 to N-1
-      X_I_IN_X_ENABLE : in std_logic;   -- for x in 0 to X-1
+      x_i_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_i_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_i_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      R_I_IN_L_ENABLE : in std_logic;   -- for l in 0 to L-1
-      R_I_IN_N_ENABLE : in std_logic;   -- for n in 0 to N-1
-      R_I_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      R_I_IN_W_ENABLE : in std_logic;   -- for w in 0 to W-1
+      r_i_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      r_i_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      r_i_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      r_i_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      XI_I_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      XI_I_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      XI_I_IN_S_ENABLE : in std_logic;  -- for s in 0 to S-1
+      xi_i_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      xi_i_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      xi_i_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      RHO_I_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      RHO_I_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      RHO_I_IN_R_ENABLE : in std_logic;  -- for r in 0 to R-1
-      RHO_I_IN_P_ENABLE : in std_logic;  -- for p in 0 to P-1
+      rho_i_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      rho_i_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      rho_i_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      rho_i_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      W_O_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      W_O_IN_X_ENABLE : in std_logic;   -- for x in 0 to X-1
+      w_o_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w_o_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      K_O_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      K_O_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      K_O_IN_W_ENABLE : in std_logic;   -- for w in 0 to W-1
+      k_o_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      k_o_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_o_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      V_O_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      V_O_IN_S_ENABLE : in std_logic;   -- for s in 0 to S-1
+      v_o_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_o_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      D_O_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      D_O_IN_D_ENABLE : in std_logic;   -- for d in 0 to D-1
-      D_O_IN_P_ENABLE : in std_logic;   -- for p in 0 to P-1
+      d_o_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      d_o_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      d_o_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      X_O_IN_L_ENABLE : in std_logic;   -- for l in 0 to L-1
-      X_O_IN_N_ENABLE : in std_logic;   -- for n in 0 to N-1
-      X_O_IN_X_ENABLE : in std_logic;   -- for x in 0 to X-1
+      x_o_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_o_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_o_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      R_O_IN_L_ENABLE : in std_logic;   -- for l in 0 to L-1
-      R_O_IN_N_ENABLE : in std_logic;   -- for n in 0 to N-1
-      R_O_IN_R_ENABLE : in std_logic;   -- for r in 0 to R-1
-      R_O_IN_W_ENABLE : in std_logic;   -- for w in 0 to W-1
+      r_o_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      r_o_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      r_o_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      r_o_in_w_enable : in    std_logic; -- for w in 0 to W-1
 
-      XI_O_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      XI_O_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      XI_O_IN_S_ENABLE : in std_logic;  -- for s in 0 to S-1
+      xi_o_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      xi_o_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      xi_o_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      RHO_O_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      RHO_O_IN_N_ENABLE : in std_logic;  -- for n in 0 to N-1
-      RHO_O_IN_R_ENABLE : in std_logic;  -- for r in 0 to R-1
-      RHO_O_IN_P_ENABLE : in std_logic;  -- for p in 0 to P-1
+      rho_o_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      rho_o_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      rho_o_in_r_enable : in    std_logic; -- for r in 0 to R-1
+      rho_o_in_p_enable : in    std_logic; -- for p in 0 to P-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_H_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_h_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_oh_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Z_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      z_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Z_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Z result stream.
+      z_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_controller;
 
   component accelerator_decoder is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      W_OH_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      W_OH_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      w_oh_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_oh_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      W1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
-      W1_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      w1_in_m_enable : in    std_logic; -- for m in 0 to M-1
+      w1_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      B1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      b1_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      W2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
-      W2_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      w2_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w2_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      B2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      b2_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      X_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      X_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      x_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      x_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Z_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      Z_IN_N_ENABLE : in std_logic;     -- for n in 0 to N-1
-      Z_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
+      z_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      z_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      z_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Z_OUT_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      Z_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      Z_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      z_out_l_enable : in    std_logic; -- for l in 0 to L-1
+      z_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      z_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_H_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_h_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_oh_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B1_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b1_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B2_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b2_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      Z_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      z_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Z_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Z result stream.
+      z_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_decoder;
 
   component accelerator_encoder is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      K_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      K_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      k_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      k_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      Q_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      Q_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      Q_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      q_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      q_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      q_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      V_IN_H_ENABLE : in std_logic;     -- for h in 0 to H-1
-      V_IN_D_ENABLE : in std_logic;     -- for d in 0 to D-1
-      V_IN_K_ENABLE : in std_logic;     -- for k in 0 to K-1
+      v_in_h_enable : in    std_logic; -- for h in 0 to H-1
+      v_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      v_in_k_enable : in    std_logic; -- for k in 0 to K-1
 
-      W_OH_IN_L_ENABLE : in std_logic;  -- for l in 0 to L-1
-      W_OH_IN_D_ENABLE : in std_logic;  -- for d in 0 to D-1
+      w_oh_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_oh_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      W1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
-      W1_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      w1_in_m_enable : in    std_logic; -- for m in 0 to M-1
+      w1_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      B1_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      b1_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      W2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
-      W2_IN_M_ENABLE : in std_logic;    -- for m in 0 to M-1
+      w2_in_d_enable : in    std_logic; -- for d in 0 to D-1
+      w2_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      B2_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      b2_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      PE_IN_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      PE_IN_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      PE_IN_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      pe_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      pe_in_n_enable : in    std_logic; -- for n in 0 to N-1
+      pe_in_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      Z_OUT_L_ENABLE : in std_logic;    -- for l in 0 to L-1
-      Z_OUT_N_ENABLE : in std_logic;    -- for n in 0 to N-1
-      Z_OUT_D_ENABLE : in std_logic;    -- for d in 0 to D-1
+      z_out_l_enable : in    std_logic; -- for l in 0 to L-1
+      z_out_n_enable : in    std_logic; -- for n in 0 to N-1
+      z_out_d_enable : in    std_logic; -- for d in 0 to D-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_D_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_H_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_P_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_d_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_h_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_p_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      K_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      Q_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Input streams starting with K.
+      k_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      q_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_OH_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_oh_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W1_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      B1_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w1_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      b1_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W2_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      B2_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w2_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      b2_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_I_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      K_I_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      V_I_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      D_I_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      k_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      v_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      d_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_I_IN   : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      R_I_IN   : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      XI_I_IN  : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      RHO_I_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Input streams starting with X_I.
+      x_i_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      r_i_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      xi_i_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      rho_i_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_O_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      K_O_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      V_O_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      D_O_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_o_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      k_o_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      v_o_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      d_o_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_O_IN   : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      R_O_IN   : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      XI_O_IN  : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      RHO_O_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Input streams starting with X_O.
+      x_o_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      r_o_in   : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      xi_o_in  : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      rho_o_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      PE_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- PE input stream.
+      pe_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      Z_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Z result stream.
+      z_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component accelerator_encoder;
 
-end accelerator_ann_controller_vhdl_pkg;
+end package accelerator_ann_controller_vhdl_pkg;

@@ -37,13 +37,14 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_math_pkg.all;
+  use work.model_lstm_controller_pkg.all;
+  use work.model_dnc_core_pkg.all;
+  use work.model_top_pkg.all;
 
-use work.model_math_pkg.all;
-use work.model_lstm_controller_pkg.all;
-use work.model_dnc_core_pkg.all;
-use work.model_top_pkg.all;
+-- Connect the top stimulus source to the selected test configurations.
 
 entity model_top_testbench is
   generic (
@@ -51,19 +52,22 @@ entity model_top_testbench is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
     -- FUNCTIONALITY
+    -- Select which operations participate in this test.
     ENABLE_DNC_TOP_TEST   : boolean := false;
     ENABLE_DNC_TOP_CASE_0 : boolean := false;
     ENABLE_DNC_TOP_CASE_1 : boolean := false
-    );
+  );
 end model_top_testbench;
+
+-- Connect the test fixture and check the observed responses.
 
 architecture model_top_testbench_architecture of model_top_testbench is
 
@@ -71,94 +75,117 @@ architecture model_top_testbench_architecture of model_top_testbench is
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
+  -- Clock and reset for the test fixture.
+  signal clk : std_logic;
+  signal rst : std_logic;
 
   -- TOP
-  -- CONTROL
+  -- Launch and completion handshake for top.
   signal start_top : std_logic;
   signal ready_top : std_logic;
 
+  -- Qualify input transfers for the w top path.
   signal w_in_l_enable_top : std_logic;
   signal w_in_x_enable_top : std_logic;
 
+  -- Qualify output transfers for the w top path.
   signal w_out_l_enable_top : std_logic;
   signal w_out_x_enable_top : std_logic;
 
+  -- Qualify input transfers for the top path.
   signal k_in_i_enable_top : std_logic;
   signal k_in_l_enable_top : std_logic;
   signal k_in_k_enable_top : std_logic;
 
+  -- Qualify output transfers for the top path.
   signal k_out_i_enable_top : std_logic;
   signal k_out_l_enable_top : std_logic;
   signal k_out_k_enable_top : std_logic;
 
+  -- Qualify input transfers for the u top path.
   signal u_in_l_enable_top : std_logic;
   signal u_in_p_enable_top : std_logic;
 
+  -- Qualify output transfers for the u top path.
   signal u_out_l_enable_top : std_logic;
   signal u_out_p_enable_top : std_logic;
 
+  -- Qualify input transfers for the v top path.
   signal v_in_l_enable_top : std_logic;
   signal v_in_s_enable_top : std_logic;
 
+  -- Qualify output transfers for the v top path.
   signal v_out_l_enable_top : std_logic;
   signal v_out_s_enable_top : std_logic;
 
+  -- Qualify input transfers for the d top path.
   signal d_in_i_enable_top : std_logic;
   signal d_in_l_enable_top : std_logic;
   signal d_in_m_enable_top : std_logic;
 
+  -- Qualify output transfers for the d top path.
   signal d_out_i_enable_top : std_logic;
   signal d_out_l_enable_top : std_logic;
   signal d_out_m_enable_top : std_logic;
 
+  -- Qualify input transfers for the top path.
   signal b_in_enable_top : std_logic;
 
+  -- Qualify output transfers for the top path.
   signal b_out_enable_top : std_logic;
 
+  -- Qualify input transfers for the x top path.
   signal x_in_enable_top : std_logic;
 
+  -- Qualify output transfers for the x top path.
   signal x_out_enable_top : std_logic;
 
+  -- Qualify input transfers for the p top path.
   signal p_in_i_enable_top : std_logic;
   signal p_in_y_enable_top : std_logic;
   signal p_in_l_enable_top : std_logic;
 
+  -- Qualify output transfers for the p top path.
   signal p_out_i_enable_top : std_logic;
   signal p_out_y_enable_top : std_logic;
   signal p_out_k_enable_top : std_logic;
 
+  -- Qualify input transfers for the q y top path.
   signal q_in_y_enable_top : std_logic;
   signal q_in_l_enable_top : std_logic;
 
+  -- Qualify output transfers for the q y top path.
   signal q_out_y_enable_top : std_logic;
   signal q_out_l_enable_top : std_logic;
 
+  -- Qualify output transfers for the y top path.
   signal y_out_enable_top : std_logic;
 
-  -- DATA
-  signal size_x_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_y_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_l_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_r_in_top : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for x top.
+  signal size_x_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_y_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_l_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_r_in_top : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal w_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal k_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal u_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal d_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal b_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for top transfers.
+  signal w_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal k_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal u_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal v_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal d_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal b_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal x_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for top transfers.
+  signal x_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal p_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal q_in_top : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for top transfers.
+  signal p_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal q_in_top : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal y_out_top : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for top transfers.
+  signal y_out_top : std_logic_vector(DATA_SIZE - 1 downto 0);
 
 begin
 
@@ -166,7 +193,8 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  top_stimulus : model_top_stimulus
+  -- Drive the top stimulus and observe completion.
+  u_top_stimulus : model_top_stimulus
     generic map (
       -- SYSTEM-SIZE
       DATA_SIZE    => DATA_SIZE,
@@ -178,11 +206,11 @@ begin
       W => W,
       L => L,
       R => R
-      )
+    )
     port map (
       -- GLOBAL
-      CLK => CLK,
-      RST => RST,
+      clk => clk,
+      rst => rst,
 
       -- CONTROL
       DNC_TOP_START => start_top,
@@ -267,19 +295,24 @@ begin
       DNC_TOP_Q_IN => q_in_top,
 
       DNC_TOP_Y_OUT => y_out_top
-      );
+    );
 
   -- TOP
-  model_top_test : if (ENABLE_DNC_TOP_TEST) generate
-    top : model_top
+
+  -- Elaborate the model top test only when selected.
+
+  gen_model_top_test : if (ENABLE_DNC_TOP_TEST) generate
+
+    -- Connect the top to the test signals.
+    u_top : model_top
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_top,
@@ -364,7 +397,8 @@ begin
         Q_IN => q_in_top,
 
         Y_OUT => y_out_top
-        );
-  end generate model_top_test;
+      );
+
+  end generate gen_model_top_test;
 
 end model_top_testbench_architecture;

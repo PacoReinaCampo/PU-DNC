@@ -37,17 +37,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Register the nine-bit unsigned sum on rising edges. A high reset clears the result asynchronously.
 module accelerator_design (
+  // Clock and controls for the test interface.
   input clk,
   input rst,
 
+  // Operands used to exercise the adder.
   input [7:0] in1,
   input [7:0] in2,
 
+  // Result returned by the adder.
   output reg [8:0] out
 );
 
-  always @(posedge clk or posedge rst) begin
+  // Capture the output at the active clock edge.
+  always @(posedge clk or posedge rst) begin : p_update_out
     if (rst) begin
       out <= 0;
     end else begin
@@ -55,4 +60,4 @@ module accelerator_design (
     end
   end
 
-endmodule
+endmodule : accelerator_design

@@ -37,11 +37,12 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_fixed_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_fixed_pkg.all;
+-- Connect the fixed stimulus source to the selected test configurations.
 
 entity accelerator_fixed_testbench is
   generic (
@@ -49,22 +50,24 @@ entity accelerator_fixed_testbench is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
     -- SCALAR-FUNCTIONALITY
     ENABLE_ACCELERATOR_SCALAR_FIXED_ADDER_TEST      : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_MULTIPLIER_TEST : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_DIVIDER_TEST    : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_SCALAR_FIXED_ADDER_CASE_0      : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_MULTIPLIER_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_DIVIDER_CASE_0    : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_SCALAR_FIXED_ADDER_CASE_1      : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_MULTIPLIER_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_SCALAR_FIXED_DIVIDER_CASE_1    : boolean := false;
@@ -74,10 +77,12 @@ entity accelerator_fixed_testbench is
     ENABLE_ACCELERATOR_VECTOR_FIXED_MULTIPLIER_TEST : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_FIXED_DIVIDER_TEST    : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_VECTOR_FIXED_ADDER_CASE_0      : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_FIXED_MULTIPLIER_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_FIXED_DIVIDER_CASE_0    : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_VECTOR_FIXED_ADDER_CASE_1      : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_FIXED_MULTIPLIER_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_FIXED_DIVIDER_CASE_1    : boolean := false;
@@ -87,10 +92,12 @@ entity accelerator_fixed_testbench is
     ENABLE_ACCELERATOR_MATRIX_FIXED_MULTIPLIER_TEST : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_FIXED_DIVIDER_TEST    : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_FIXED_ADDER_CASE_0      : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_FIXED_MULTIPLIER_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_FIXED_DIVIDER_CASE_0    : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_FIXED_ADDER_CASE_1      : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_FIXED_MULTIPLIER_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_FIXED_DIVIDER_CASE_1    : boolean := false;
@@ -100,15 +107,19 @@ entity accelerator_fixed_testbench is
     ENABLE_ACCELERATOR_TENSOR_FIXED_MULTIPLIER_TEST : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_FIXED_DIVIDER_TEST    : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_TENSOR_FIXED_ADDER_CASE_0      : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_FIXED_MULTIPLIER_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_FIXED_DIVIDER_CASE_0    : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_TENSOR_FIXED_ADDER_CASE_1      : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_FIXED_MULTIPLIER_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_FIXED_DIVIDER_CASE_1    : boolean := false
-    );
+  );
 end accelerator_fixed_testbench;
+
+-- Connect the test fixture and check the observed responses.
 
 architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testbench is
 
@@ -116,50 +127,54 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
+  -- Clock and reset for the test fixture.
+  signal clk : std_logic;
+  signal rst : std_logic;
 
   ------------------------------------------------------------------------------
   -- SCALAR
   ------------------------------------------------------------------------------
 
   -- SCALAR FIXED ADDER
-  -- CONTROL
+  -- Launch and completion handshake for scalar fixed adder.
   signal start_scalar_fixed_adder : std_logic;
   signal ready_scalar_fixed_adder : std_logic;
 
+  -- Select the operation applied to the operands.
   signal operation_scalar_fixed_adder : std_logic;
 
-  -- DATA
-  signal data_a_in_scalar_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_scalar_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed adder datapath.
+  signal data_a_in_scalar_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_scalar_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_scalar_fixed_adder     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed adder datapath.
+  signal data_out_scalar_fixed_adder     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_scalar_fixed_adder : std_logic;
 
   -- SCALAR FIXED MULTIPLIER
-  -- CONTROL
+  -- Launch and completion handshake for scalar fixed multiplier.
   signal start_scalar_fixed_multiplier : std_logic;
   signal ready_scalar_fixed_multiplier : std_logic;
 
-  -- DATA
-  signal data_a_in_scalar_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_scalar_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed multiplier datapath.
+  signal data_a_in_scalar_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_scalar_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_scalar_fixed_multiplier     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed multiplier datapath.
+  signal data_out_scalar_fixed_multiplier     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_scalar_fixed_multiplier : std_logic;
 
   -- SCALAR FIXED DIVIDER
-  -- CONTROL
+  -- Launch and completion handshake for scalar fixed divider.
   signal start_scalar_fixed_divider : std_logic;
   signal ready_scalar_fixed_divider : std_logic;
 
-  -- DATA
-  signal data_a_in_scalar_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_scalar_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed divider datapath.
+  signal data_a_in_scalar_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_scalar_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_scalar_fixed_divider     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the scalar fixed divider datapath.
+  signal data_out_scalar_fixed_divider     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_scalar_fixed_divider : std_logic;
 
   ------------------------------------------------------------------------------
@@ -167,59 +182,69 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   ------------------------------------------------------------------------------
 
   -- VECTOR FIXED ADDER
-  -- CONTROL
+  -- Launch and completion handshake for vector fixed adder.
   signal start_vector_fixed_adder : std_logic;
   signal ready_vector_fixed_adder : std_logic;
 
+  -- Select the operation applied to the operands.
   signal operation_vector_fixed_adder : std_logic;
 
+  -- Qualify input transfers for the vector fixed adder path.
   signal data_a_in_enable_vector_fixed_adder : std_logic;
   signal data_b_in_enable_vector_fixed_adder : std_logic;
 
+  -- Qualify output transfers for the vector fixed adder path.
   signal data_out_enable_vector_fixed_adder : std_logic;
 
-  -- DATA
-  signal size_in_vector_fixed_adder   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector fixed adder.
+  signal size_in_vector_fixed_adder   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_vector_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_vector_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_fixed_adder     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector fixed adder datapath.
+  signal data_out_vector_fixed_adder     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_vector_fixed_adder : std_logic;
 
   -- VECTOR FIXED MULTIPLIER
-  -- CONTROL
+  -- Launch and completion handshake for vector fixed multiplier.
   signal start_vector_fixed_multiplier : std_logic;
   signal ready_vector_fixed_multiplier : std_logic;
 
+  -- Qualify input transfers for the vector fixed multiplier path.
   signal data_a_in_enable_vector_fixed_multiplier : std_logic;
   signal data_b_in_enable_vector_fixed_multiplier : std_logic;
 
+  -- Qualify output transfers for the vector fixed multiplier path.
   signal data_out_enable_vector_fixed_multiplier : std_logic;
 
-  -- DATA
-  signal size_in_vector_fixed_multiplier   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector fixed multiplier.
+  signal size_in_vector_fixed_multiplier   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_vector_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_vector_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_fixed_multiplier     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector fixed multiplier datapath.
+  signal data_out_vector_fixed_multiplier     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_vector_fixed_multiplier : std_logic;
 
   -- VECTOR FIXED DIVIDER
-  -- CONTROL
+  -- Launch and completion handshake for vector fixed divider.
   signal start_vector_fixed_divider : std_logic;
   signal ready_vector_fixed_divider : std_logic;
 
+  -- Qualify input transfers for the vector fixed divider path.
   signal data_a_in_enable_vector_fixed_divider : std_logic;
   signal data_b_in_enable_vector_fixed_divider : std_logic;
 
+  -- Qualify output transfers for the vector fixed divider path.
   signal data_out_enable_vector_fixed_divider : std_logic;
 
-  -- DATA
-  signal size_in_vector_fixed_divider   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector fixed divider.
+  signal size_in_vector_fixed_divider   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_vector_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_vector_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_fixed_divider     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector fixed divider datapath.
+  signal data_out_vector_fixed_divider     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_vector_fixed_divider : std_logic;
 
   ------------------------------------------------------------------------------
@@ -227,71 +252,81 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   ------------------------------------------------------------------------------
 
   -- MATRIX FIXED ADDER
-  -- CONTROL
+  -- Launch and completion handshake for matrix fixed adder.
   signal start_matrix_fixed_adder : std_logic;
   signal ready_matrix_fixed_adder : std_logic;
 
+  -- Select the operation applied to the operands.
   signal operation_matrix_fixed_adder : std_logic;
 
+  -- Qualify input transfers for the matrix fixed adder path.
   signal data_a_in_i_enable_matrix_fixed_adder : std_logic;
   signal data_a_in_j_enable_matrix_fixed_adder : std_logic;
   signal data_b_in_i_enable_matrix_fixed_adder : std_logic;
   signal data_b_in_j_enable_matrix_fixed_adder : std_logic;
 
+  -- Qualify output transfers for the matrix fixed adder path.
   signal data_out_i_enable_matrix_fixed_adder : std_logic;
   signal data_out_j_enable_matrix_fixed_adder : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_fixed_adder : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_fixed_adder : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix fixed adder.
+  signal size_i_in_matrix_fixed_adder : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_fixed_adder : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_fixed_adder     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix fixed adder datapath.
+  signal data_out_matrix_fixed_adder     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_matrix_fixed_adder : std_logic;
 
   -- MATRIX FIXED MULTIPLIER
-  -- CONTROL
+  -- Launch and completion handshake for matrix fixed multiplier.
   signal start_matrix_fixed_multiplier : std_logic;
   signal ready_matrix_fixed_multiplier : std_logic;
 
+  -- Qualify input transfers for the matrix fixed multiplier path.
   signal data_a_in_i_enable_matrix_fixed_multiplier : std_logic;
   signal data_a_in_j_enable_matrix_fixed_multiplier : std_logic;
   signal data_b_in_i_enable_matrix_fixed_multiplier : std_logic;
   signal data_b_in_j_enable_matrix_fixed_multiplier : std_logic;
 
+  -- Qualify output transfers for the matrix fixed multiplier path.
   signal data_out_i_enable_matrix_fixed_multiplier : std_logic;
   signal data_out_j_enable_matrix_fixed_multiplier : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_fixed_multiplier : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_fixed_multiplier : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix fixed multiplier.
+  signal size_i_in_matrix_fixed_multiplier : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_fixed_multiplier : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_fixed_multiplier     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix fixed multiplier datapath.
+  signal data_out_matrix_fixed_multiplier     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_matrix_fixed_multiplier : std_logic;
 
   -- MATRIX FIXED DIVIDER
-  -- CONTROL
+  -- Launch and completion handshake for matrix fixed divider.
   signal start_matrix_fixed_divider : std_logic;
   signal ready_matrix_fixed_divider : std_logic;
 
+  -- Qualify input transfers for the matrix fixed divider path.
   signal data_a_in_i_enable_matrix_fixed_divider : std_logic;
   signal data_a_in_j_enable_matrix_fixed_divider : std_logic;
   signal data_b_in_i_enable_matrix_fixed_divider : std_logic;
   signal data_b_in_j_enable_matrix_fixed_divider : std_logic;
 
+  -- Qualify output transfers for the matrix fixed divider path.
   signal data_out_i_enable_matrix_fixed_divider : std_logic;
   signal data_out_j_enable_matrix_fixed_divider : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_fixed_divider : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_fixed_divider : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix fixed divider.
+  signal size_i_in_matrix_fixed_divider : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_fixed_divider : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_fixed_divider     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix fixed divider datapath.
+  signal data_out_matrix_fixed_divider     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_matrix_fixed_divider : std_logic;
 
   ------------------------------------------------------------------------------
@@ -299,12 +334,14 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   ------------------------------------------------------------------------------
 
   -- TENSOR FIXED ADDER
-  -- CONTROL
+  -- Launch and completion handshake for tensor fixed adder.
   signal start_tensor_fixed_adder : std_logic;
   signal ready_tensor_fixed_adder : std_logic;
 
+  -- Select the operation applied to the operands.
   signal operation_tensor_fixed_adder : std_logic;
 
+  -- Qualify input transfers for the tensor fixed adder path.
   signal data_a_in_i_enable_tensor_fixed_adder : std_logic;
   signal data_a_in_j_enable_tensor_fixed_adder : std_logic;
   signal data_a_in_k_enable_tensor_fixed_adder : std_logic;
@@ -312,25 +349,28 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   signal data_b_in_j_enable_tensor_fixed_adder : std_logic;
   signal data_b_in_k_enable_tensor_fixed_adder : std_logic;
 
+  -- Qualify output transfers for the tensor fixed adder path.
   signal data_out_i_enable_tensor_fixed_adder : std_logic;
   signal data_out_j_enable_tensor_fixed_adder : std_logic;
   signal data_out_k_enable_tensor_fixed_adder : std_logic;
 
-  -- DATA
-  signal size_i_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_k_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_fixed_adder : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor fixed adder.
+  signal size_i_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_k_in_tensor_fixed_adder : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_fixed_adder : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_fixed_adder     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor fixed adder datapath.
+  signal data_out_tensor_fixed_adder     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_tensor_fixed_adder : std_logic;
 
   -- TENSOR FIXED MULTIPLIER
-  -- CONTROL
+  -- Launch and completion handshake for tensor fixed multiplier.
   signal start_tensor_fixed_multiplier : std_logic;
   signal ready_tensor_fixed_multiplier : std_logic;
 
+  -- Qualify input transfers for the tensor fixed multiplier path.
   signal data_a_in_i_enable_tensor_fixed_multiplier : std_logic;
   signal data_a_in_j_enable_tensor_fixed_multiplier : std_logic;
   signal data_a_in_k_enable_tensor_fixed_multiplier : std_logic;
@@ -338,25 +378,28 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   signal data_b_in_j_enable_tensor_fixed_multiplier : std_logic;
   signal data_b_in_k_enable_tensor_fixed_multiplier : std_logic;
 
+  -- Qualify output transfers for the tensor fixed multiplier path.
   signal data_out_i_enable_tensor_fixed_multiplier : std_logic;
   signal data_out_j_enable_tensor_fixed_multiplier : std_logic;
   signal data_out_k_enable_tensor_fixed_multiplier : std_logic;
 
-  -- DATA
-  signal size_i_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_k_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_fixed_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor fixed multiplier.
+  signal size_i_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_k_in_tensor_fixed_multiplier : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_fixed_multiplier : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_fixed_multiplier     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor fixed multiplier datapath.
+  signal data_out_tensor_fixed_multiplier     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_tensor_fixed_multiplier : std_logic;
 
   -- TENSOR FIXED DIVIDER
-  -- CONTROL
+  -- Launch and completion handshake for tensor fixed divider.
   signal start_tensor_fixed_divider : std_logic;
   signal ready_tensor_fixed_divider : std_logic;
 
+  -- Qualify input transfers for the tensor fixed divider path.
   signal data_a_in_i_enable_tensor_fixed_divider : std_logic;
   signal data_a_in_j_enable_tensor_fixed_divider : std_logic;
   signal data_a_in_k_enable_tensor_fixed_divider : std_logic;
@@ -364,18 +407,20 @@ architecture accelerator_fixed_testbench_architecture of accelerator_fixed_testb
   signal data_b_in_j_enable_tensor_fixed_divider : std_logic;
   signal data_b_in_k_enable_tensor_fixed_divider : std_logic;
 
+  -- Qualify output transfers for the tensor fixed divider path.
   signal data_out_i_enable_tensor_fixed_divider : std_logic;
   signal data_out_j_enable_tensor_fixed_divider : std_logic;
   signal data_out_k_enable_tensor_fixed_divider : std_logic;
 
-  -- DATA
-  signal size_i_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_k_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_fixed_divider : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor fixed divider.
+  signal size_i_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_k_in_tensor_fixed_divider : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_fixed_divider : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_fixed_divider     : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor fixed divider datapath.
+  signal data_out_tensor_fixed_divider     : std_logic_vector(DATA_SIZE - 1 downto 0);
   signal overflow_out_tensor_fixed_divider : std_logic;
 
 begin
@@ -384,7 +429,8 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  fixed_stimulus : accelerator_fixed_stimulus
+  -- Drive the fixed stimulus and observe completion.
+  u_fixed_stimulus : accelerator_fixed_stimulus
     generic map (
       -- SYSTEM-SIZE
       DATA_SIZE    => DATA_SIZE,
@@ -396,11 +442,11 @@ begin
       W => W,
       L => L,
       R => R
-      )
+    )
     port map (
       -- GLOBAL
-      CLK => CLK,
-      RST => RST,
+      clk => clk,
+      rst => rst,
 
       ------------------------------------------------------------------------------
       -- STIMULUS SCALAR FIXED
@@ -650,23 +696,26 @@ begin
 
       TENSOR_FIXED_DIVIDER_DATA_OUT     => data_out_tensor_fixed_divider,
       TENSOR_FIXED_DIVIDER_OVERFLOW_OUT => overflow_out_tensor_fixed_divider
-      );
+    );
 
   ------------------------------------------------------------------------------
   -- SCALAR
   ------------------------------------------------------------------------------
 
   -- SCALAR FIXED ADDER
-  accelerator_scalar_fixed_adder_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_ADDER_TEST) generate
-    scalar_fixed_adder : accelerator_scalar_fixed_adder
+
+  gen_accelerator_scalar_fixed_adder_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_ADDER_TEST) generate
+
+    -- Connect the scalar fixed adder to the test signals.
+    u_scalar_fixed_adder : accelerator_scalar_fixed_adder
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_scalar_fixed_adder,
@@ -679,20 +728,24 @@ begin
         DATA_B_IN => data_b_in_scalar_fixed_adder,
 
         DATA_OUT => data_out_scalar_fixed_adder
-        );
-  end generate accelerator_scalar_fixed_adder_test;
+      );
+
+  end generate gen_accelerator_scalar_fixed_adder_test;
 
   -- SCALAR FIXED MULTIPLIER
-  accelerator_scalar_fixed_multiplier_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_MULTIPLIER_TEST) generate
-    scalar_fixed_multiplier : accelerator_scalar_fixed_multiplier
+
+  gen_accelerator_scalar_fixed_multiplier_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_MULTIPLIER_TEST) generate
+
+    -- Connect the scalar fixed multiplier to the test signals.
+    u_scalar_fixed_multiplier : accelerator_scalar_fixed_multiplier
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_scalar_fixed_multiplier,
@@ -704,20 +757,24 @@ begin
 
         DATA_OUT     => data_out_scalar_fixed_multiplier,
         OVERFLOW_OUT => overflow_out_scalar_fixed_multiplier
-        );
-  end generate accelerator_scalar_fixed_multiplier_test;
+      );
+
+  end generate gen_accelerator_scalar_fixed_multiplier_test;
 
   -- SCALAR FIXED DIVIDER
-  accelerator_scalar_fixed_divider_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_DIVIDER_TEST) generate
-    scalar_fixed_divider : accelerator_scalar_fixed_divider
+
+  gen_accelerator_scalar_fixed_divider_test : if (ENABLE_ACCELERATOR_SCALAR_FIXED_DIVIDER_TEST) generate
+
+    -- Connect the scalar fixed divider to the test signals.
+    u_scalar_fixed_divider : accelerator_scalar_fixed_divider
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_scalar_fixed_divider,
@@ -729,24 +786,28 @@ begin
 
         DATA_OUT     => data_out_scalar_fixed_divider,
         OVERFLOW_OUT => overflow_out_scalar_fixed_divider
-        );
-  end generate accelerator_scalar_fixed_divider_test;
+      );
+
+  end generate gen_accelerator_scalar_fixed_divider_test;
 
   ------------------------------------------------------------------------------
   -- VECTOR
   ------------------------------------------------------------------------------
 
   -- VECTOR FIXED ADDER
-  accelerator_vector_fixed_adder_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_ADDER_TEST) generate
-    vector_fixed_adder : accelerator_vector_fixed_adder
+
+  gen_accelerator_vector_fixed_adder_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_ADDER_TEST) generate
+
+    -- Connect the vector fixed adder to the test signals.
+    u_vector_fixed_adder : accelerator_vector_fixed_adder
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_fixed_adder,
@@ -766,20 +827,24 @@ begin
 
         DATA_OUT     => data_out_vector_fixed_adder,
         OVERFLOW_OUT => overflow_out_vector_fixed_adder
-        );
-  end generate accelerator_vector_fixed_adder_test;
+      );
+
+  end generate gen_accelerator_vector_fixed_adder_test;
 
   -- VECTOR FIXED MULTIPLIER
-  accelerator_vector_fixed_multiplier_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_MULTIPLIER_TEST) generate
-    vector_fixed_multiplier : accelerator_vector_fixed_multiplier
+
+  gen_accelerator_vector_fixed_multiplier_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_MULTIPLIER_TEST) generate
+
+    -- Connect the vector fixed multiplier to the test signals.
+    u_vector_fixed_multiplier : accelerator_vector_fixed_multiplier
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_fixed_multiplier,
@@ -797,20 +862,24 @@ begin
 
         DATA_OUT     => data_out_vector_fixed_multiplier,
         OVERFLOW_OUT => overflow_out_vector_fixed_multiplier
-        );
-  end generate accelerator_vector_fixed_multiplier_test;
+      );
+
+  end generate gen_accelerator_vector_fixed_multiplier_test;
 
   -- VECTOR FIXED DIVIDER
-  accelerator_vector_fixed_divider_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_DIVIDER_TEST) generate
-    vector_fixed_divider : accelerator_vector_fixed_divider
+
+  gen_accelerator_vector_fixed_divider_test : if (ENABLE_ACCELERATOR_VECTOR_FIXED_DIVIDER_TEST) generate
+
+    -- Connect the vector fixed divider to the test signals.
+    u_vector_fixed_divider : accelerator_vector_fixed_divider
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_fixed_divider,
@@ -828,24 +897,28 @@ begin
 
         DATA_OUT     => data_out_vector_fixed_divider,
         OVERFLOW_OUT => overflow_out_vector_fixed_divider
-        );
-  end generate accelerator_vector_fixed_divider_test;
+      );
+
+  end generate gen_accelerator_vector_fixed_divider_test;
 
   ------------------------------------------------------------------------------
   -- MATRIX
   ------------------------------------------------------------------------------
 
   -- MATRIX FIXED ADDER
-  accelerator_matrix_fixed_adder_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_ADDER_TEST) generate
-    matrix_fixed_adder : accelerator_matrix_fixed_adder
+
+  gen_accelerator_matrix_fixed_adder_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_ADDER_TEST) generate
+
+    -- Connect the matrix fixed adder to the test signals.
+    u_matrix_fixed_adder : accelerator_matrix_fixed_adder
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_fixed_adder,
@@ -869,20 +942,24 @@ begin
 
         DATA_OUT     => data_out_matrix_fixed_adder,
         OVERFLOW_OUT => overflow_out_matrix_fixed_adder
-        );
-  end generate accelerator_matrix_fixed_adder_test;
+      );
+
+  end generate gen_accelerator_matrix_fixed_adder_test;
 
   -- MATRIX FIXED MULTIPLIER
-  accelerator_matrix_fixed_multiplier_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_MULTIPLIER_TEST) generate
-    matrix_fixed_multiplier : accelerator_matrix_fixed_multiplier
+
+  gen_accelerator_matrix_fixed_multiplier_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_MULTIPLIER_TEST) generate
+
+    -- Connect the matrix fixed multiplier to the test signals.
+    u_matrix_fixed_multiplier : accelerator_matrix_fixed_multiplier
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_fixed_multiplier,
@@ -904,20 +981,24 @@ begin
 
         DATA_OUT     => data_out_matrix_fixed_multiplier,
         OVERFLOW_OUT => overflow_out_matrix_fixed_multiplier
-        );
-  end generate accelerator_matrix_fixed_multiplier_test;
+      );
+
+  end generate gen_accelerator_matrix_fixed_multiplier_test;
 
   -- MATRIX FIXED DIVIDER
-  accelerator_matrix_fixed_divider_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_DIVIDER_TEST) generate
-    matrix_fixed_divider : accelerator_matrix_fixed_divider
+
+  gen_accelerator_matrix_fixed_divider_test : if (ENABLE_ACCELERATOR_MATRIX_FIXED_DIVIDER_TEST) generate
+
+    -- Connect the matrix fixed divider to the test signals.
+    u_matrix_fixed_divider : accelerator_matrix_fixed_divider
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_fixed_divider,
@@ -939,24 +1020,28 @@ begin
 
         DATA_OUT     => data_out_matrix_fixed_divider,
         OVERFLOW_OUT => overflow_out_matrix_fixed_divider
-        );
-  end generate accelerator_matrix_fixed_divider_test;
+      );
+
+  end generate gen_accelerator_matrix_fixed_divider_test;
 
   ------------------------------------------------------------------------------
   -- TENSOR
   ------------------------------------------------------------------------------
 
   -- TENSOR FIXED ADDER
-  accelerator_tensor_fixed_adder_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_ADDER_TEST) generate
-    tensor_fixed_adder : accelerator_tensor_fixed_adder
+
+  gen_accelerator_tensor_fixed_adder_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_ADDER_TEST) generate
+
+    -- Connect the tensor fixed adder to the test signals.
+    u_tensor_fixed_adder : accelerator_tensor_fixed_adder
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_fixed_adder,
@@ -984,20 +1069,24 @@ begin
 
         DATA_OUT     => data_out_tensor_fixed_adder,
         OVERFLOW_OUT => overflow_out_tensor_fixed_adder
-        );
-  end generate accelerator_tensor_fixed_adder_test;
+      );
+
+  end generate gen_accelerator_tensor_fixed_adder_test;
 
   -- TENSOR FIXED MULTIPLIER
-  accelerator_tensor_fixed_multiplier_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_MULTIPLIER_TEST) generate
-    tensor_fixed_multiplier : accelerator_tensor_fixed_multiplier
+
+  gen_accelerator_tensor_fixed_multiplier_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_MULTIPLIER_TEST) generate
+
+    -- Connect the tensor fixed multiplier to the test signals.
+    u_tensor_fixed_multiplier : accelerator_tensor_fixed_multiplier
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_fixed_multiplier,
@@ -1023,20 +1112,24 @@ begin
 
         DATA_OUT     => data_out_tensor_fixed_multiplier,
         OVERFLOW_OUT => overflow_out_tensor_fixed_multiplier
-        );
-  end generate accelerator_tensor_fixed_multiplier_test;
+      );
+
+  end generate gen_accelerator_tensor_fixed_multiplier_test;
 
   -- TENSOR FIXED DIVIDER
-  accelerator_tensor_fixed_divider_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_DIVIDER_TEST) generate
-    tensor_fixed_divider : accelerator_tensor_fixed_divider
+
+  gen_accelerator_tensor_fixed_divider_test : if (ENABLE_ACCELERATOR_TENSOR_FIXED_DIVIDER_TEST) generate
+
+    -- Connect the tensor fixed divider to the test signals.
+    u_tensor_fixed_divider : accelerator_tensor_fixed_divider
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_fixed_divider,
@@ -1062,7 +1155,8 @@ begin
 
         DATA_OUT     => data_out_tensor_fixed_divider,
         OVERFLOW_OUT => overflow_out_tensor_fixed_divider
-        );
-  end generate accelerator_tensor_fixed_divider_test;
+      );
+
+  end generate gen_accelerator_tensor_fixed_divider_test;
 
 end accelerator_fixed_testbench_architecture;

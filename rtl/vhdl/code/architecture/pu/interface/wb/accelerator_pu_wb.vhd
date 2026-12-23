@@ -39,56 +39,72 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Wishbone classic, byte addresses. ACK and ERR are mutually exclusive.
+-- Bridge Wishbone transactions to the PU register interface.
+
 entity accelerator_pu_wb is
   generic (
-    ENABLE_ACCELERATOR_TOP : boolean := true;
-    BASE_ADDR : std_logic_vector(31 downto 0) := x"00000000";
-    USE_LSTM : boolean := false
-    );
+    -- Core selection, register base and controller mode.
+    ENABLE_ACCELERATOR_TOP : boolean                       := true;
+    BASE_ADDR              : std_logic_vector(31 downto 0) := x"00000000";
+    USE_LSTM               : boolean                       := false
+  );
   port (
-    clk_i : in  std_logic;
-    rst_i : in  std_logic;
-    adr_i : in  std_logic_vector(31 downto 0);
-    dat_i : in  std_logic_vector(31 downto 0);
-    sel_i : in  std_logic_vector(3 downto 0);
-    we_i : in  std_logic;
-    cyc_i : in  std_logic;
-    stb_i : in  std_logic;
-    dat_o : out std_logic_vector(31 downto 0);
-    ack_o : out std_logic;
-    err_o : out std_logic;
-    irq : out std_logic
-    );
-end entity;
+    -- Wishbone request, response and interrupt interface.
+    clk_i : in    std_logic;
+    rst_i : in    std_logic;
+    adr_i : in    std_logic_vector(31 downto 0);
+    dat_i : in    std_logic_vector(31 downto 0);
+    sel_i : in    std_logic_vector(3 downto 0);
+    we_i  : in    std_logic;
+    cyc_i : in    std_logic;
+    stb_i : in    std_logic;
+    dat_o : out   std_logic_vector(31 downto 0);
+    ack_o : out   std_logic;
+    err_o : out   std_logic;
+    irq   : out   std_logic
+  );
+end entity accelerator_pu_wb;
+
+-- Translate Wishbone accesses into local register transactions.
 
 architecture accelerator_pu_wb_architecture of accelerator_pu_wb is
-  signal addr, wdata, rdata : std_logic_vector(31 downto 0);
-  signal strb : std_logic_vector(3 downto 0);
-  signal access_en, wr, error, rst_n : std_logic;
+
+  -- Register address, payload and transfer controls.
+  signal addr      : std_logic_vector(31 downto 0);
+  signal wdata     : std_logic_vector(31 downto 0);
+  signal rdata     : std_logic_vector(31 downto 0);
+  signal strb      : std_logic_vector(3 downto 0);
+  signal access_en : std_logic;
+  signal wr        : std_logic;
+  signal error     : std_logic;
+  signal rst_n     : std_logic;
 
 begin
+
   rst_n <= not rst_i;
 
-  addr <= std_logic_vector(unsigned(adr_i) - unsigned(BASE_ADDR));
-  wdata <= dat_i;
-  wr <= we_i;
-  strb <= sel_i;
+  addr      <= std_logic_vector(unsigned(adr_i) - unsigned(BASE_ADDR));
+  wdata     <= dat_i;
+  wr        <= we_i;
+  strb      <= sel_i;
   access_en <= rst_n and cyc_i and stb_i;
-  ack_o <= access_en and not error;
-  err_o <= access_en and error;
-  dat_o <= rdata when ack_o = '1' and we_i = '0' else (others => '0');
+  ack_o     <= access_en and not error;
+  err_o     <= access_en and error;
+  dat_o     <= rdata when ack_o = '1' and we_i = '0' else (others => '0');
 
-  registers : entity work.accelerator_pu
+  -- Route accepted accesses to the register bank.
+  u_registers : entity work.accelerator_pu
     generic map (
       ENABLE_ACCELERATOR_TOP => ENABLE_ACCELERATOR_TOP,
-      USE_LSTM => USE_LSTM
-      )
+      USE_LSTM               => USE_LSTM
+    )
     port map (
-      clk => clk_i, rst_n => rst_n, access_en => access_en, wr => wr,
+      clk  => clk_i, rst_n => rst_n, access_en => access_en, wr => wr,
       addr => addr, wdata => wdata, strb => strb, rdata => rdata, error => error, irq => irq
-      );
-end architecture;
+    );
+
+end architecture accelerator_pu_wb_architecture;

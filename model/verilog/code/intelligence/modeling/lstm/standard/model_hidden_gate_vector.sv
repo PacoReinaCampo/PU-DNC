@@ -37,42 +37,48 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the LSTM hidden vector from the enabled input streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_hidden_gate_vector #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input S_IN_ENABLE,
-  input O_IN_ENABLE,
+  // Input transfer strobes for S.
+  input s_in_enable,
+  input o_in_enable,
 
-  output reg S_OUT_ENABLE,
-  output reg O_OUT_ENABLE,
+  // Result transfer strobes for S.
+  output reg s_out_enable,
+  output reg o_out_enable,
 
-  output reg H_OUT_ENABLE,
+  // Result transfer strobes for H.
+  output reg h_out_enable,
 
-  // DATA
-  input [CONTROL_SIZE-1:0] SIZE_L_IN,
+  // Active dimension limits for the streamed operands.
+  input [CONTROL_SIZE-1:0] size_l_in,
 
-  input [DATA_SIZE-1:0] S_IN,
-  input [DATA_SIZE-1:0] O_IN,
+  // Input streams starting with S.
+  input [DATA_SIZE-1:0] s_in,
+  input [DATA_SIZE-1:0] o_in,
 
-  output reg [DATA_SIZE-1:0] H_OUT
+  // H result stream.
+  output reg [DATA_SIZE-1:0] h_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_math_verilog_pkg::*;
   import model_lstm_controller_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // Inputs:
   // S_IN [L]
@@ -87,177 +93,177 @@ module model_hidden_gate_vector #(
 
   // OUTPUT_L_STATE, CLEAN_OUT_L_STATE
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    CLEAN_STATE
-  } controller_in_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_CLEAN
+  } controller_in_fsm_t;
 
+  // Sequencing states for the H output.
   typedef enum logic [1:0] {
-    STARTER_H_OUT_STATE,
-    CLEAN_H_OUT_L_STATE,
-    OUTPUT_H_OUT_L_STATE
-  } controller_h_out_fsm;
+    STATE_STARTER_H_OUT,
+    STATE_CLEAN_H_OUT_L,
+    STATE_OUTPUT_H_OUT_L
+  } controller_h_out_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  controller_in_fsm                       controller_in_fsm_int;
+  controller_in_fsm_t controller_in_fsm_int;
 
-  controller_h_out_fsm                    controller_h_out_fsm_int = STARTER_H_OUT_STATE;
+  // Active state of the controller h out logic.
+  controller_h_out_fsm_t controller_h_out_fsm_int = STATE_STARTER_H_OUT;
 
-  // Buffer
-  vector_buffer                           vector_s_in_int;
-  vector_buffer                           vector_o_in_int;
+  // Local vector storage for the input operands.
+  vector_buffer vector_s_in_int;
+  vector_buffer vector_o_in_int;
 
-  vector_buffer                           vector_h_out_int;
+  // Buffer the vector results.
+  vector_buffer vector_h_out_int;
 
   // Control Internal
-  reg                  [CONTROL_SIZE-1:0] index_l_in_loop;
+  reg [CONTROL_SIZE-1:0] index_l_in_loop;
 
-  reg                  [CONTROL_SIZE-1:0] index_l_h_out_loop;
+  // Element indices for the H output.
+  reg [CONTROL_SIZE-1:0] index_l_h_out_loop;
 
-  reg                                     data_s_in_enable_int;
-  reg                                     data_o_in_enable_int;
+  // Track acceptance of the S input stream.
+  reg data_s_in_enable_int;
+  reg data_o_in_enable_int;
 
-  reg                                     data_in_enable_int;
+  // Track acceptance of the IN input stream.
+  reg data_in_enable_int;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // h(t;l) = o(t;l) o tanh(s(t;l))
 
   // h(t=0;l) = 0; h(t;l=0) = 0
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : in_fsm
-    if (RST == 1'b0) begin
-      controller_in_fsm_int <= STARTER_STATE;
+  // Track transfers for the IN stream.
+  always @(posedge clk or negedge rst) begin : p_in_fsm
+    if (rst == 1'b0) begin
+      controller_in_fsm_int <= STATE_STARTER;
 
       // Control Outputs
-      S_OUT_ENABLE         <= 1'b0;
-      O_OUT_ENABLE         <= 1'b0;
+      s_out_enable <= 1'b0;
+      o_out_enable <= 1'b0;
 
       // Control Internal
-      index_l_in_loop      <= ZERO_CONTROL;
+      index_l_in_loop <= ZERO_CONTROL;
 
       data_s_in_enable_int <= 1'b0;
       data_o_in_enable_int <= 1'b0;
 
-      data_in_enable_int   <= 1'b0;
+      data_in_enable_int <= 1'b0;
 
     end else begin
 
       case (controller_in_fsm_int)
-        STARTER_STATE: begin  // STEP 0
-          if (START == 1'b1) begin
+        STATE_STARTER: begin  // STEP 0
+          if (start == 1'b1) begin
             // Control Outputs
-            S_OUT_ENABLE          <= 1'b1;
-            O_OUT_ENABLE          <= 1'b1;
+            s_out_enable <= 1'b1;
+            o_out_enable <= 1'b1;
 
             // Control Internal
-            index_l_in_loop       <= ZERO_CONTROL;
+            index_l_in_loop <= ZERO_CONTROL;
 
-            data_s_in_enable_int  <= 1'b0;
-            data_o_in_enable_int  <= 1'b0;
+            data_s_in_enable_int <= 1'b0;
+            data_o_in_enable_int <= 1'b0;
 
-            data_in_enable_int    <= 1'b0;
+            data_in_enable_int <= 1'b0;
 
             // FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
+            controller_in_fsm_int <= STATE_INPUT;
           end else begin
             // Control Outputs
-            S_OUT_ENABLE <= 1'b0;
-            O_OUT_ENABLE <= 1'b0;
+            s_out_enable <= 1'b0;
+            o_out_enable <= 1'b0;
           end
 
         end
-        INPUT_STATE: begin  // STEP 1 s,o
+        STATE_INPUT: begin  // STEP 1 s,o
 
-          if (S_IN_ENABLE == 1'b1) begin
+          if (s_in_enable == 1'b1) begin
             // Data Inputs
-            vector_s_in_int[index_l_in_loop] <= S_IN;
+            vector_s_in_int[index_l_in_loop] <= s_in;
 
             // Control Internal
-            data_s_in_enable_int             <= 1'b1;
+            data_s_in_enable_int <= 1'b1;
           end
 
-          if (O_IN_ENABLE == 1'b1) begin
+          if (o_in_enable == 1'b1) begin
             // Data Inputs
-            vector_o_in_int[index_l_in_loop] <= O_IN;
+            vector_o_in_int[index_l_in_loop] <= o_in;
 
             // Control Internal
-            data_o_in_enable_int             <= 1'b1;
+            data_o_in_enable_int <= 1'b1;
           end
 
           // Control Outputs
-          S_OUT_ENABLE <= 1'b0;
-          O_OUT_ENABLE <= 1'b0;
+          s_out_enable <= 1'b0;
+          o_out_enable <= 1'b0;
 
           if (data_s_in_enable_int == 1'b1 && data_o_in_enable_int == 1'b1) begin
             // Control Internal
-            data_s_in_enable_int  <= 1'b0;
-            data_o_in_enable_int  <= 1'b0;
+            data_s_in_enable_int <= 1'b0;
+            data_o_in_enable_int <= 1'b0;
 
             // FSM Control
-            controller_in_fsm_int <= CLEAN_STATE;
+            controller_in_fsm_int <= STATE_CLEAN;
           end
 
         end
-        CLEAN_STATE: begin  // STEP 2
+        STATE_CLEAN: begin  // STEP 2
 
-          if (index_l_in_loop == SIZE_L_IN - ONE_CONTROL) begin
+          if (index_l_in_loop == size_l_in - ONE_CONTROL) begin
             // Control Outputs
-            S_OUT_ENABLE          <= 1'b1;
-            O_OUT_ENABLE          <= 1'b1;
+            s_out_enable <= 1'b1;
+            o_out_enable <= 1'b1;
 
             // Control Internal
-            index_l_in_loop       <= ZERO_CONTROL;
+            index_l_in_loop <= ZERO_CONTROL;
 
-            data_in_enable_int    <= 1'b1;
+            data_in_enable_int <= 1'b1;
 
             // FSM Control
-            controller_in_fsm_int <= STARTER_STATE;
-          end else if (index_l_in_loop < SIZE_L_IN - ONE_CONTROL) begin
+            controller_in_fsm_int <= STATE_STARTER;
+          end else if (index_l_in_loop < size_l_in - ONE_CONTROL) begin
             // Control Outputs
-            S_OUT_ENABLE          <= 1'b1;
-            O_OUT_ENABLE          <= 1'b1;
+            s_out_enable <= 1'b1;
+            o_out_enable <= 1'b1;
 
             // Control Internal
-            index_l_in_loop       <= index_l_in_loop + ONE_CONTROL;
+            index_l_in_loop <= index_l_in_loop + ONE_CONTROL;
 
             // FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
+            controller_in_fsm_int <= STATE_INPUT;
           end
 
         end
         default: begin
           // FSM Control
-          controller_in_fsm_int <= STARTER_STATE;
+          controller_in_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-  always @(posedge CLK or negedge RST) begin : h_out_fsm
-    if (RST == 1'b0) begin
-      controller_h_out_fsm_int <= STARTER_H_OUT_STATE;
+  // Track transfers for the H output.
+  always @(posedge clk or negedge rst) begin : p_h_out_fsm
+    if (rst == 1'b0) begin
+      controller_h_out_fsm_int <= STATE_STARTER_H_OUT;
 
       // Data Outputs
-      H_OUT              <= ZERO_DATA;
+      h_out <= ZERO_DATA;
 
       // Control Outputs
-      READY              <= 1'b0;
+      ready <= 1'b0;
 
-      H_OUT_ENABLE       <= 1'b0;
+      h_out_enable <= 1'b0;
 
       // Control Internal
       index_l_h_out_loop <= ZERO_CONTROL;
@@ -265,64 +271,66 @@ module model_hidden_gate_vector #(
     end else begin
 
       case (controller_h_out_fsm_int)
-        STARTER_H_OUT_STATE: begin  // STEP 0
+        STATE_STARTER_H_OUT: begin  // STEP 0
           if (data_in_enable_int == 1'b1) begin
             // Data Internal
-            vector_h_out_int         <= function_model_hidden_convolutional_gate_vector(SIZE_L_IN, SIZE_L_IN, SIZE_L_IN, SIZE_L_IN, SIZE_L_IN, SIZE_L_IN, vector_s_in_int, vector_o_in_int);
+            vector_h_out_int <= function_model_hidden_convolutional_gate_vector(
+              size_l_in, size_l_in, size_l_in, size_l_in, size_l_in, size_l_in, vector_s_in_int, vector_o_in_int
+            );
 
             // Control Internal
-            index_l_h_out_loop       <= ZERO_CONTROL;
+            index_l_h_out_loop <= ZERO_CONTROL;
 
             // FSM Control
-            controller_h_out_fsm_int <= CLEAN_H_OUT_L_STATE;
+            controller_h_out_fsm_int <= STATE_CLEAN_H_OUT_L;
           end
 
         end
-        CLEAN_H_OUT_L_STATE: begin  // STEP 1
+        STATE_CLEAN_H_OUT_L: begin  // STEP 1
           // Control Outputs
-          H_OUT_ENABLE             <= 1'b0;
+          h_out_enable <= 1'b0;
 
           // FSM Control
-          controller_h_out_fsm_int <= OUTPUT_H_OUT_L_STATE;
+          controller_h_out_fsm_int <= STATE_OUTPUT_H_OUT_L;
 
         end
-        OUTPUT_H_OUT_L_STATE: begin  // STEP 2
+        STATE_OUTPUT_H_OUT_L: begin  // STEP 2
 
-          if (index_l_h_out_loop == SIZE_L_IN - ONE_CONTROL) begin
+          if (index_l_h_out_loop == size_l_in - ONE_CONTROL) begin
             // Data Outputs
-            H_OUT                    <= vector_h_out_int[index_l_h_out_loop];
+            h_out <= vector_h_out_int[index_l_h_out_loop];
 
             // Control Outputs
-            READY                    <= 1'b1;
+            ready <= 1'b1;
 
-            H_OUT_ENABLE             <= 1'b1;
+            h_out_enable <= 1'b1;
 
             // Control Internal
-            index_l_h_out_loop       <= ZERO_CONTROL;
+            index_l_h_out_loop <= ZERO_CONTROL;
 
             // FSM Control
-            controller_h_out_fsm_int <= STARTER_H_OUT_STATE;
-          end else if (index_l_h_out_loop < SIZE_L_IN - ONE_CONTROL) begin
+            controller_h_out_fsm_int <= STATE_STARTER_H_OUT;
+          end else if (index_l_h_out_loop < size_l_in - ONE_CONTROL) begin
             // Data Outputs
-            H_OUT                    <= vector_h_out_int[index_l_h_out_loop];
+            h_out <= vector_h_out_int[index_l_h_out_loop];
 
             // Control Outputs
-            H_OUT_ENABLE             <= 1'b1;
+            h_out_enable <= 1'b1;
 
             // Control Internal
-            index_l_h_out_loop       <= index_l_h_out_loop + ONE_CONTROL;
+            index_l_h_out_loop <= index_l_h_out_loop + ONE_CONTROL;
 
             // FSM Control
-            controller_h_out_fsm_int <= CLEAN_H_OUT_L_STATE;
+            controller_h_out_fsm_int <= STATE_CLEAN_H_OUT_L;
           end
 
         end
         default: begin
           // FSM Control
-          controller_h_out_fsm_int <= STARTER_H_OUT_STATE;
+          controller_h_out_fsm_int <= STATE_STARTER_H_OUT;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : model_hidden_gate_vector

@@ -2,8 +2,10 @@
 // CLASS: peripheral_uvm_slave_agent
 ////////////////////////////////////////////////////////////////////////////////
 
+// Group the interface driver and monitor for a common transaction stream.
 class peripheral_uvm_slave_agent extends uvm_agent;
 
+  // Agents responsible for driving and checking test transactions.
   peripheral_uvm_slave_driver    driver;
   peripheral_uvm_slave_sequencer sequencer;
   peripheral_uvm_slave_monitor   monitor;
@@ -13,12 +15,15 @@ class peripheral_uvm_slave_agent extends uvm_agent;
   `uvm_component_utils_end
 
   // new - constructor
-  function new(string name, uvm_component parent);
+  function new(string name,  // Instance name registered with UVM.
+               input uvm_component parent);
     super.new(name, parent);
   endfunction : new
 
   // build_phase
-  virtual function void build_phase(uvm_phase phase);
+  virtual function void build_phase(  // Construct and configure the components for this phase.
+    // UVM phase controlling this callback.
+    uvm_phase phase);
     super.build_phase(phase);
     monitor = peripheral_uvm_slave_monitor::type_id::create("monitor", this);
     if (get_is_active() == UVM_ACTIVE) begin
@@ -28,7 +33,9 @@ class peripheral_uvm_slave_agent extends uvm_agent;
   endfunction : build_phase
 
   // connect_phase
-  function void connect_phase(uvm_phase phase);
+  function void connect_phase(
+  // UVM phase controlling this callback.
+                              uvm_phase phase);
     if (get_is_active() == UVM_ACTIVE) begin
       driver.seq_item_port.connect(sequencer.seq_item_export);
       sequencer.addr_ph_port.connect(monitor.addr_ph_imp);

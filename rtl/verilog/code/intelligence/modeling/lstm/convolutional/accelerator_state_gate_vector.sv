@@ -37,165 +37,165 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the LSTM state vector from the enabled input streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_state_gate_vector #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  I_IN_ENABLE,
-  input  wire  F_IN_ENABLE,
-  input  wire  A_IN_ENABLE,
-  output logic I_OUT_ENABLE,
-  output logic F_OUT_ENABLE,
-  output logic A_OUT_ENABLE,
-  input  wire  S_IN_ENABLE,
-  output logic S_OUT_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  i_in_enable,
+  input  wire  f_in_enable,
+  input  wire  a_in_enable,
+  output logic i_out_enable,
+  output logic f_out_enable,
+  output logic a_out_enable,
+  input  wire  s_in_enable,
+  output logic s_out_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_L_IN,
-  input  wire  [DATA_SIZE-1:0] S_IN,
-  input  wire  [DATA_SIZE-1:0] I_IN,
-  input  wire  [DATA_SIZE-1:0] F_IN,
-  input  wire  [DATA_SIZE-1:0] A_IN,
-  output logic [DATA_SIZE-1:0] S_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_l_in,
+  input  wire  [   DATA_SIZE-1:0] s_in,
+  input  wire  [   DATA_SIZE-1:0] i_in,
+  input  wire  [   DATA_SIZE-1:0] f_in,
+  input  wire  [   DATA_SIZE-1:0] a_in,
+  output logic [   DATA_SIZE-1:0] s_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // s[t] = f[t]*s[t-1] + i[t]*a[t]. S_OUT_ENABLE qualifies results.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
+    STATE_STARTER,
+    STATE_INPUT,
     STATE_STATE
-  } controller_fsm;
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_l;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_l;
-  logic [$clog2(MAX_DIM+1)-1:0] count_i;
-  logic [$clog2(MAX_DIM+1)-1:0] count_f;
-  logic [$clog2(MAX_DIM+1)-1:0] count_a;
-  logic [$clog2(MAX_DIM+1)-1:0] count_s;
+  // Controller state and working registers.
+  controller_fsm_t                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [$clog2(MAX_DIM+1)-1:0] len_l;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_l;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_i;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_f;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_a;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_s;
 
-  dnc_word i_buf [0:MAX_DIM-1];
-  dnc_word f_buf [0:MAX_DIM-1];
-  dnc_word a_buf [0:MAX_DIM-1];
-  dnc_word s_buf [0:MAX_DIM-1];
+  // Buffered i values.
+  dnc_word i_buf[0:MAX_DIM-1];
+  dnc_word f_buf[0:MAX_DIM-1];
+  dnc_word a_buf[0:MAX_DIM-1];
+  dnc_word s_buf[0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      I_OUT_ENABLE <= 1'b0;
-      F_OUT_ENABLE <= 1'b0;
-      A_OUT_ENABLE <= 1'b0;
-      S_OUT_ENABLE <= 1'b0;
-      S_OUT <= ZERO_DATA;
-      idx_l <= 0;
-      len_l <= 0;
-      count_i <= 0;
-      count_f <= 0;
-      count_a <= 0;
-      count_s <= 0;
+  // Sequence the state gate vector datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state <= STATE_STARTER;
+      ready         <= 1'b0;
+      i_out_enable  <= 1'b0;
+      f_out_enable  <= 1'b0;
+      a_out_enable  <= 1'b0;
+      s_out_enable  <= 1'b0;
+      s_out         <= ZERO_DATA;
+      idx_l         <= 0;
+      len_l         <= 0;
+      count_i       <= 0;
+      count_f       <= 0;
+      count_a       <= 0;
+      count_s       <= 0;
     end else begin
-      READY <= 1'b0;
-      I_OUT_ENABLE <= 1'b0;
-      F_OUT_ENABLE <= 1'b0;
-      A_OUT_ENABLE <= 1'b0;
-      S_OUT_ENABLE <= 1'b0;
-      case (state)
+      ready        <= 1'b0;
+      i_out_enable <= 1'b0;
+      f_out_enable <= 1'b0;
+      a_out_enable <= 1'b0;
+      s_out_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_l <= SIZE_L_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_l <= size_l_in;
             idx_l <= 0;
-            if (SIZE_L_IN == 0) begin
-              READY <= 1'b1;
+            if (size_l_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_i <= 0;
-              I_OUT_ENABLE <= 1'b1;
-              count_f <= 0;
-              F_OUT_ENABLE <= 1'b1;
-              count_a <= 0;
-              A_OUT_ENABLE <= 1'b1;
-              count_s <= 0;
-              state <= INPUT_STATE;
+              count_i       <= 0;
+              i_out_enable  <= 1'b1;
+              count_f       <= 0;
+              f_out_enable  <= 1'b1;
+              count_a       <= 0;
+              a_out_enable  <= 1'b1;
+              count_s       <= 0;
+              current_state <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_i < len_l && I_IN_ENABLE == 1'b1) begin
-            i_buf[count_i] <= I_IN;
-            count_i <= count_i + 1;
+        STATE_INPUT: begin
+          if (count_i < len_l && i_in_enable == 1'b1) begin
+            i_buf[count_i] <= i_in;
+            count_i        <= count_i + 1;
             if (count_i + 1 < len_l) begin
-              I_OUT_ENABLE <= 1'b1;
+              i_out_enable <= 1'b1;
             end
           end
-          if (count_f < len_l && F_IN_ENABLE == 1'b1) begin
-            f_buf[count_f] <= F_IN;
-            count_f <= count_f + 1;
+          if (count_f < len_l && f_in_enable == 1'b1) begin
+            f_buf[count_f] <= f_in;
+            count_f        <= count_f + 1;
             if (count_f + 1 < len_l) begin
-              F_OUT_ENABLE <= 1'b1;
+              f_out_enable <= 1'b1;
             end
           end
-          if (count_a < len_l && A_IN_ENABLE == 1'b1) begin
-            a_buf[count_a] <= A_IN;
-            count_a <= count_a + 1;
+          if (count_a < len_l && a_in_enable == 1'b1) begin
+            a_buf[count_a] <= a_in;
+            count_a        <= count_a + 1;
             if (count_a + 1 < len_l) begin
-              A_OUT_ENABLE <= 1'b1;
+              a_out_enable <= 1'b1;
             end
           end
-          if (count_s < len_l && S_IN_ENABLE == 1'b1) begin
-            s_buf[count_s] <= S_IN;
-            count_s <= count_s + 1;
+          if (count_s < len_l && s_in_enable == 1'b1) begin
+            s_buf[count_s] <= s_in;
+            count_s        <= count_s + 1;
           end
           if (count_i == len_l && count_f == len_l && count_a == len_l && count_s == len_l) begin
-            state <= STATE_STATE;
+            current_state <= STATE_STATE;
           end
         end
 
         STATE_STATE: begin
-          S_OUT <= fp_add(fp_mul(f_buf[idx_l], s_buf[idx_l]), fp_mul(i_buf[idx_l], a_buf[idx_l]));
-          S_OUT_ENABLE <= 1'b1;
+          s_out        <= fp_add(fp_mul(f_buf[idx_l], s_buf[idx_l]), fp_mul(i_buf[idx_l], a_buf[idx_l]));
+          s_out_enable <= 1'b1;
           if (idx_l + 1 == len_l) begin
-            idx_l <= 0;
-            state <= STARTER_STATE;
-            READY <= 1'b1;
+            idx_l         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= 1'b1;
           end else begin
             idx_l <= idx_l + 1;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_state_gate_vector

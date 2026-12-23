@@ -39,11 +39,12 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_math_pkg.all;
+  use work.model_top_pkg.all;
 
-use work.model_math_pkg.all;
-use work.model_top_pkg.all;
+-- Sequence top inputs and observe completion under the selected test controls.
 
 entity model_top_stimulus is
   generic (
@@ -51,103 +52,128 @@ entity model_top_stimulus is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-    );
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
+  );
   port (
-    -- GLOBAL
-    CLK : out std_logic;
-    RST : out std_logic;
+    -- Clock and reset for the test fixture.
+    clk : out   std_logic;
+    rst : out   std_logic;
 
-    -- CONTROL
-    DNC_TOP_START : out std_logic;
-    DNC_TOP_READY : in  std_logic;
+    -- Launch and completion handshake for DNC top.
+    dnc_top_start : out   std_logic;
+    dnc_top_ready : in    std_logic;
 
-    DNC_TOP_W_IN_L_ENABLE : out std_logic;
-    DNC_TOP_W_IN_X_ENABLE : out std_logic;
+    -- Qualify input samples on the W stream for DNC top.
+    dnc_top_w_in_l_enable : out   std_logic;
+    dnc_top_w_in_x_enable : out   std_logic;
 
-    DNC_TOP_W_OUT_L_ENABLE : in std_logic;
-    DNC_TOP_W_OUT_X_ENABLE : in std_logic;
+    -- Qualify output samples on the W stream for DNC top.
+    dnc_top_w_out_l_enable : in    std_logic;
+    dnc_top_w_out_x_enable : in    std_logic;
 
-    DNC_TOP_K_IN_I_ENABLE : out std_logic;
-    DNC_TOP_K_IN_L_ENABLE : out std_logic;
-    DNC_TOP_K_IN_K_ENABLE : out std_logic;
+    -- Qualify input transfers for the DNC top path.
+    dnc_top_k_in_i_enable : out   std_logic;
+    dnc_top_k_in_l_enable : out   std_logic;
+    dnc_top_k_in_k_enable : out   std_logic;
 
-    DNC_TOP_K_OUT_I_ENABLE : in std_logic;
-    DNC_TOP_K_OUT_L_ENABLE : in std_logic;
-    DNC_TOP_K_OUT_K_ENABLE : in std_logic;
+    -- Qualify output transfers for the DNC top path.
+    dnc_top_k_out_i_enable : in    std_logic;
+    dnc_top_k_out_l_enable : in    std_logic;
+    dnc_top_k_out_k_enable : in    std_logic;
 
-    DNC_TOP_U_IN_L_ENABLE : out std_logic;
-    DNC_TOP_U_IN_P_ENABLE : out std_logic;
+    -- Qualify input samples on the U stream for DNC top.
+    dnc_top_u_in_l_enable : out   std_logic;
+    dnc_top_u_in_p_enable : out   std_logic;
 
-    DNC_TOP_U_OUT_L_ENABLE : in std_logic;
-    DNC_TOP_U_OUT_P_ENABLE : in std_logic;
+    -- Qualify output samples on the U stream for DNC top.
+    dnc_top_u_out_l_enable : in    std_logic;
+    dnc_top_u_out_p_enable : in    std_logic;
 
-    DNC_TOP_V_IN_L_ENABLE : out std_logic;
-    DNC_TOP_V_IN_S_ENABLE : out std_logic;
+    -- Qualify input samples on the V stream for DNC top.
+    dnc_top_v_in_l_enable : out   std_logic;
+    dnc_top_v_in_s_enable : out   std_logic;
 
-    DNC_TOP_V_OUT_L_ENABLE : in std_logic;
-    DNC_TOP_V_OUT_S_ENABLE : in std_logic;
+    -- Qualify output samples on the V stream for DNC top.
+    dnc_top_v_out_l_enable : in    std_logic;
+    dnc_top_v_out_s_enable : in    std_logic;
 
-    DNC_TOP_D_IN_I_ENABLE : out std_logic;
-    DNC_TOP_D_IN_L_ENABLE : out std_logic;
-    DNC_TOP_D_IN_M_ENABLE : out std_logic;
+    -- Qualify input samples on the D stream for DNC top.
+    dnc_top_d_in_i_enable : out   std_logic;
+    dnc_top_d_in_l_enable : out   std_logic;
+    dnc_top_d_in_m_enable : out   std_logic;
 
-    DNC_TOP_D_OUT_I_ENABLE : in std_logic;
-    DNC_TOP_D_OUT_L_ENABLE : in std_logic;
-    DNC_TOP_D_OUT_M_ENABLE : in std_logic;
+    -- Qualify output samples on the D stream for DNC top.
+    dnc_top_d_out_i_enable : in    std_logic;
+    dnc_top_d_out_l_enable : in    std_logic;
+    dnc_top_d_out_m_enable : in    std_logic;
 
-    DNC_TOP_B_IN_ENABLE : out std_logic;
+    -- Qualify input transfers for the DNC top path.
+    dnc_top_b_in_enable : out   std_logic;
 
-    DNC_TOP_B_OUT_ENABLE : in std_logic;
+    -- Qualify output transfers for the DNC top path.
+    dnc_top_b_out_enable : in    std_logic;
 
-    DNC_TOP_X_IN_ENABLE : out std_logic;
+    -- Qualify input samples on the X stream for DNC top.
+    dnc_top_x_in_enable : out   std_logic;
 
-    DNC_TOP_X_OUT_ENABLE : in std_logic;
+    -- Qualify output samples on the X stream for DNC top.
+    dnc_top_x_out_enable : in    std_logic;
 
-    DNC_TOP_P_IN_I_ENABLE : out std_logic;
-    DNC_TOP_P_IN_Y_ENABLE : out std_logic;
-    DNC_TOP_P_IN_K_ENABLE : out std_logic;
+    -- Qualify input samples on the P stream for DNC top.
+    dnc_top_p_in_i_enable : out   std_logic;
+    dnc_top_p_in_y_enable : out   std_logic;
+    dnc_top_p_in_k_enable : out   std_logic;
 
-    DNC_TOP_P_OUT_I_ENABLE : in std_logic;
-    DNC_TOP_P_OUT_Y_ENABLE : in std_logic;
-    DNC_TOP_P_OUT_K_ENABLE : in std_logic;
+    -- Qualify output samples on the P stream for DNC top.
+    dnc_top_p_out_i_enable : in    std_logic;
+    dnc_top_p_out_y_enable : in    std_logic;
+    dnc_top_p_out_k_enable : in    std_logic;
 
-    DNC_TOP_Q_IN_Y_ENABLE : out std_logic;
-    DNC_TOP_Q_IN_L_ENABLE : out std_logic;
+    -- Qualify input samples on the Y stream for DNC top q.
+    dnc_top_q_in_y_enable : out   std_logic;
+    dnc_top_q_in_l_enable : out   std_logic;
 
-    DNC_TOP_Q_OUT_Y_ENABLE : in std_logic;
-    DNC_TOP_Q_OUT_L_ENABLE : in std_logic;
+    -- Qualify output samples on the Y stream for DNC top q.
+    dnc_top_q_out_y_enable : in    std_logic;
+    dnc_top_q_out_l_enable : in    std_logic;
 
-    DNC_TOP_Y_OUT_ENABLE : in std_logic;
+    -- Qualify output samples on the Y stream for DNC top.
+    dnc_top_y_out_enable : in    std_logic;
 
-    -- DATA
-    DNC_TOP_SIZE_X_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_TOP_SIZE_Y_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_TOP_SIZE_N_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_TOP_SIZE_W_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_TOP_SIZE_L_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    DNC_TOP_SIZE_R_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for DNC top x.
+    dnc_top_size_x_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_top_size_y_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_top_size_n_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_top_size_w_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_top_size_l_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    dnc_top_size_r_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    DNC_TOP_W_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_K_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_U_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_V_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_D_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the W stream for DNC top.
+    dnc_top_w_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_k_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_u_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_v_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_d_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_TOP_X_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the X stream for DNC top.
+    dnc_top_x_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_TOP_P_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-    DNC_TOP_Q_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the P stream for DNC top.
+    dnc_top_p_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+    dnc_top_q_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    DNC_TOP_Y_OUT : in std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Output samples on the Y stream for DNC top.
+    dnc_top_y_out : in    std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_top_stimulus;
+
+-- Drive the configured cases and sequence the input streams.
 
 architecture model_top_stimulus_architecture of model_top_stimulus is
 
@@ -159,35 +185,41 @@ architecture model_top_stimulus_architecture of model_top_stimulus is
   -- Constants
   ------------------------------------------------------------------------------
 
+  -- Clock cycle duration for the stimulus generator.
   constant PERIOD : time := 10 ns;
 
+  -- Timing intervals for reset and stimulus generation.
   constant WAITING : time := 50 ns;
   constant WORKING : time := 1 ms;
 
-  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
-  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
-  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
-  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
+  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
+  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
+  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
 
-  constant ZERO_DATA  : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
-  constant ONE_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
-  constant TWO_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
-  constant THREE_DATA : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_DATA  : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
+  constant ONE_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
+  constant TWO_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
+  constant THREE_DATA : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
 
-  constant FULL  : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '1');
-  constant EMPTY : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Full-width stimulus pattern.
+  constant FULL  : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '1');
+  constant EMPTY : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
-  constant EULER : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Bit pattern for the base of natural logarithms.
+  constant EULER : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
+  -- Clock and reset for the test fixture.
   signal clk_int : std_logic;
   signal rst_int : std_logic;
 
-  -- CONTROL
+  -- Internal launch pulse shared by the enabled tests.
   signal start_int : std_logic;
 
 begin
@@ -197,28 +229,33 @@ begin
   ------------------------------------------------------------------------------
 
   -- clk generation
-  clk_process : process
+  p_clock : process
   begin
+
     clk_int <= '1';
-    wait for PERIOD/2;
+    wait for PERIOD / 2;
 
     clk_int <= '0';
-    wait for PERIOD/2;
-  end process;
+    wait for PERIOD / 2;
+
+  end process p_clock;
 
   -- rst generation
-  rst_process : process
+  p_reset : process
   begin
+
     rst_int <= '0';
     wait for WAITING;
 
     rst_int <= '1';
     wait for WORKING;
-  end process;
+
+  end process p_reset;
 
   -- start generation
-  start_process : process
+  p_start : process
   begin
+
     start_int <= '0';
     wait for WAITING;
 
@@ -227,20 +264,21 @@ begin
 
     start_int <= '0';
     wait for WORKING;
-  end process;
+
+  end process p_start;
 
   -- FUNCTIONALITY
-  DNC_TOP_START <= start_int;
+  dnc_top_start <= start_int;
 
   ------------------------------------------------------------------------------
   -- STIMULUS
   ------------------------------------------------------------------------------
 
-  main_test : process
+  -- Run the enabled cases and advance the operand streams.
+  p_main_test : process
   begin
 
     if (STIMULUS_DNC_TOP_TEST) then
-
       -------------------------------------------------------------------
       MONITOR_TEST <= "STIMULUS_DNC_TOP_TEST                   ";
       -------------------------------------------------------------------
@@ -250,21 +288,21 @@ begin
       -------------------------------------------------------------------
 
       if (STIMULUS_DNC_TOP_CASE_0) then
-        DNC_TOP_SIZE_X_IN <= EMPTY;
-        DNC_TOP_SIZE_Y_IN <= EMPTY;
-        DNC_TOP_SIZE_N_IN <= EMPTY;
-        DNC_TOP_SIZE_W_IN <= EMPTY;
-        DNC_TOP_SIZE_L_IN <= EMPTY;
-        DNC_TOP_SIZE_R_IN <= EMPTY;
+        dnc_top_size_x_in <= EMPTY;
+        dnc_top_size_y_in <= EMPTY;
+        dnc_top_size_n_in <= EMPTY;
+        dnc_top_size_w_in <= EMPTY;
+        dnc_top_size_l_in <= EMPTY;
+        dnc_top_size_r_in <= EMPTY;
 
-        DNC_TOP_W_IN <= EMPTY;
-        DNC_TOP_K_IN <= EMPTY;
-        DNC_TOP_U_IN <= EMPTY;
-        DNC_TOP_V_IN <= EMPTY;
-        DNC_TOP_D_IN <= EMPTY;
-        DNC_TOP_B_IN <= EMPTY;
+        dnc_top_w_in <= EMPTY;
+        dnc_top_k_in <= EMPTY;
+        dnc_top_u_in <= EMPTY;
+        dnc_top_v_in <= EMPTY;
+        dnc_top_d_in <= EMPTY;
+        dnc_top_b_in <= EMPTY;
 
-        DNC_TOP_X_IN <= EMPTY;
+        dnc_top_x_in <= EMPTY;
       end if;
 
       -------------------------------------------------------------------
@@ -272,31 +310,31 @@ begin
       -------------------------------------------------------------------
 
       if (STIMULUS_DNC_TOP_CASE_1) then
-        DNC_TOP_SIZE_X_IN <= FULL;
-        DNC_TOP_SIZE_Y_IN <= FULL;
-        DNC_TOP_SIZE_N_IN <= FULL;
-        DNC_TOP_SIZE_W_IN <= FULL;
-        DNC_TOP_SIZE_L_IN <= FULL;
-        DNC_TOP_SIZE_R_IN <= FULL;
+        dnc_top_size_x_in <= FULL;
+        dnc_top_size_y_in <= FULL;
+        dnc_top_size_n_in <= FULL;
+        dnc_top_size_w_in <= FULL;
+        dnc_top_size_l_in <= FULL;
+        dnc_top_size_r_in <= FULL;
 
-        DNC_TOP_W_IN <= FULL;
-        DNC_TOP_K_IN <= FULL;
-        DNC_TOP_U_IN <= FULL;
-        DNC_TOP_V_IN <= FULL;
-        DNC_TOP_D_IN <= FULL;
-        DNC_TOP_B_IN <= FULL;
+        dnc_top_w_in <= FULL;
+        dnc_top_k_in <= FULL;
+        dnc_top_u_in <= FULL;
+        dnc_top_v_in <= FULL;
+        dnc_top_d_in <= FULL;
+        dnc_top_b_in <= FULL;
 
-        DNC_TOP_X_IN <= FULL;
+        dnc_top_x_in <= FULL;
       end if;
 
       wait for WORKING;
-
     end if;
 
-    assert false
+    -- Use the final assertion to stop the stimulus sequence.
+    a_end_of_test : assert false
       report "END OF TEST"
       severity failure;
 
-  end process main_test;
+  end process p_main_test;
 
-end architecture;
+end architecture model_top_stimulus_architecture;

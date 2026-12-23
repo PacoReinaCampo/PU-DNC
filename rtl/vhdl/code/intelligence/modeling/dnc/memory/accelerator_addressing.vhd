@@ -39,654 +39,887 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
 -- One binary64 operator per controller. The caller holds op and operands until
 -- done. Division and square root emit one bit per cycle. The gate rotations
 -- follow the same Q10.54 table and rounding rules as the reference functions.
+-- Execute one binary64 operation per request and signal completion to the controller.
+
 entity accelerator_dnc_operator is
   port (
-    clk, rst_n : in std_logic;
-    op : in dnc_operation;
-    a, b : in dnc_word;
-    done : out std_logic;
-    value : out dnc_word
-    );
-end entity;
+    -- Timing, request control and datapath interface.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
+    op    : in    dnc_operation_t;
+    a     : in    dnc_word;
+    b     : in    dnc_word;
+    done  : out   std_logic;
+    value : out   dnc_word
+  );
+end entity accelerator_dnc_operator;
+
+-- Implement the addressing datapath and control logic.
 
 architecture rtl of accelerator_dnc_operator is
-  type phase_t is (IDLE, ADD, MULTIPLY, DIVIDE, ROOT, COARSE, DECAY, LOGARITHM, NORMALIZE);
-  signal phase : phase_t;
-  signal lhs, rhs : dnc_word;
-  signal residue, term, divisor : magnitude;
+
+  -- Phases of the arithmetic operation.
+
+  type phase_t is (STATE_IDLE, STATE_ADD, STATE_MULTIPLY, STATE_DIVIDE, STATE_ROOT, STATE_COARSE, STATE_DECAY, STATE_LOGARITHM, STATE_NORMALIZE);
+
+  -- Current arithmetic phase and operand registers.
+  signal phase    : phase_t;
+  signal lhs      : dnc_word;
+  signal rhs      : dnc_word;
+  signal residue  : magnitude_t;
+  signal term     : magnitude_t;
+  signal divisor  : magnitude_t;
   signal radicand : unsigned(53 downto 0);
-  signal digit : natural range 0 to 55;
-  signal second, negative : std_logic;
-  signal power : integer range -4096 to 4095;
+  signal digit    : natural range 0 to 55;
+  signal second   : std_logic;
+  signal negative : std_logic;
+  signal power    : integer range -4096 to 4095;
+
 begin
-  execute : process(clk)
-    variable trial, remainder, next_term, delta : magnitude;
+
+  -- Execute the selected arithmetic operation.
+  p_execute : process (clk)
+
+    -- Trial value and remainder for the next iteration.
+    variable trial     : magnitude_t;
+    variable remainder : magnitude_t;
+    variable next_term : magnitude_t;
+    variable delta     : magnitude_t;
+
   begin
+
     if rising_edge(clk) then
       done <= '0';
       if rst_n = '0' then
-        phase <= IDLE;
+        phase <= STATE_IDLE;
       elsif done = '0' then
+
         case phase is
-          when IDLE =>
+
+          when STATE_IDLE =>
+
             lhs <= a;
             rhs <= b;
-            if op = DNC_SUB then rhs(63) <= not b(63); end if;
+            if op = OPCODE_DNC_SUB then rhs(63) <= not b(63); end if;
+
             case op is
-              when DNC_ADD | DNC_SUB => phase <= ADD;
-              when DNC_MUL => phase <= MULTIPLY;
-              when DNC_DIV | DNC_SQRT =>
+
+              when OPCODE_DNC_ADD | OPCODE_DNC_SUB => phase <= STATE_ADD;
+
+              when OPCODE_DNC_MUL => phase <= STATE_MULTIPLY;
+
+              when OPCODE_DNC_DIV | OPCODE_DNC_SQRT =>
+
                 digit <= 55;
-                term <= (others => '0');
-                if exponent(a) = 0 or (op = DNC_DIV and exponent(b) = 0) or
-                   (op = DNC_SQRT and a(63) = '1') then
+                term  <= (others => '0');
+                if exponent(a) = 0 or (op = OPCODE_DNC_DIV and exponent(b) = 0) or
+                   (op = OPCODE_DNC_SQRT and a(63) = '1') then
                   value <= ZERO_DATA;
-                  done <= '1';
-                elsif op = DNC_DIV then
+                  done  <= '1';
+                elsif op = OPCODE_DNC_DIV then
                   negative <= a(63) xor b(63);
-                  power <= exponent(a) - exponent(b) + 1023;
-                  residue <= resize(fraction(a), 64);
-                  divisor <= resize(fraction(b), 64);
-                  phase <= DIVIDE;
+                  power    <= exponent(a) - exponent(b) + 1023;
+                  residue  <= resize(fraction(a), 64);
+                  divisor  <= resize(fraction(b), 64);
+                  phase    <= STATE_DIVIDE;
                 else
                   negative <= '0';
-                  power <= (exponent(a) + 1023) / 2;
-                  residue <= (others => '0');
+                  power    <= (exponent(a) + 1023) / 2;
+                  residue  <= (others => '0');
                   if a(52) = '1' then
                     radicand <= resize(fraction(a), 54);
                   else
                     radicand <= fraction(a) & '0';
                   end if;
-                  phase <= ROOT;
+                  phase <= STATE_ROOT;
                 end if;
-              when DNC_EXP | DNC_LOG =>
+
+              when OPCODE_DNC_EXP | OPCODE_DNC_LOG =>
+
                 negative <= '0';
-                power <= 1024;
-                digit <= 6;
-                second <= '0';
+                power    <= 1024;
+                digit    <= 6;
+                second   <= '0';
                 if exponent(a) >= 1029 then
                   residue <= (others => '0');
-                  term <= (others => '0');
+                  term    <= (others => '0');
                 else
                   residue <= shift_right(shift_left(resize(fraction(a), 64), 7), 1028 - exponent(a));
-                  term <= unit_q;
+                  term    <= UNIT_Q;
                 end if;
-                phase <= COARSE;
-              when others => phase <= IDLE;
+                phase <= STATE_COARSE;
+
+              when others => phase <= STATE_IDLE;
+
             end case;
-          when ADD =>
+
+          when STATE_ADD =>
+
             value <= fp_add(lhs, rhs);
-            done <= '1';
-            phase <= IDLE;
-          when MULTIPLY =>
+            done  <= '1';
+            phase <= STATE_IDLE;
+
+          when STATE_MULTIPLY =>
+
             value <= fp_mul(lhs, rhs);
-            done <= '1';
-            phase <= IDLE;
-          when DIVIDE | ROOT =>
+            done  <= '1';
+            phase <= STATE_IDLE;
+
+          when STATE_DIVIDE | STATE_ROOT =>
+
             remainder := residue;
-            trial := divisor;
-            if phase = ROOT then
+            trial     := divisor;
+            if phase = STATE_ROOT then
               remainder := residue(61 downto 0) & radicand(53 downto 52);
-              trial := shift_left(term, 2) + 1;
+              trial     := shift_left(term, 2) + 1;
             end if;
             next_term := shift_left(term, 1);
             if remainder >= trial then
-              remainder := remainder - trial;
+              remainder    := remainder - trial;
               next_term(0) := '1';
             end if;
-            if phase = DIVIDE then remainder := shift_left(remainder, 1); end if;
-            residue <= remainder;
-            radicand <= shift_left(radicand, 2);
+            if phase = STATE_DIVIDE then remainder := shift_left(remainder, 1); end if;
+            residue                                <= remainder;
+            radicand                               <= shift_left(radicand, 2);
             if digit = 0 then
               if remainder /= 0 then next_term(0) := '1'; end if;
-              phase <= NORMALIZE;
+              phase                               <= STATE_NORMALIZE;
             else
               digit <= digit - 1;
             end if;
             term <= next_term;
-          when COARSE =>
-            delta := shift_left(step_q(1), digit);
+
+          when STATE_COARSE =>
+
+            delta := shift_left(STEP_Q(1), digit);
             if residue >= delta then
               residue <= residue - delta;
-              term <= shift_right(term, to_integer(shift_left(to_unsigned(1, 7), digit)));
+              term    <= shift_right(term, to_integer(shift_left(to_unsigned(1, 7), digit)));
             end if;
             if digit = 0 then
               digit <= 2;
-              phase <= DECAY;
+              phase <= STATE_DECAY;
             else
               digit <= digit - 1;
             end if;
-          when DECAY | LOGARITHM =>
+
+          when STATE_DECAY | STATE_LOGARITHM =>
+
             next_term := term;
-            delta := step_q(digit);
-            if phase = DECAY then
+            delta     := STEP_Q(digit);
+            if phase = STATE_DECAY then
               if residue >= delta then
-                residue <= residue - delta;
+                residue   <= residue - delta;
                 next_term := term - shift_right(term, digit);
               end if;
             else
               trial := residue - shift_right(residue, digit);
-              if trial >= unit_q then
-                residue <= trial;
+              if trial >= UNIT_Q then
+                residue   <= trial;
                 next_term := term + delta;
               end if;
             end if;
             second <= not second;
             if second = '1' and digit = 54 then
-              if phase = DECAY and op = DNC_LOG then
-                residue <= unit_q + next_term;
+              if phase = STATE_DECAY and op = OPCODE_DNC_LOG then
+                residue   <= UNIT_Q + next_term;
                 next_term := (others => '0');
-                digit <= 1;
-                phase <= LOGARITHM;
+                digit     <= 1;
+                phase     <= STATE_LOGARITHM;
               else
-                phase <= NORMALIZE;
+                phase <= STATE_NORMALIZE;
               end if;
             elsif second = '1' then
               digit <= digit + 1;
             end if;
             term <= next_term;
-          when NORMALIZE =>
+
+          when STATE_NORMALIZE =>
+
             value <= pack_word(negative, power, term);
-            done <= '1';
-            phase <= IDLE;
+            done  <= '1';
+            phase <= STATE_IDLE;
+
         end case;
+
       end if;
     end if;
-  end process;
-end architecture;
+
+  end process p_execute;
+
+end architecture rtl;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+-- Update DNC memory, link and weighting state from the read and write head streams.
 
 entity accelerator_addressing is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    K_READ_IN_I_ENABLE : in std_logic;  -- for i in 0 to R-1 (read heads flow)
-    K_READ_IN_K_ENABLE : in std_logic;  -- for k in 0 to W-1
+    k_read_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    k_read_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    K_READ_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-    K_READ_OUT_K_ENABLE : out std_logic;  -- for k in 0 to W-1
+    k_read_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    k_read_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    BETA_READ_IN_ENABLE : in std_logic;  -- for i in 0 to R-1 (read heads flow)
+    beta_read_in_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
 
-    BETA_READ_OUT_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
+    beta_read_out_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
 
-    F_READ_IN_ENABLE : in std_logic;    -- for i in 0 to R-1 (read heads flow)
+    f_read_in_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
 
-    F_READ_OUT_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
+    f_read_out_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
 
-    PI_READ_IN_I_ENABLE : in std_logic;  -- for i in 0 to R-1 (read heads flow)
-    PI_READ_IN_P_ENABLE : in std_logic;  -- for p in 0 to 2
+    pi_read_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+    pi_read_in_p_enable : in    std_logic; -- for p in 0 to 2
 
-    PI_READ_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-    PI_READ_OUT_P_ENABLE : out std_logic;  -- for p in 0 to 2
+    pi_read_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    pi_read_out_p_enable : out   std_logic; -- for p in 0 to 2
 
-    K_WRITE_IN_K_ENABLE : in std_logic;  -- for k in 0 to W-1
-    E_WRITE_IN_K_ENABLE : in std_logic;  -- for k in 0 to W-1
-    V_WRITE_IN_K_ENABLE : in std_logic;  -- for k in 0 to W-1
+    k_write_in_k_enable : in    std_logic; -- for k in 0 to W-1
+    e_write_in_k_enable : in    std_logic; -- for k in 0 to W-1
+    v_write_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    K_WRITE_OUT_K_ENABLE : out std_logic;  -- for k in 0 to W-1
-    E_WRITE_OUT_K_ENABLE : out std_logic;  -- for k in 0 to W-1
-    V_WRITE_OUT_K_ENABLE : out std_logic;  -- for k in 0 to W-1
+    k_write_out_k_enable : out   std_logic; -- for k in 0 to W-1
+    e_write_out_k_enable : out   std_logic; -- for k in 0 to W-1
+    v_write_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    R_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1 (read heads flow)
-    R_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+    r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    -- DATA
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    K_READ_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    BETA_READ_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    F_READ_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    PI_READ_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with K_READ.
+    k_read_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    beta_read_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    f_read_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    pi_read_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    K_WRITE_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    BETA_WRITE_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    E_WRITE_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    V_WRITE_IN    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    GA_WRITE_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-    GW_WRITE_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with K_WRITE.
+    k_write_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    beta_write_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    e_write_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    v_write_in    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    ga_write_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    gw_write_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    R_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end accelerator_addressing;
+    -- R result stream.
+    r_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_addressing;
+
+-- Implement the addressing datapath and control logic.
 
 architecture accelerator_addressing_architecture of accelerator_addressing is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- One recurrent memory step per START. Reset or a dimension change clears the history.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    INIT_MEMORY_STATE,
-    INIT_LINKS_STATE,
-    INIT_USAGE_STATE,
-    INIT_READ_STATE,
-    USAGE_START_STATE,
-    USAGE_RETAIN_STATE,
-    USAGE_UPDATE_STATE,
-    ALLOCATION_START_STATE,
-    ALLOCATION_PRODUCT_STATE,
-    ALLOCATION_STORE_STATE,
-    WRITE_START_STATE,
-    WRITE_COSINE_STATE,
-    WRITE_STORE_STATE,
-    WRITE_FIRST_STATE,
-    WRITE_MAXIMUM_STATE,
-    WRITE_EXPONENT_STATE,
-    WRITE_SUM_STATE,
-    WRITE_DIVIDE_STATE,
-    WRITE_WEIGHT_STATE,
-    WRITE_MEMORY_STATE,
-    LINKS_STATE,
-    CLEAR_STATE,
-    SUM_STATE,
-    PRECEDENCE_STATE,
-    FORWARD_START_STATE,
-    FORWARD_SUM_STATE,
-    FORWARD_STORE_STATE,
-    BACKWARD_START_STATE,
-    BACKWARD_SUM_STATE,
-    BACKWARD_STORE_STATE,
-    READ_START_STATE,
-    READ_COSINE_STATE,
-    READ_STORE_STATE,
-    READ_SOFTMAX_FIRST_STATE,
-    READ_SOFTMAX_MAXIMUM_STATE,
-    READ_SOFTMAX_EXPONENT_STATE,
-    READ_SOFTMAX_SUM_STATE,
-    READ_SOFTMAX_DIVIDE_STATE,
-    READ_SOFTMAX_NEXT_STATE,
-    READ_WEIGHT_STATE,
-    COMMIT_STATE,
-    READOUT_START_STATE,
-    READOUT_SUM_STATE,
-    READOUT_STORE_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_INIT_MEMORY,
+    STATE_INIT_LINKS,
+    STATE_INIT_USAGE,
+    STATE_INIT_READ,
+    STATE_USAGE_START,
+    STATE_USAGE_RETAIN,
+    STATE_USAGE_UPDATE,
+    STATE_ALLOCATION_START,
+    STATE_ALLOCATION_PRODUCT,
+    STATE_ALLOCATION_STORE,
+    STATE_WRITE_START,
+    STATE_WRITE_COSINE,
+    STATE_WRITE_STORE,
+    STATE_WRITE_FIRST,
+    STATE_WRITE_MAXIMUM,
+    STATE_WRITE_EXPONENT,
+    STATE_WRITE_SUM,
+    STATE_WRITE_DIVIDE,
+    STATE_WRITE_WEIGHT,
+    STATE_WRITE_MEMORY,
+    STATE_LINKS,
+    STATE_CLEAR,
+    STATE_SUM,
+    STATE_PRECEDENCE,
+    STATE_FORWARD_START,
+    STATE_FORWARD_SUM,
+    STATE_FORWARD_STORE,
+    STATE_BACKWARD_START,
+    STATE_BACKWARD_SUM,
+    STATE_BACKWARD_STORE,
+    STATE_READ_START,
+    STATE_READ_COSINE,
+    STATE_READ_STORE,
+    STATE_READ_SOFTMAX_FIRST,
+    STATE_READ_SOFTMAX_MAXIMUM,
+    STATE_READ_SOFTMAX_EXPONENT,
+    STATE_READ_SOFTMAX_SUM,
+    STATE_READ_SOFTMAX_DIVIDE,
+    STATE_READ_SOFTMAX_NEXT,
+    STATE_READ_WEIGHT,
+    STATE_COMMIT,
+    STATE_READOUT_START,
+    STATE_READOUT_SUM,
+    STATE_READOUT_STORE
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_r : natural range 0 to MAX_DIM;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal len_w : natural range 0 to MAX_DIM;
-  signal idx_g : natural range 0 to MAX_DIM;
-  signal idx_i : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal count_k_read : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_k_read_1 : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state   : controller_fsm_t;
+  signal len_r           : natural range 0 to MAX_DIM;
+  signal len_n           : natural range 0 to MAX_DIM;
+  signal len_w           : natural range 0 to MAX_DIM;
+  signal idx_g           : natural range 0 to MAX_DIM;
+  signal idx_i           : natural range 0 to MAX_DIM;
+  signal idx_j           : natural range 0 to MAX_DIM;
+  signal idx_k           : natural range 0 to MAX_DIM;
+  signal count_k_read    : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_k_read_1    : natural range 0 to MAX_DIM;
   signal count_beta_read : natural range 0 to MAX_DIM;
-  signal count_f_read : natural range 0 to MAX_DIM;
-  signal count_pi_read : natural range 0 to MAX_DIM*3;
-  signal pos_pi_read_1 : natural range 0 to 3;
-  signal count_k_write : natural range 0 to MAX_DIM;
-  signal count_e_write : natural range 0 to MAX_DIM;
-  signal count_v_write : natural range 0 to MAX_DIM;
+  signal count_f_read    : natural range 0 to MAX_DIM;
+  signal count_pi_read   : natural range 0 to MAX_DIM * 3;
+  signal pos_pi_read_1   : natural range 0 to 3;
+  signal count_k_write   : natural range 0 to MAX_DIM;
+  signal count_e_write   : natural range 0 to MAX_DIM;
+  signal count_v_write   : natural range 0 to MAX_DIM;
 
-  signal beta_write_buf : dnc_word;
-  signal ga_write_buf : dnc_word;
-  signal gw_write_buf : dnc_word;
-  signal retention : dnc_word;
-  signal product_int : dnc_word;
-  signal write_dot : dnc_word;
-  signal write_square : dnc_word;
-  signal write_norm : dnc_word;
-  signal write_max : dnc_word;
-  signal write_total : dnc_word;
-  signal acc_forward : dnc_word;
-  signal acc_backward : dnc_word;
-  signal read_dot : dnc_word;
-  signal read_square : dnc_word;
-  signal read_norm : dnc_word;
-  signal read_max : dnc_word;
-  signal read_total : dnc_word;
-  signal acc_readout : dnc_word;
-  signal initialized : std_logic;
-  signal k_read_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal beta_read_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal f_read_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal pi_read_buf : dnc_buffer(0 to MAX_DIM*3-1);
-  signal k_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal e_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal v_write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal memory_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal link_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal precedence_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal u_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal write_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal read_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal write_content_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal read_content_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal forward_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal backward_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal alloc_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal write_score : dnc_buffer(0 to MAX_DIM-1);
-  signal read_score : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
+  -- Buffered beta write values.
+  signal beta_write_buf    : dnc_word;
+  signal ga_write_buf      : dnc_word;
+  signal gw_write_buf      : dnc_word;
+  signal retention         : dnc_word;
+  signal product_int       : dnc_word;
+  signal write_dot         : dnc_word;
+  signal write_square      : dnc_word;
+  signal write_norm        : dnc_word;
+  signal write_max         : dnc_word;
+  signal write_total       : dnc_word;
+  signal acc_forward       : dnc_word;
+  signal acc_backward      : dnc_word;
+  signal read_dot          : dnc_word;
+  signal read_square       : dnc_word;
+  signal read_norm         : dnc_word;
+  signal read_max          : dnc_word;
+  signal read_total        : dnc_word;
+  signal acc_readout       : dnc_word;
+  signal initialized       : std_logic;
+  signal k_read_buf        : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal beta_read_buf     : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal f_read_buf        : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal pi_read_buf       : dnc_buffer_t(0 to MAX_DIM * 3 - 1);
+  signal k_write_buf       : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal e_write_buf       : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal v_write_buf       : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal memory_buf        : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal link_buf          : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal precedence_buf    : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal u_buf             : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal write_buf         : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal read_buf          : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal write_content_buf : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal read_content_buf  : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal forward_buf       : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal backward_buf      : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal alloc_buf         : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal write_score       : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal read_score        : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
 
   -- Hold the controller indices until all operations in this state retire.
-  signal op : dnc_operation;
-  signal stage : natural range 0 to 6;
-  signal operand_a, operand_b, result : dnc_word;
-  signal term : dnc_buffer(0 to 5);
+  signal op        : dnc_operation_t;
+  signal stage     : natural range 0 to 6;
+  signal operand_a : dnc_word;
+  signal operand_b : dnc_word;
+  signal result    : dnc_word;
+  signal term      : dnc_buffer_t(0 to 5);
   signal completed : std_logic;
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  -- Share the arithmetic datapath across operation phases.
+  u_operator : entity work.accelerator_dnc_operator
+    port map (clk, rst, op, operand_a, operand_b, completed, result);
 
-  operator_i : entity work.accelerator_dnc_operator
-    port map (CLK, RST, op, operand_a, operand_b, completed, result);
-
-  sequencer : process(CLK)
+  -- Advance the datapath through the operation phases.
+  p_sequencer : process (clk)
   begin
-    if rising_edge(CLK) then
-      if RST = '0' or op = DNC_IDLE then
+
+    if rising_edge(clk) then
+      if rst = '0' or op = OPCODE_DNC_IDLE then
         stage <= 0;
-      elsif op = DNC_FETCH or completed = '1' then
+      elsif op = OPCODE_DNC_FETCH or completed = '1' then
         if completed = '1' then term(stage) <= result; end if;
-        stage <= stage + 1;
+        stage                               <= stage + 1;
       end if;
     end if;
-  end process;
 
-  operands : process(all)
+  end process p_sequencer;
+
+  -- Select operands and arithmetic controls for the current phase.
+  p_operands : process (all)
   begin
-    op <= DNC_IDLE;
+
+    op        <= OPCODE_DNC_IDLE;
     operand_a <= ZERO_DATA;
     operand_b <= ZERO_DATA;
-    case state is
-      when USAGE_RETAIN_STATE =>
+
+    case current_state is
+
+      when STATE_USAGE_RETAIN =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= f_read_buf(idx_i); operand_b <= read_buf((idx_i*len_n + idx_j));
-          when 1 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= term(0);
-          when 2 => op <= DNC_MUL; operand_a <= retention; operand_b <= term(1);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= f_read_buf(idx_i); operand_b <= read_buf((idx_i * len_n + idx_j));
+
+          when 1 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= term(0);
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= retention; operand_b <= term(1);
+
           when others => null;
+
         end case;
-      when USAGE_UPDATE_STATE =>
+
+      when STATE_USAGE_UPDATE =>
+
         case stage is
-          when 0 => op <= DNC_ADD; operand_a <= u_buf(idx_j); operand_b <= write_buf(idx_j);
-          when 1 => op <= DNC_MUL; operand_a <= u_buf(idx_j); operand_b <= write_buf(idx_j);
-          when 2 => op <= DNC_SUB; operand_a <= term(0); operand_b <= term(1);
-          when 3 => op <= DNC_MUL; operand_a <= term(2); operand_b <= retention;
+
+          when 0 => op <= OPCODE_DNC_ADD; operand_a <= u_buf(idx_j); operand_b <= write_buf(idx_j);
+
+          when 1 => op <= OPCODE_DNC_MUL; operand_a <= u_buf(idx_j); operand_b <= write_buf(idx_j);
+
+          when 2 => op <= OPCODE_DNC_SUB; operand_a <= term(0); operand_b <= term(1);
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= term(2); operand_b <= retention;
+
           when others => null;
+
         end case;
-      when ALLOCATION_PRODUCT_STATE =>
+
+      when STATE_ALLOCATION_PRODUCT =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= product_int; operand_b <= u_buf(idx_k);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= product_int; operand_b <= u_buf(idx_k);
+
           when others => null;
+
         end case;
-      when ALLOCATION_STORE_STATE =>
+
+      when STATE_ALLOCATION_STORE =>
+
         case stage is
-          when 0 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= u_buf(idx_j);
-          when 1 => op <= DNC_MUL; operand_a <= term(0); operand_b <= product_int;
+
+          when 0 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= u_buf(idx_j);
+
+          when 1 => op <= OPCODE_DNC_MUL; operand_a <= term(0); operand_b <= product_int;
+
           when others => null;
+
         end case;
-      when WRITE_COSINE_STATE =>
+
+      when STATE_WRITE_COSINE =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= k_write_buf(idx_k); operand_b <= memory_buf((idx_j*len_w + idx_k));
-          when 1 => op <= DNC_ADD; operand_a <= write_dot; operand_b <= term(0);
-          when 2 => op <= DNC_MUL; operand_a <= k_write_buf(idx_k); operand_b <= k_write_buf(idx_k);
-          when 3 => op <= DNC_ADD; operand_a <= write_square; operand_b <= term(2);
-          when 4 => op <= DNC_MUL; operand_a <= memory_buf((idx_j*len_w + idx_k)); operand_b <= memory_buf((idx_j*len_w + idx_k));
-          when 5 => op <= DNC_ADD; operand_a <= write_norm; operand_b <= term(4);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= k_write_buf(idx_k); operand_b <= memory_buf((idx_j * len_w + idx_k));
+
+          when 1 => op <= OPCODE_DNC_ADD; operand_a <= write_dot; operand_b <= term(0);
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= k_write_buf(idx_k); operand_b <= k_write_buf(idx_k);
+
+          when 3 => op <= OPCODE_DNC_ADD; operand_a <= write_square; operand_b <= term(2);
+
+          when 4 => op <= OPCODE_DNC_MUL; operand_a <= memory_buf((idx_j * len_w + idx_k)); operand_b <= memory_buf((idx_j * len_w + idx_k));
+
+          when 5 => op <= OPCODE_DNC_ADD; operand_a <= write_norm; operand_b <= term(4);
+
           when others => null;
+
         end case;
-      when WRITE_STORE_STATE =>
+
+      when STATE_WRITE_STORE =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= write_square; operand_b <= write_norm;
-          when 1 => op <= DNC_SQRT; operand_a <= term(0);
-          when 2 => op <= DNC_DIV; operand_a <= write_dot; operand_b <= term(1);
-          when 3 => op <= DNC_MUL; operand_a <= beta_write_buf; operand_b <= term(2);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= write_square; operand_b <= write_norm;
+
+          when 1 => op <= OPCODE_DNC_SQRT; operand_a <= term(0);
+
+          when 2 => op <= OPCODE_DNC_DIV; operand_a <= write_dot; operand_b <= term(1);
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= beta_write_buf; operand_b <= term(2);
+
           when others => null;
+
         end case;
-      when WRITE_EXPONENT_STATE =>
+
+      when STATE_WRITE_EXPONENT =>
+
         case stage is
-          when 0 => op <= DNC_SUB; operand_a <= write_max; operand_b <= write_score(idx_j);
-          when 1 => op <= DNC_EXP; operand_a <= term(0);
+
+          when 0 => op <= OPCODE_DNC_SUB; operand_a <= write_max; operand_b <= write_score(idx_j);
+
+          when 1 => op <= OPCODE_DNC_EXP; operand_a <= term(0);
+
           when others => null;
+
         end case;
-      when WRITE_SUM_STATE =>
+
+      when STATE_WRITE_SUM =>
+
         case stage is
-          when 0 => op <= DNC_ADD; operand_a <= write_total; operand_b <= write_score(idx_j);
+
+          when 0 => op <= OPCODE_DNC_ADD; operand_a <= write_total; operand_b <= write_score(idx_j);
+
           when others => null;
+
         end case;
-      when WRITE_DIVIDE_STATE =>
+
+      when STATE_WRITE_DIVIDE =>
+
         case stage is
-          when 0 => op <= DNC_DIV; operand_a <= write_score(idx_j); operand_b <= write_total;
+
+          when 0 => op <= OPCODE_DNC_DIV; operand_a <= write_score(idx_j); operand_b <= write_total;
+
           when others => null;
+
         end case;
-      when WRITE_WEIGHT_STATE =>
+
+      when STATE_WRITE_WEIGHT =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= ga_write_buf; operand_b <= alloc_buf(idx_j);
-          when 1 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= ga_write_buf;
-          when 2 => op <= DNC_MUL; operand_a <= term(1); operand_b <= write_content_buf(idx_j);
-          when 3 => op <= DNC_ADD; operand_a <= term(0); operand_b <= term(2);
-          when 4 => op <= DNC_MUL; operand_a <= gw_write_buf; operand_b <= term(3);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= ga_write_buf; operand_b <= alloc_buf(idx_j);
+
+          when 1 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= ga_write_buf;
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= term(1); operand_b <= write_content_buf(idx_j);
+
+          when 3 => op <= OPCODE_DNC_ADD; operand_a <= term(0); operand_b <= term(2);
+
+          when 4 => op <= OPCODE_DNC_MUL; operand_a <= gw_write_buf; operand_b <= term(3);
+
           when others => null;
+
         end case;
-      when WRITE_MEMORY_STATE =>
+
+      when STATE_WRITE_MEMORY =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= write_buf(idx_j); operand_b <= e_write_buf(idx_k);
-          when 1 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= term(0);
-          when 2 => op <= DNC_MUL; operand_a <= memory_buf((idx_j*len_w + idx_k)); operand_b <= term(1);
-          when 3 => op <= DNC_MUL; operand_a <= write_buf(idx_j); operand_b <= v_write_buf(idx_k);
-          when 4 => op <= DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= write_buf(idx_j); operand_b <= e_write_buf(idx_k);
+
+          when 1 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= term(0);
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= memory_buf((idx_j * len_w + idx_k)); operand_b <= term(1);
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= write_buf(idx_j); operand_b <= v_write_buf(idx_k);
+
+          when 4 => op <= OPCODE_DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
           when others => null;
+
         end case;
-      when LINKS_STATE =>
+
+      when STATE_LINKS =>
+
         case stage is
-          when 0 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= write_buf(idx_g);
-          when 1 => op <= DNC_SUB; operand_a <= term(0); operand_b <= write_buf(idx_j);
-          when 2 => op <= DNC_MUL; operand_a <= term(1); operand_b <= link_buf((idx_g*len_n + idx_j));
-          when 3 => op <= DNC_MUL; operand_a <= write_buf(idx_g); operand_b <= precedence_buf(idx_j);
-          when 4 => op <= DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
+          when 0 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= write_buf(idx_g);
+
+          when 1 => op <= OPCODE_DNC_SUB; operand_a <= term(0); operand_b <= write_buf(idx_j);
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= term(1); operand_b <= link_buf((idx_g * len_n + idx_j));
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= write_buf(idx_g); operand_b <= precedence_buf(idx_j);
+
+          when 4 => op <= OPCODE_DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
           when others => null;
+
         end case;
-      when SUM_STATE =>
+
+      when STATE_SUM =>
+
         case stage is
-          when 0 => op <= DNC_ADD; operand_a <= write_total; operand_b <= write_buf(idx_j);
+
+          when 0 => op <= OPCODE_DNC_ADD; operand_a <= write_total; operand_b <= write_buf(idx_j);
+
           when others => null;
+
         end case;
-      when PRECEDENCE_STATE =>
+
+      when STATE_PRECEDENCE =>
+
         case stage is
-          when 0 => op <= DNC_SUB; operand_a <= ONE_DATA; operand_b <= write_total;
-          when 1 => op <= DNC_MUL; operand_a <= term(0); operand_b <= precedence_buf(idx_j);
-          when 2 => op <= DNC_ADD; operand_a <= term(1); operand_b <= write_buf(idx_j);
+
+          when 0 => op <= OPCODE_DNC_SUB; operand_a <= ONE_DATA; operand_b <= write_total;
+
+          when 1 => op <= OPCODE_DNC_MUL; operand_a <= term(0); operand_b <= precedence_buf(idx_j);
+
+          when 2 => op <= OPCODE_DNC_ADD; operand_a <= term(1); operand_b <= write_buf(idx_j);
+
           when others => null;
+
         end case;
-      when FORWARD_SUM_STATE =>
+
+      when STATE_FORWARD_SUM =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= link_buf((idx_j*len_n + idx_g)); operand_b <= read_buf((idx_i*len_n + idx_g));
-          when 1 => op <= DNC_ADD; operand_a <= acc_forward; operand_b <= term(0);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= link_buf((idx_j * len_n + idx_g)); operand_b <= read_buf((idx_i * len_n + idx_g));
+
+          when 1 => op <= OPCODE_DNC_ADD; operand_a <= acc_forward; operand_b <= term(0);
+
           when others => null;
+
         end case;
-      when BACKWARD_SUM_STATE =>
+
+      when STATE_BACKWARD_SUM =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= link_buf((idx_g*len_n + idx_j)); operand_b <= read_buf((idx_i*len_n + idx_g));
-          when 1 => op <= DNC_ADD; operand_a <= acc_backward; operand_b <= term(0);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= link_buf((idx_g * len_n + idx_j)); operand_b <= read_buf((idx_i * len_n + idx_g));
+
+          when 1 => op <= OPCODE_DNC_ADD; operand_a <= acc_backward; operand_b <= term(0);
+
           when others => null;
+
         end case;
-      when READ_COSINE_STATE =>
+
+      when STATE_READ_COSINE =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= k_read_buf((idx_i*len_w + idx_k)); operand_b <= memory_buf((idx_j*len_w + idx_k));
-          when 1 => op <= DNC_ADD; operand_a <= read_dot; operand_b <= term(0);
-          when 2 => op <= DNC_MUL; operand_a <= k_read_buf((idx_i*len_w + idx_k)); operand_b <= k_read_buf((idx_i*len_w + idx_k));
-          when 3 => op <= DNC_ADD; operand_a <= read_square; operand_b <= term(2);
-          when 4 => op <= DNC_MUL; operand_a <= memory_buf((idx_j*len_w + idx_k)); operand_b <= memory_buf((idx_j*len_w + idx_k));
-          when 5 => op <= DNC_ADD; operand_a <= read_norm; operand_b <= term(4);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= k_read_buf((idx_i * len_w + idx_k)); operand_b <= memory_buf((idx_j * len_w + idx_k));
+
+          when 1 => op <= OPCODE_DNC_ADD; operand_a <= read_dot; operand_b <= term(0);
+
+          when 2 => op <= OPCODE_DNC_MUL; operand_a <= k_read_buf((idx_i * len_w + idx_k)); operand_b <= k_read_buf((idx_i * len_w + idx_k));
+
+          when 3 => op <= OPCODE_DNC_ADD; operand_a <= read_square; operand_b <= term(2);
+
+          when 4 => op <= OPCODE_DNC_MUL; operand_a <= memory_buf((idx_j * len_w + idx_k)); operand_b <= memory_buf((idx_j * len_w + idx_k));
+
+          when 5 => op <= OPCODE_DNC_ADD; operand_a <= read_norm; operand_b <= term(4);
+
           when others => null;
+
         end case;
-      when READ_STORE_STATE =>
+
+      when STATE_READ_STORE =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= read_square; operand_b <= read_norm;
-          when 1 => op <= DNC_SQRT; operand_a <= term(0);
-          when 2 => op <= DNC_DIV; operand_a <= read_dot; operand_b <= term(1);
-          when 3 => op <= DNC_MUL; operand_a <= beta_read_buf(idx_i); operand_b <= term(2);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= read_square; operand_b <= read_norm;
+
+          when 1 => op <= OPCODE_DNC_SQRT; operand_a <= term(0);
+
+          when 2 => op <= OPCODE_DNC_DIV; operand_a <= read_dot; operand_b <= term(1);
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= beta_read_buf(idx_i); operand_b <= term(2);
+
           when others => null;
+
         end case;
-      when READ_SOFTMAX_EXPONENT_STATE =>
+
+      when STATE_READ_SOFTMAX_EXPONENT =>
+
         case stage is
-          when 0 => op <= DNC_SUB; operand_a <= read_max; operand_b <= read_score((idx_i*len_n + idx_j));
-          when 1 => op <= DNC_EXP; operand_a <= term(0);
+
+          when 0 => op <= OPCODE_DNC_SUB; operand_a <= read_max; operand_b <= read_score((idx_i * len_n + idx_j));
+
+          when 1 => op <= OPCODE_DNC_EXP; operand_a <= term(0);
+
           when others => null;
+
         end case;
-      when READ_SOFTMAX_SUM_STATE =>
+
+      when STATE_READ_SOFTMAX_SUM =>
+
         case stage is
-          when 0 => op <= DNC_ADD; operand_a <= read_total; operand_b <= read_score((idx_i*len_n + idx_j));
+
+          when 0 => op <= OPCODE_DNC_ADD; operand_a <= read_total; operand_b <= read_score((idx_i * len_n + idx_j));
+
           when others => null;
+
         end case;
-      when READ_SOFTMAX_DIVIDE_STATE =>
+
+      when STATE_READ_SOFTMAX_DIVIDE =>
+
         case stage is
-          when 0 => op <= DNC_DIV; operand_a <= read_score((idx_i*len_n + idx_j)); operand_b <= read_total;
+
+          when 0 => op <= OPCODE_DNC_DIV; operand_a <= read_score((idx_i * len_n + idx_j)); operand_b <= read_total;
+
           when others => null;
+
         end case;
-      when READ_WEIGHT_STATE =>
+
+      when STATE_READ_WEIGHT =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= pi_read_buf((idx_i*3 + 0)); operand_b <= backward_buf((idx_i*len_n + idx_j));
-          when 1 => op <= DNC_MUL; operand_a <= pi_read_buf((idx_i*3 + 1)); operand_b <= read_content_buf((idx_i*len_n + idx_j));
-          when 2 => op <= DNC_ADD; operand_a <= term(0); operand_b <= term(1);
-          when 3 => op <= DNC_MUL; operand_a <= pi_read_buf((idx_i*3 + 2)); operand_b <= forward_buf((idx_i*len_n + idx_j));
-          when 4 => op <= DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= pi_read_buf((idx_i * 3 + 0)); operand_b <= backward_buf((idx_i * len_n + idx_j));
+
+          when 1 => op <= OPCODE_DNC_MUL; operand_a <= pi_read_buf((idx_i * 3 + 1)); operand_b <= read_content_buf((idx_i * len_n + idx_j));
+
+          when 2 => op <= OPCODE_DNC_ADD; operand_a <= term(0); operand_b <= term(1);
+
+          when 3 => op <= OPCODE_DNC_MUL; operand_a <= pi_read_buf((idx_i * 3 + 2)); operand_b <= forward_buf((idx_i * len_n + idx_j));
+
+          when 4 => op <= OPCODE_DNC_ADD; operand_a <= term(2); operand_b <= term(3);
+
           when others => null;
+
         end case;
-      when READOUT_SUM_STATE =>
+
+      when STATE_READOUT_SUM =>
+
         case stage is
-          when 0 => op <= DNC_MUL; operand_a <= read_buf((idx_i*len_n + idx_j)); operand_b <= memory_buf((idx_j*len_w + idx_k));
-          when 1 => op <= DNC_ADD; operand_a <= acc_readout; operand_b <= term(0);
+
+          when 0 => op <= OPCODE_DNC_MUL; operand_a <= read_buf((idx_i * len_n + idx_j)); operand_b <= memory_buf((idx_j * len_w + idx_k));
+
+          when 1 => op <= OPCODE_DNC_ADD; operand_a <= acc_readout; operand_b <= term(0);
+
           when others => null;
+
         end case;
+
       when others => null;
+
     end case;
-  end process;
 
-  ctrl_fsm : process(CLK)
+  end process p_operands;
+
+  -- Sequence the addressing datapath and completion handshake.
+  p_control : process (clk)
   begin
-    if rising_edge(CLK) then
-      READY <= '0';
-      K_READ_OUT_I_ENABLE <= '0';
-      K_READ_OUT_K_ENABLE <= '0';
-      BETA_READ_OUT_ENABLE <= '0';
-      F_READ_OUT_ENABLE <= '0';
-      PI_READ_OUT_I_ENABLE <= '0';
-      PI_READ_OUT_P_ENABLE <= '0';
-      K_WRITE_OUT_K_ENABLE <= '0';
-      E_WRITE_OUT_K_ENABLE <= '0';
-      V_WRITE_OUT_K_ENABLE <= '0';
-      R_OUT_I_ENABLE <= '0';
-      R_OUT_K_ENABLE <= '0';
-      if RST = '0' then
-        state <= STARTER_STATE;
-        R_OUT <= ZERO_DATA;
-        idx_g <= 0;
-        idx_i <= 0;
-        idx_j <= 0;
-        idx_k <= 0;
-        initialized <= '0';
-        len_r <= 0;
-        len_n <= 0;
-        len_w <= 0;
-        count_k_read <= 0;
-        pos_k_read_1 <= 0;
-        count_beta_read <= 0;
-        count_f_read <= 0;
-        count_pi_read <= 0;
-        pos_pi_read_1 <= 0;
-        count_k_write <= 0;
-        count_e_write <= 0;
-        count_v_write <= 0;
-      elsif op = DNC_IDLE then
-        case state is
 
-          when STARTER_STATE =>
-            if (START = '1') then
-              len_r <= to_integer(unsigned(SIZE_R_IN));
-              len_n <= to_integer(unsigned(SIZE_N_IN));
-              len_w <= to_integer(unsigned(SIZE_W_IN));
+    if rising_edge(clk) then
+      ready                <= '0';
+      k_read_out_i_enable  <= '0';
+      k_read_out_k_enable  <= '0';
+      beta_read_out_enable <= '0';
+      f_read_out_enable    <= '0';
+      pi_read_out_i_enable <= '0';
+      pi_read_out_p_enable <= '0';
+      k_write_out_k_enable <= '0';
+      e_write_out_k_enable <= '0';
+      v_write_out_k_enable <= '0';
+      r_out_i_enable       <= '0';
+      r_out_k_enable       <= '0';
+      if rst = '0' then
+        current_state   <= STATE_STARTER;
+        r_out           <= ZERO_DATA;
+        idx_g           <= 0;
+        idx_i           <= 0;
+        idx_j           <= 0;
+        idx_k           <= 0;
+        initialized     <= '0';
+        len_r           <= 0;
+        len_n           <= 0;
+        len_w           <= 0;
+        count_k_read    <= 0;
+        pos_k_read_1    <= 0;
+        count_beta_read <= 0;
+        count_f_read    <= 0;
+        count_pi_read   <= 0;
+        pos_pi_read_1   <= 0;
+        count_k_write   <= 0;
+        count_e_write   <= 0;
+        count_v_write   <= 0;
+      elsif op = OPCODE_DNC_IDLE then
+
+        case current_state is
+
+          when STATE_STARTER =>
+
+            if (start = '1') then
+              len_r <= to_integer(unsigned(size_r_in));
+              len_n <= to_integer(unsigned(size_n_in));
+              len_w <= to_integer(unsigned(size_w_in));
               idx_g <= 0;
               idx_i <= 0;
               idx_j <= 0;
               idx_k <= 0;
-              if (len_r /= to_integer(unsigned(SIZE_R_IN)) or len_n /= to_integer(unsigned(SIZE_N_IN)) or len_w /= to_integer(unsigned(SIZE_W_IN))) then
+              if (len_r /= to_integer(unsigned(size_r_in)) or len_n /= to_integer(unsigned(size_n_in)) or len_w /= to_integer(unsigned(size_w_in))) then
                 initialized <= '0';
               end if;
-              if (to_integer(unsigned(SIZE_R_IN)) = 0 or to_integer(unsigned(SIZE_N_IN)) = 0 or to_integer(unsigned(SIZE_W_IN)) = 0) then
-                READY <= '1';
+              if (to_integer(unsigned(size_r_in)) = 0 or to_integer(unsigned(size_n_in)) = 0 or to_integer(unsigned(size_w_in)) = 0) then
+                ready <= '1';
               else
-                count_k_read <= 0;
-                pos_k_read_1 <= 0;
-                K_READ_OUT_I_ENABLE <= '1';
-                K_READ_OUT_K_ENABLE <= '1';
-                count_beta_read <= 0;
-                BETA_READ_OUT_ENABLE <= '1';
-                count_f_read <= 0;
-                F_READ_OUT_ENABLE <= '1';
-                count_pi_read <= 0;
-                pos_pi_read_1 <= 0;
-                PI_READ_OUT_I_ENABLE <= '1';
-                PI_READ_OUT_P_ENABLE <= '1';
-                count_k_write <= 0;
-                K_WRITE_OUT_K_ENABLE <= '1';
-                count_e_write <= 0;
-                E_WRITE_OUT_K_ENABLE <= '1';
-                count_v_write <= 0;
-                V_WRITE_OUT_K_ENABLE <= '1';
-                beta_write_buf <= BETA_WRITE_IN;
-                ga_write_buf <= GA_WRITE_IN;
-                gw_write_buf <= GW_WRITE_IN;
-                state <= INPUT_STATE;
+                count_k_read         <= 0;
+                pos_k_read_1         <= 0;
+                k_read_out_i_enable  <= '1';
+                k_read_out_k_enable  <= '1';
+                count_beta_read      <= 0;
+                beta_read_out_enable <= '1';
+                count_f_read         <= 0;
+                f_read_out_enable    <= '1';
+                count_pi_read        <= 0;
+                pos_pi_read_1        <= 0;
+                pi_read_out_i_enable <= '1';
+                pi_read_out_p_enable <= '1';
+                count_k_write        <= 0;
+                k_write_out_k_enable <= '1';
+                count_e_write        <= 0;
+                e_write_out_k_enable <= '1';
+                count_v_write        <= 0;
+                v_write_out_k_enable <= '1';
+                beta_write_buf       <= beta_write_in;
+                ga_write_buf         <= ga_write_in;
+                gw_write_buf         <= gw_write_in;
+                current_state        <= STATE_INPUT;
               end if;
             end if;
 
-          when INPUT_STATE =>
-            if (count_k_read < len_r*len_w and K_READ_IN_K_ENABLE = '1' and (K_READ_IN_I_ENABLE = '1' or pos_k_read_1 /= 0)) then
-              k_read_buf(count_k_read) <= K_READ_IN;
-              count_k_read <= count_k_read + 1;
-              if (count_k_read + 1 < len_r*len_w) then
+          when STATE_INPUT =>
+
+            if (count_k_read < len_r * len_w and k_read_in_k_enable = '1' and (k_read_in_i_enable = '1' or pos_k_read_1 /= 0)) then
+              k_read_buf(count_k_read) <= k_read_in;
+              count_k_read             <= count_k_read + 1;
+              if (count_k_read + 1 < len_r * len_w) then
                 if (pos_k_read_1 + 1 = len_w) then
-                  K_READ_OUT_I_ENABLE <= '1';
+                  k_read_out_i_enable <= '1';
                 end if;
-                K_READ_OUT_K_ENABLE <= '1';
+                k_read_out_k_enable <= '1';
               end if;
               if (pos_k_read_1 + 1 = len_w) then
                 pos_k_read_1 <= 0;
@@ -694,28 +927,28 @@ begin
                 pos_k_read_1 <= pos_k_read_1 + 1;
               end if;
             end if;
-            if (count_beta_read < len_r and BETA_READ_IN_ENABLE = '1') then
-              beta_read_buf(count_beta_read) <= BETA_READ_IN;
-              count_beta_read <= count_beta_read + 1;
+            if (count_beta_read < len_r and beta_read_in_enable = '1') then
+              beta_read_buf(count_beta_read) <= beta_read_in;
+              count_beta_read                <= count_beta_read + 1;
               if (count_beta_read + 1 < len_r) then
-                BETA_READ_OUT_ENABLE <= '1';
+                beta_read_out_enable <= '1';
               end if;
             end if;
-            if (count_f_read < len_r and F_READ_IN_ENABLE = '1') then
-              f_read_buf(count_f_read) <= F_READ_IN;
-              count_f_read <= count_f_read + 1;
+            if (count_f_read < len_r and f_read_in_enable = '1') then
+              f_read_buf(count_f_read) <= f_read_in;
+              count_f_read             <= count_f_read + 1;
               if (count_f_read + 1 < len_r) then
-                F_READ_OUT_ENABLE <= '1';
+                f_read_out_enable <= '1';
               end if;
             end if;
-            if (count_pi_read < len_r*3 and PI_READ_IN_P_ENABLE = '1' and (PI_READ_IN_I_ENABLE = '1' or pos_pi_read_1 /= 0)) then
-              pi_read_buf(count_pi_read) <= PI_READ_IN;
-              count_pi_read <= count_pi_read + 1;
-              if (count_pi_read + 1 < len_r*3) then
+            if (count_pi_read < len_r * 3 and pi_read_in_p_enable = '1' and (pi_read_in_i_enable = '1' or pos_pi_read_1 /= 0)) then
+              pi_read_buf(count_pi_read) <= pi_read_in;
+              count_pi_read              <= count_pi_read + 1;
+              if (count_pi_read + 1 < len_r * 3) then
                 if (pos_pi_read_1 + 1 = 3) then
-                  PI_READ_OUT_I_ENABLE <= '1';
+                  pi_read_out_i_enable <= '1';
                 end if;
-                PI_READ_OUT_P_ENABLE <= '1';
+                pi_read_out_p_enable <= '1';
               end if;
               if (pos_pi_read_1 + 1 = 3) then
                 pos_pi_read_1 <= 0;
@@ -723,40 +956,41 @@ begin
                 pos_pi_read_1 <= pos_pi_read_1 + 1;
               end if;
             end if;
-            if (count_k_write < len_w and K_WRITE_IN_K_ENABLE = '1') then
-              k_write_buf(count_k_write) <= K_WRITE_IN;
-              count_k_write <= count_k_write + 1;
+            if (count_k_write < len_w and k_write_in_k_enable = '1') then
+              k_write_buf(count_k_write) <= k_write_in;
+              count_k_write              <= count_k_write + 1;
               if (count_k_write + 1 < len_w) then
-                K_WRITE_OUT_K_ENABLE <= '1';
+                k_write_out_k_enable <= '1';
               end if;
             end if;
-            if (count_e_write < len_w and E_WRITE_IN_K_ENABLE = '1') then
-              e_write_buf(count_e_write) <= E_WRITE_IN;
-              count_e_write <= count_e_write + 1;
+            if (count_e_write < len_w and e_write_in_k_enable = '1') then
+              e_write_buf(count_e_write) <= e_write_in;
+              count_e_write              <= count_e_write + 1;
               if (count_e_write + 1 < len_w) then
-                E_WRITE_OUT_K_ENABLE <= '1';
+                e_write_out_k_enable <= '1';
               end if;
             end if;
-            if (count_v_write < len_w and V_WRITE_IN_K_ENABLE = '1') then
-              v_write_buf(count_v_write) <= V_WRITE_IN;
-              count_v_write <= count_v_write + 1;
+            if (count_v_write < len_w and v_write_in_k_enable = '1') then
+              v_write_buf(count_v_write) <= v_write_in;
+              count_v_write              <= count_v_write + 1;
               if (count_v_write + 1 < len_w) then
-                V_WRITE_OUT_K_ENABLE <= '1';
+                v_write_out_k_enable <= '1';
               end if;
             end if;
-            if (count_k_read = len_r*len_w and count_beta_read = len_r and count_f_read = len_r and count_pi_read = len_r*3 and count_k_write = len_w and count_e_write = len_w and count_v_write = len_w) then
-              state <= INIT_MEMORY_STATE;
+            if (count_k_read = len_r * len_w and count_beta_read = len_r and count_f_read = len_r and count_pi_read = len_r * 3 and count_k_write = len_w and count_e_write = len_w and count_v_write = len_w) then
+              current_state <= STATE_INIT_MEMORY;
             end if;
 
-          when INIT_MEMORY_STATE =>
+          when STATE_INIT_MEMORY =>
+
             if (initialized = '0') then
-              memory_buf((idx_j*len_w + idx_k)) <= ZERO_DATA;
+              memory_buf((idx_j * len_w + idx_k)) <= ZERO_DATA;
             end if;
             if (idx_k + 1 = len_w) then
               idx_k <= 0;
               if (idx_j + 1 = len_n) then
-                idx_j <= 0;
-                state <= INIT_LINKS_STATE;
+                idx_j         <= 0;
+                current_state <= STATE_INIT_LINKS;
               else
                 idx_j <= idx_j + 1;
               end if;
@@ -764,15 +998,16 @@ begin
               idx_k <= idx_k + 1;
             end if;
 
-          when INIT_LINKS_STATE =>
+          when STATE_INIT_LINKS =>
+
             if (initialized = '0') then
-              link_buf((idx_j*len_n + idx_g)) <= ZERO_DATA;
+              link_buf((idx_j * len_n + idx_g)) <= ZERO_DATA;
             end if;
             if (idx_g + 1 = len_n) then
               idx_g <= 0;
               if (idx_j + 1 = len_n) then
-                idx_j <= 0;
-                state <= INIT_USAGE_STATE;
+                idx_j         <= 0;
+                current_state <= STATE_INIT_USAGE;
               else
                 idx_j <= idx_j + 1;
               end if;
@@ -780,28 +1015,30 @@ begin
               idx_g <= idx_g + 1;
             end if;
 
-          when INIT_USAGE_STATE =>
+          when STATE_INIT_USAGE =>
+
             if (initialized = '0') then
-              u_buf(idx_j) <= ZERO_DATA;
-              write_buf(idx_j) <= ZERO_DATA;
+              u_buf(idx_j)          <= ZERO_DATA;
+              write_buf(idx_j)      <= ZERO_DATA;
               precedence_buf(idx_j) <= ZERO_DATA;
             end if;
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= INIT_READ_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_INIT_READ;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when INIT_READ_STATE =>
+          when STATE_INIT_READ =>
+
             if (initialized = '0') then
-              read_buf((idx_i*len_n + idx_j)) <= ZERO_DATA;
+              read_buf((idx_i * len_n + idx_j)) <= ZERO_DATA;
             end if;
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= USAGE_START_STATE;
+                idx_i         <= 0;
+                current_state <= STATE_USAGE_START;
               else
                 idx_i <= idx_i + 1;
               end if;
@@ -809,143 +1046,159 @@ begin
               idx_j <= idx_j + 1;
             end if;
 
-          when USAGE_START_STATE =>
-            -- Retain usage according to the previous read and write weights.
-            retention <= ONE_DATA;
-            state <= USAGE_RETAIN_STATE;
+          when STATE_USAGE_START =>
 
-          when USAGE_RETAIN_STATE =>
+            -- Retain usage according to the previous read and write weights.
+            retention     <= ONE_DATA;
+            current_state <= STATE_USAGE_RETAIN;
+
+          when STATE_USAGE_RETAIN =>
+
             retention <= term(2);
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= USAGE_UPDATE_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_USAGE_UPDATE;
             else
               idx_i <= idx_i + 1;
             end if;
 
-          when USAGE_UPDATE_STATE =>
+          when STATE_USAGE_UPDATE =>
+
             u_buf(idx_j) <= term(3);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= ALLOCATION_START_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_ALLOCATION_START;
             else
-              idx_j <= idx_j + 1;
-              state <= USAGE_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_USAGE_START;
             end if;
 
-          when ALLOCATION_START_STATE =>
-            -- Multiply preceding usages directly, with stable tie breaking.
-            product_int <= ONE_DATA;
-            state <= ALLOCATION_PRODUCT_STATE;
+          when STATE_ALLOCATION_START =>
 
-          when ALLOCATION_PRODUCT_STATE =>
+            -- Multiply preceding usages directly, with stable tie breaking.
+            product_int   <= ONE_DATA;
+            current_state <= STATE_ALLOCATION_PRODUCT;
+
+          when STATE_ALLOCATION_PRODUCT =>
+
             if (fp_less(u_buf(idx_k), u_buf(idx_j)) or (u_buf(idx_k) = u_buf(idx_j) and idx_k < idx_j)) then
               product_int <= term(0);
             end if;
             if (idx_k + 1 = len_n) then
-              idx_k <= 0;
-              state <= ALLOCATION_STORE_STATE;
+              idx_k         <= 0;
+              current_state <= STATE_ALLOCATION_STORE;
             else
               idx_k <= idx_k + 1;
             end if;
 
-          when ALLOCATION_STORE_STATE =>
+          when STATE_ALLOCATION_STORE =>
+
             alloc_buf(idx_j) <= term(1);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_START_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_START;
             else
-              idx_j <= idx_j + 1;
-              state <= ALLOCATION_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_ALLOCATION_START;
             end if;
 
-          when WRITE_START_STATE =>
-            -- Content score = strength times cosine similarity.
-            write_dot <= ZERO_DATA;
-            write_square <= ZERO_DATA;
-            write_norm <= ZERO_DATA;
-            state <= WRITE_COSINE_STATE;
+          when STATE_WRITE_START =>
 
-          when WRITE_COSINE_STATE =>
-            write_dot <= term(1);
+            -- Content score = strength times cosine similarity.
+            write_dot     <= ZERO_DATA;
+            write_square  <= ZERO_DATA;
+            write_norm    <= ZERO_DATA;
+            current_state <= STATE_WRITE_COSINE;
+
+          when STATE_WRITE_COSINE =>
+
+            write_dot    <= term(1);
             write_square <= term(3);
-            write_norm <= term(5);
+            write_norm   <= term(5);
             if (idx_k + 1 = len_w) then
-              idx_k <= 0;
-              state <= WRITE_STORE_STATE;
+              idx_k         <= 0;
+              current_state <= STATE_WRITE_STORE;
             else
               idx_k <= idx_k + 1;
             end if;
 
-          when WRITE_STORE_STATE =>
+          when STATE_WRITE_STORE =>
+
             write_score(idx_j) <= term(3);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_FIRST_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_FIRST;
             else
-              idx_j <= idx_j + 1;
-              state <= WRITE_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_WRITE_START;
             end if;
 
-          when WRITE_FIRST_STATE =>
-            write_max <= write_score(0);
-            write_total <= ZERO_DATA;
-            state <= WRITE_MAXIMUM_STATE;
+          when STATE_WRITE_FIRST =>
 
-          when WRITE_MAXIMUM_STATE =>
+            write_max     <= write_score(0);
+            write_total   <= ZERO_DATA;
+            current_state <= STATE_WRITE_MAXIMUM;
+
+          when STATE_WRITE_MAXIMUM =>
+
             if (fp_less(write_max, write_score(idx_j))) then
               write_max <= write_score(idx_j);
             end if;
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_EXPONENT_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_EXPONENT;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when WRITE_EXPONENT_STATE =>
+          when STATE_WRITE_EXPONENT =>
+
             write_score(idx_j) <= term(1);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_SUM_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_SUM;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when WRITE_SUM_STATE =>
+          when STATE_WRITE_SUM =>
+
             write_total <= term(0);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_DIVIDE_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_DIVIDE;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when WRITE_DIVIDE_STATE =>
+          when STATE_WRITE_DIVIDE =>
+
             write_content_buf(idx_j) <= term(0);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_WEIGHT_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_WEIGHT;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when WRITE_WEIGHT_STATE =>
+          when STATE_WRITE_WEIGHT =>
+
             write_buf(idx_j) <= term(4);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= WRITE_MEMORY_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_WRITE_MEMORY;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when WRITE_MEMORY_STATE =>
-            memory_buf((idx_j*len_w + idx_k)) <= term(4);
+          when STATE_WRITE_MEMORY =>
+
+            memory_buf((idx_j * len_w + idx_k)) <= term(4);
             if (idx_k + 1 = len_w) then
               idx_k <= 0;
               if (idx_j + 1 = len_n) then
-                idx_j <= 0;
-                state <= LINKS_STATE;
+                idx_j         <= 0;
+                current_state <= STATE_LINKS;
               else
                 idx_j <= idx_j + 1;
               end if;
@@ -953,18 +1206,19 @@ begin
               idx_k <= idx_k + 1;
             end if;
 
-          when LINKS_STATE =>
+          when STATE_LINKS =>
+
             -- Use the previous precedence vector, then advance it.
             if (idx_g = idx_j) then
-              link_buf((idx_g*len_n + idx_j)) <= ZERO_DATA;
+              link_buf((idx_g * len_n + idx_j)) <= ZERO_DATA;
             else
-              link_buf((idx_g*len_n + idx_j)) <= term(4);
+              link_buf((idx_g * len_n + idx_j)) <= term(4);
             end if;
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_g + 1 = len_n) then
-                idx_g <= 0;
-                state <= CLEAR_STATE;
+                idx_g         <= 0;
+                current_state <= STATE_CLEAR;
               else
                 idx_g <= idx_g + 1;
               end if;
@@ -972,179 +1226,198 @@ begin
               idx_j <= idx_j + 1;
             end if;
 
-          when CLEAR_STATE =>
-            write_total <= ZERO_DATA;
-            state <= SUM_STATE;
+          when STATE_CLEAR =>
 
-          when SUM_STATE =>
+            write_total   <= ZERO_DATA;
+            current_state <= STATE_SUM;
+
+          when STATE_SUM =>
+
             write_total <= term(0);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= PRECEDENCE_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_PRECEDENCE;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when PRECEDENCE_STATE =>
+          when STATE_PRECEDENCE =>
+
             precedence_buf(idx_j) <= term(2);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= FORWARD_START_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_FORWARD_START;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when FORWARD_START_STATE =>
-            acc_forward <= ZERO_DATA;
-            state <= FORWARD_SUM_STATE;
+          when STATE_FORWARD_START =>
 
-          when FORWARD_SUM_STATE =>
+            acc_forward   <= ZERO_DATA;
+            current_state <= STATE_FORWARD_SUM;
+
+          when STATE_FORWARD_SUM =>
+
             acc_forward <= term(1);
             if (idx_g + 1 = len_n) then
-              idx_g <= 0;
-              state <= FORWARD_STORE_STATE;
+              idx_g         <= 0;
+              current_state <= STATE_FORWARD_STORE;
             else
               idx_g <= idx_g + 1;
             end if;
 
-          when FORWARD_STORE_STATE =>
-            forward_buf((idx_i*len_n + idx_j)) <= acc_forward;
+          when STATE_FORWARD_STORE =>
+
+            forward_buf((idx_i * len_n + idx_j)) <= acc_forward;
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= BACKWARD_START_STATE;
+                idx_i         <= 0;
+                current_state <= STATE_BACKWARD_START;
               else
-                idx_i <= idx_i + 1;
-                state <= FORWARD_START_STATE;
+                idx_i         <= idx_i + 1;
+                current_state <= STATE_FORWARD_START;
               end if;
             else
-              idx_j <= idx_j + 1;
-              state <= FORWARD_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_FORWARD_START;
             end if;
 
-          when BACKWARD_START_STATE =>
-            acc_backward <= ZERO_DATA;
-            state <= BACKWARD_SUM_STATE;
+          when STATE_BACKWARD_START =>
 
-          when BACKWARD_SUM_STATE =>
+            acc_backward  <= ZERO_DATA;
+            current_state <= STATE_BACKWARD_SUM;
+
+          when STATE_BACKWARD_SUM =>
+
             acc_backward <= term(1);
             if (idx_g + 1 = len_n) then
-              idx_g <= 0;
-              state <= BACKWARD_STORE_STATE;
+              idx_g         <= 0;
+              current_state <= STATE_BACKWARD_STORE;
             else
               idx_g <= idx_g + 1;
             end if;
 
-          when BACKWARD_STORE_STATE =>
-            backward_buf((idx_i*len_n + idx_j)) <= acc_backward;
+          when STATE_BACKWARD_STORE =>
+
+            backward_buf((idx_i * len_n + idx_j)) <= acc_backward;
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= READ_START_STATE;
+                idx_i         <= 0;
+                current_state <= STATE_READ_START;
               else
-                idx_i <= idx_i + 1;
-                state <= BACKWARD_START_STATE;
+                idx_i         <= idx_i + 1;
+                current_state <= STATE_BACKWARD_START;
               end if;
             else
-              idx_j <= idx_j + 1;
-              state <= BACKWARD_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_BACKWARD_START;
             end if;
 
-          when READ_START_STATE =>
-            -- Content score = strength times cosine similarity.
-            read_dot <= ZERO_DATA;
-            read_square <= ZERO_DATA;
-            read_norm <= ZERO_DATA;
-            state <= READ_COSINE_STATE;
+          when STATE_READ_START =>
 
-          when READ_COSINE_STATE =>
-            read_dot <= term(1);
+            -- Content score = strength times cosine similarity.
+            read_dot      <= ZERO_DATA;
+            read_square   <= ZERO_DATA;
+            read_norm     <= ZERO_DATA;
+            current_state <= STATE_READ_COSINE;
+
+          when STATE_READ_COSINE =>
+
+            read_dot    <= term(1);
             read_square <= term(3);
-            read_norm <= term(5);
+            read_norm   <= term(5);
             if (idx_k + 1 = len_w) then
-              idx_k <= 0;
-              state <= READ_STORE_STATE;
+              idx_k         <= 0;
+              current_state <= STATE_READ_STORE;
             else
               idx_k <= idx_k + 1;
             end if;
 
-          when READ_STORE_STATE =>
-            read_score((idx_i*len_n + idx_j)) <= term(3);
+          when STATE_READ_STORE =>
+
+            read_score((idx_i * len_n + idx_j)) <= term(3);
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= READ_SOFTMAX_FIRST_STATE;
+                idx_i         <= 0;
+                current_state <= STATE_READ_SOFTMAX_FIRST;
               else
-                idx_i <= idx_i + 1;
-                state <= READ_START_STATE;
+                idx_i         <= idx_i + 1;
+                current_state <= STATE_READ_START;
               end if;
             else
-              idx_j <= idx_j + 1;
-              state <= READ_START_STATE;
+              idx_j         <= idx_j + 1;
+              current_state <= STATE_READ_START;
             end if;
 
-          when READ_SOFTMAX_FIRST_STATE =>
-            read_max <= read_score((idx_i*len_n + 0));
-            read_total <= ZERO_DATA;
-            state <= READ_SOFTMAX_MAXIMUM_STATE;
+          when STATE_READ_SOFTMAX_FIRST =>
 
-          when READ_SOFTMAX_MAXIMUM_STATE =>
-            if (fp_less(read_max, read_score((idx_i*len_n + idx_j)))) then
-              read_max <= read_score((idx_i*len_n + idx_j));
+            read_max      <= read_score((idx_i * len_n + 0));
+            read_total    <= ZERO_DATA;
+            current_state <= STATE_READ_SOFTMAX_MAXIMUM;
+
+          when STATE_READ_SOFTMAX_MAXIMUM =>
+
+            if (fp_less(read_max, read_score((idx_i * len_n + idx_j)))) then
+              read_max <= read_score((idx_i * len_n + idx_j));
             end if;
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= READ_SOFTMAX_EXPONENT_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_READ_SOFTMAX_EXPONENT;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when READ_SOFTMAX_EXPONENT_STATE =>
-            read_score((idx_i*len_n + idx_j)) <= term(1);
+          when STATE_READ_SOFTMAX_EXPONENT =>
+
+            read_score((idx_i * len_n + idx_j)) <= term(1);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= READ_SOFTMAX_SUM_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_READ_SOFTMAX_SUM;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when READ_SOFTMAX_SUM_STATE =>
+          when STATE_READ_SOFTMAX_SUM =>
+
             read_total <= term(0);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= READ_SOFTMAX_DIVIDE_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_READ_SOFTMAX_DIVIDE;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when READ_SOFTMAX_DIVIDE_STATE =>
-            read_content_buf((idx_i*len_n + idx_j)) <= term(0);
+          when STATE_READ_SOFTMAX_DIVIDE =>
+
+            read_content_buf((idx_i * len_n + idx_j)) <= term(0);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= READ_SOFTMAX_NEXT_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_READ_SOFTMAX_NEXT;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when READ_SOFTMAX_NEXT_STATE =>
+          when STATE_READ_SOFTMAX_NEXT =>
+
             if (idx_i + 1 = len_r) then
-              idx_i <= 0;
-              state <= READ_WEIGHT_STATE;
+              idx_i         <= 0;
+              current_state <= STATE_READ_WEIGHT;
             else
-              idx_i <= idx_i + 1;
-              state <= READ_SOFTMAX_FIRST_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_READ_SOFTMAX_FIRST;
             end if;
 
-          when READ_WEIGHT_STATE =>
-            read_buf((idx_i*len_n + idx_j)) <= term(4);
+          when STATE_READ_WEIGHT =>
+
+            read_buf((idx_i * len_n + idx_j)) <= term(4);
             if (idx_j + 1 = len_n) then
               idx_j <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= COMMIT_STATE;
+                idx_i         <= 0;
+                current_state <= STATE_COMMIT;
               else
                 idx_i <= idx_i + 1;
               end if;
@@ -1152,48 +1425,55 @@ begin
               idx_j <= idx_j + 1;
             end if;
 
-          when COMMIT_STATE =>
-            initialized <= '1';
-            state <= READOUT_START_STATE;
+          when STATE_COMMIT =>
 
-          when READOUT_START_STATE =>
-            acc_readout <= ZERO_DATA;
-            state <= READOUT_SUM_STATE;
+            initialized   <= '1';
+            current_state <= STATE_READOUT_START;
 
-          when READOUT_SUM_STATE =>
+          when STATE_READOUT_START =>
+
+            acc_readout   <= ZERO_DATA;
+            current_state <= STATE_READOUT_SUM;
+
+          when STATE_READOUT_SUM =>
+
             acc_readout <= term(1);
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= READOUT_STORE_STATE;
+              idx_j         <= 0;
+              current_state <= STATE_READOUT_STORE;
             else
               idx_j <= idx_j + 1;
             end if;
 
-          when READOUT_STORE_STATE =>
-            R_OUT <= acc_readout;
+          when STATE_READOUT_STORE =>
+
+            r_out <= acc_readout;
             if (idx_k = 0) then
-              R_OUT_I_ENABLE <= '1';
+              r_out_i_enable <= '1';
             end if;
-            R_OUT_K_ENABLE <= '1';
+            r_out_k_enable <= '1';
             if (idx_k + 1 = len_w) then
               idx_k <= 0;
               if (idx_i + 1 = len_r) then
-                idx_i <= 0;
-                state <= STARTER_STATE;
-                READY <= '1';
+                idx_i         <= 0;
+                current_state <= STATE_STARTER;
+                ready         <= '1';
               else
-                idx_i <= idx_i + 1;
-                state <= READOUT_START_STATE;
+                idx_i         <= idx_i + 1;
+                current_state <= STATE_READOUT_START;
               end if;
             else
-              idx_k <= idx_k + 1;
-              state <= READOUT_START_STATE;
+              idx_k         <= idx_k + 1;
+              current_state <= STATE_READOUT_START;
             end if;
 
-          when others => state <= STARTER_STATE;
+          when others => current_state <= STATE_STARTER;
+
         end case;
+
       end if;
     end if;
-  end process;
 
-end architecture;
+  end process p_control;
+
+end architecture accelerator_addressing_architecture;

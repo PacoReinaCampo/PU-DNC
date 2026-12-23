@@ -48,8 +48,8 @@ build:
 	xvhdl -prj system.prj
 
 simulate:
-	xelab accelerator_testbench
-	xsim -R accelerator_testbench
+	xelab accelerator_adder_tb
+	xsim -R accelerator_adder_tb
 
 clean:
 	rm -rf *.dir *.jou *.log *.pb *.vcd *.wdb .Xil

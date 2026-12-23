@@ -38,60 +38,49 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Sample a single bit on the rising clock edge. A low reset clears the output asynchronously.
 
-use work.state_pkg.all;
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.state_pkg.all;
+
+-- Single-bit storage with an asynchronous clear.
 
 entity bit_gate is
   generic (
+    -- Retain the template width generic for compatibility with the vector examples.
     DATA_SIZE : integer := 64
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Rising-edge clock and asynchronous active-low reset.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
 
-    -- DATA
-    DATA_IN : in std_logic;
+    -- Single input bit sampled at the active edge.
+    data_in : in    std_logic;
 
-    DATA_OUT : out std_logic
-    );
-end entity;
+    -- Most recently captured bit.
+    data_out : out   std_logic
+  );
+end entity bit_gate;
+
+-- Implement a single flip-flop with reset priority.
 
 architecture bit_gate_architecture of bit_gate is
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- DATA_OUT = DATA_IN
-
-  -- CONTROL
-  ctrl_fsm : process(CLK, RST)
+  -- Clear immediately or capture the input on a rising edge.
+  p_register_bit : process (clk, rst_n)
   begin
-    if (RST = '0') then
-      -- Data Outputs
-      DATA_OUT <= '0';
-    elsif (rising_edge(CLK)) then
-      -- Data Outputs
-      DATA_OUT <= DATA_IN;
-    end if;
-  end process;
 
-end architecture;
+    if (rst_n = '0') then
+      data_out <= '0';
+    elsif (rising_edge(clk)) then
+      data_out <= data_in;
+    end if;
+
+  end process p_register_bit;
+
+end architecture bit_gate_architecture;

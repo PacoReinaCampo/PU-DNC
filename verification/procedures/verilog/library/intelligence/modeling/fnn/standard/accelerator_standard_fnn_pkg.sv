@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group standard fnn declarations for the simulation drivers.
 package accelerator_standard_fnn_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ package accelerator_standard_fnn_pkg;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 4;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -62,4 +64,4 @@ package accelerator_standard_fnn_pkg;
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endpackage
+endpackage : accelerator_standard_fnn_pkg

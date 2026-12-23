@@ -1,18 +1,39 @@
 library ieee;
-use ieee.std_logic_1164.all;
-use work.dnc_model_vectors.all;
+  use ieee.std_logic_1164.all;
+  use work.dnc_model_vectors_pkg.all;
 
-package dnc_model_mpsoc_steps is
-  function arch_steps(halfword : boolean) return vector_array_t;
-end package;
+-- Share dnc model mpsoc steps stimulus declarations with the test driver.
+package dnc_model_mpsoc_steps_pkg is
 
-package body dnc_model_mpsoc_steps is
-  function arch_steps(halfword : boolean) return vector_array_t is
+  -- Construct the register access sequence for this bus width.
+
+  function arch_steps (
+    -- Select the register transfer granularity.
+    halfword : boolean
+  ) return vector_array_t;
+
+end package dnc_model_mpsoc_steps_pkg;
+
+-- Implement the shared routines declared by the package.
+
+package body dnc_model_mpsoc_steps_pkg is
+
+  -- Construct the register access sequence for this bus width.
+
+  function arch_steps (
+    -- Select the register transfer granularity.
+    halfword : boolean
+  ) return vector_array_t is
+
+    -- Construct address and access patterns for negative tests.
     variable bad_address : std_logic := '1';
+
   begin
+
     if halfword then
       bad_address := '0'; -- BackBone has no error response.
     end if;
+
     return vector_array_t'(
       -- Distinct operands in banks 0 and 1.
       (('1', x"0000000000000000", x"0000000000000025"), (x"0000000000000000", '0')),
@@ -58,5 +79,7 @@ package body dnc_model_mpsoc_steps is
       (('1', x"0000000000000108", x"0000000000000010"), (x"0000000000000000", '0')),
       (('0', x"000000000000010C", x"0000000000000000"), (x"0000000000000000", '0'))
     );
+
   end function;
-end package body;
+
+end package body dnc_model_mpsoc_steps_pkg;

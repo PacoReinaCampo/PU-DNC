@@ -1,20 +1,41 @@
 library ieee;
-use ieee.std_logic_1164.all;
-use work.dnc_model_vectors.all;
+  use ieee.std_logic_1164.all;
+  use work.dnc_model_vectors_pkg.all;
 
-package dnc_model_soc_steps is
-  function arch_steps(halfword : boolean) return vector_array_t;
-end package;
+-- Share dnc model soc steps stimulus declarations with the test driver.
+package dnc_model_soc_steps_pkg is
 
-package body dnc_model_soc_steps is
-  function arch_steps(halfword : boolean) return vector_array_t is
-    variable shape : word_t := x"0000000000111121";
+  -- Construct the register access sequence for this bus width.
+
+  function arch_steps (
+    -- Select the register transfer granularity.
+    halfword : boolean
+  ) return vector_array_t;
+
+end package dnc_model_soc_steps_pkg;
+
+-- Implement the shared routines declared by the package.
+
+package body dnc_model_soc_steps_pkg is
+
+  -- Construct the register access sequence for this bus width.
+
+  function arch_steps (
+    -- Select the register transfer granularity.
+    halfword : boolean
+  ) return vector_array_t is
+
+    -- Select the transaction shape for the current test.
+    variable shape       : word_t    := x"0000000000111121";
     variable bad_address : std_logic := '1';
+
   begin
+
     if halfword then
       bad_address := '0'; -- BackBone has no error response.
-      shape := x"0000000000001121";
+      shape       := x"0000000000001121";
     end if;
+
     return vector_array_t'(
       -- The second DNC lane completed the same frame with zero projection weights.
       (('0', x"000000000000010C", x"0000000000000000"), (x"0000000000000000", '0')),
@@ -56,5 +77,7 @@ package body dnc_model_soc_steps is
       (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
       (('0', x"000000000000010C", x"0000000000000000"), (x"0000000000000000", '0'))
     );
+
   end function;
-end package body;
+
+end package body dnc_model_soc_steps_pkg;

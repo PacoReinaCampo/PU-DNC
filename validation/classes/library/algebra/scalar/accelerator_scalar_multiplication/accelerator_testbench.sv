@@ -40,30 +40,39 @@
 `include "accelerator_interface.sv"
 `include "accelerator_test.sv"
 
+// Drive clock and reset for the unsigned adder simulation.
 module accelerator_testbench;
+  // Clock for the driver and monitor.
   bit clk;
   bit rst;
 
-  always #2 clk = ~clk;
+  // Clock the fixture until the test completes.
+  always begin : p_clock
+    #2 clk = ~clk;
+  end
 
-  peripheral_design_if vif (
+  // Access the physical bus signals through the virtual interface.
+  peripheral_design_if u_vif (
     clk,
     rst
   );
 
-  accelerator_design dut (
-    .clk(vif.clk),
-    .rst(vif.rst),
+  // Connect the selected device to the test driver.
+  accelerator_design u_dut (
+    .clk(u_vif.clk),
+    .rst(u_vif.rst),
 
-    .in1(vif.ip1),
-    .in2(vif.ip2),
+    .in1(u_vif.ip1),
+    .in2(u_vif.ip2),
 
-    .out(vif.out)
+    .out(u_vif.out)
   );
 
-  accelerator_test t1 (vif);
+  // Start the selected verification scenario.
+  accelerator_test u_test (u_vif);
 
-  initial begin
+  // Apply the startup reset sequence.
+  initial begin : p_reset
     clk = 0;
     rst = 1;
     #5;
@@ -71,9 +80,10 @@ module accelerator_testbench;
     rst = 0;
   end
 
-  initial begin
+  // Record the test hierarchy for waveform inspection.
+  initial begin : p_dump_waveforms
     // Dump waves
     $dumpfile("dump.vcd");
     $dumpvars(0);
   end
-endmodule
+endmodule : accelerator_testbench

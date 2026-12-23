@@ -37,196 +37,223 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Accumulate LSTM activation gate gradients from the supplied time series.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_activation_trainer #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input       START,
-  output logic READY,
+  // Request and completion handshake.
+  input        start,
+  output logic ready,
 
-  input X_IN_T_ENABLE,
-  input X_IN_X_ENABLE,
+  // Input transfer strobes for X.
+  input x_in_t_enable,
+  input x_in_x_enable,
 
-  output logic X_OUT_T_ENABLE,
-  output logic X_OUT_X_ENABLE,
+  // Result transfer strobes for X.
+  output logic x_out_t_enable,
+  output logic x_out_x_enable,
 
-  input R_IN_T_ENABLE,
-  input R_IN_I_ENABLE,
-  input R_IN_K_ENABLE,
+  // Input transfer strobes for R.
+  input r_in_t_enable,
+  input r_in_i_enable,
+  input r_in_k_enable,
 
-  output logic R_OUT_T_ENABLE,
-  output logic R_OUT_I_ENABLE,
-  output logic R_OUT_K_ENABLE,
+  // Result transfer strobes for R.
+  output logic r_out_t_enable,
+  output logic r_out_i_enable,
+  output logic r_out_k_enable,
 
-  input RHO_IN_T_ENABLE,
-  input RHO_IN_I_ENABLE,
-  input RHO_IN_M_ENABLE,
+  // Input transfer strobes for RHO.
+  input rho_in_t_enable,
+  input rho_in_i_enable,
+  input rho_in_m_enable,
 
-  output logic RHO_OUT_T_ENABLE,
-  output logic RHO_OUT_I_ENABLE,
-  output logic RHO_OUT_M_ENABLE,
+  // Result transfer strobes for RHO.
+  output logic rho_out_t_enable,
+  output logic rho_out_i_enable,
+  output logic rho_out_m_enable,
 
-  input XI_IN_T_ENABLE,
-  input XI_IN_S_ENABLE,
+  // Input transfer strobes for XI.
+  input xi_in_t_enable,
+  input xi_in_s_enable,
 
-  output logic XI_OUT_T_ENABLE,
-  output logic XI_OUT_S_ENABLE,
+  // Result transfer strobes for XI.
+  output logic xi_out_t_enable,
+  output logic xi_out_s_enable,
 
-  input H_IN_T_ENABLE,
-  input H_IN_L_ENABLE,
+  // Input transfer strobes for H.
+  input h_in_t_enable,
+  input h_in_l_enable,
 
-  output logic H_OUT_T_ENABLE,
-  output logic H_OUT_L_ENABLE,
+  // Result transfer strobes for H.
+  output logic h_out_t_enable,
+  output logic h_out_l_enable,
 
-  input A_IN_T_ENABLE,
-  input A_IN_L_ENABLE,
+  // Input transfer strobes for A.
+  input a_in_t_enable,
+  input a_in_l_enable,
 
-  output logic A_OUT_T_ENABLE,
-  output logic A_OUT_L_ENABLE,
+  // Result transfer strobes for A.
+  output logic a_out_t_enable,
+  output logic a_out_l_enable,
 
-  input I_IN_T_ENABLE,
-  input I_IN_L_ENABLE,
+  // Input transfer strobes.
+  input i_in_t_enable,
+  input i_in_l_enable,
 
-  output logic I_OUT_T_ENABLE,
-  output logic I_OUT_L_ENABLE,
+  // Result transfer strobes.
+  output logic i_out_t_enable,
+  output logic i_out_l_enable,
 
-  input S_IN_T_ENABLE,
-  input S_IN_L_ENABLE,
+  // Input transfer strobes for S.
+  input s_in_t_enable,
+  input s_in_l_enable,
 
-  output logic S_OUT_T_ENABLE,
-  output logic S_OUT_L_ENABLE,
+  // Result transfer strobes for S.
+  output logic s_out_t_enable,
+  output logic s_out_l_enable,
 
-  output logic W_OUT_L_ENABLE,
-  output logic W_OUT_X_ENABLE,
+  // Result transfer strobes for W.
+  output logic w_out_l_enable,
+  output logic w_out_x_enable,
 
-  output logic K_OUT_L_ENABLE,
-  output logic K_OUT_I_ENABLE,
-  output logic K_OUT_K_ENABLE,
+  // Result transfer strobes.
+  output logic k_out_l_enable,
+  output logic k_out_i_enable,
+  output logic k_out_k_enable,
 
-  output logic D_OUT_L_ENABLE,
-  output logic D_OUT_I_ENABLE,
-  output logic D_OUT_M_ENABLE,
+  // Result transfer strobes for D.
+  output logic d_out_l_enable,
+  output logic d_out_i_enable,
+  output logic d_out_m_enable,
 
-  output logic U_OUT_L_ENABLE,
-  output logic U_OUT_P_ENABLE,
+  // Result transfer strobes for U.
+  output logic u_out_l_enable,
+  output logic u_out_p_enable,
 
-  output logic V_OUT_L_ENABLE,
-  output logic V_OUT_S_ENABLE,
+  // Result transfer strobes for V.
+  output logic v_out_l_enable,
+  output logic v_out_s_enable,
 
-  output logic B_OUT_L_ENABLE,
+  // Result transfer strobes for B.
+  output logic b_out_l_enable,
 
-  // DATA
-  input [CONTROL_SIZE-1:0] SIZE_T_IN,
-  input [CONTROL_SIZE-1:0] SIZE_X_IN,
-  input [CONTROL_SIZE-1:0] SIZE_W_IN,
-  input [CONTROL_SIZE-1:0] SIZE_L_IN,
-  input [CONTROL_SIZE-1:0] SIZE_R_IN,
-  input [CONTROL_SIZE-1:0] SIZE_S_IN,
-  input [CONTROL_SIZE-1:0] SIZE_M_IN,
+  // Active dimension limits for the streamed operands.
+  input [CONTROL_SIZE-1:0] size_t_in,
+  input [CONTROL_SIZE-1:0] size_x_in,
+  input [CONTROL_SIZE-1:0] size_w_in,
+  input [CONTROL_SIZE-1:0] size_l_in,
+  input [CONTROL_SIZE-1:0] size_r_in,
+  input [CONTROL_SIZE-1:0] size_s_in,
+  input [CONTROL_SIZE-1:0] size_m_in,
 
-  input [DATA_SIZE-1:0] X_IN,
-  input [DATA_SIZE-1:0] R_IN,
-  input [DATA_SIZE-1:0] RHO_IN,
-  input [DATA_SIZE-1:0] XI_IN,
-  input [DATA_SIZE-1:0] H_IN,
+  // Input streams starting with X.
+  input [DATA_SIZE-1:0] x_in,
+  input [DATA_SIZE-1:0] r_in,
+  input [DATA_SIZE-1:0] rho_in,
+  input [DATA_SIZE-1:0] xi_in,
+  input [DATA_SIZE-1:0] h_in,
 
-  input [DATA_SIZE-1:0] A_IN,
-  input [DATA_SIZE-1:0] I_IN,
-  input [DATA_SIZE-1:0] S_IN,
+  // Input streams starting with A.
+  input [DATA_SIZE-1:0] a_in,
+  input [DATA_SIZE-1:0] i_in,
+  input [DATA_SIZE-1:0] s_in,
 
-  output logic [DATA_SIZE-1:0] W_OUT,
-  output logic [DATA_SIZE-1:0] D_OUT,
-  output logic [DATA_SIZE-1:0] K_OUT,
-  output logic [DATA_SIZE-1:0] U_OUT,
-  output logic [DATA_SIZE-1:0] V_OUT,
-  output logic [DATA_SIZE-1:0] B_OUT
+  // Weight and bias results from the controller update.
+  output logic [DATA_SIZE-1:0] w_out,
+  output logic [DATA_SIZE-1:0] d_out,
+  output logic [DATA_SIZE-1:0] k_out,
+  output logic [DATA_SIZE-1:0] u_out,
+  output logic [DATA_SIZE-1:0] v_out,
+  output logic [DATA_SIZE-1:0] b_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_dnc_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // Accumulate parameter gradients from the activation differences.
   // Use unit time steps, zero initial derivative and the previous hidden state for dU.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [4:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    DERIVATIVE_DIFFERENCE_STATE,
-    DERIVATIVE_GATE_STATE,
-    WEIGHT_START_STATE,
-    WEIGHT_SUM_STATE,
-    WEIGHT_STORE_STATE,
-    READ_START_STATE,
-    READ_SUM_STATE,
-    READ_STORE_STATE,
-    INTERFACE_START_STATE,
-    INTERFACE_SUM_STATE,
-    INTERFACE_STORE_STATE,
-    CONTEXT_START_STATE,
-    CONTEXT_SUM_STATE,
-    CONTEXT_STORE_STATE,
-    BIAS_START_STATE,
-    BIAS_SUM_STATE,
-    BIAS_STORE_STATE,
-    RECURRENT_START_STATE,
-    RECURRENT_SUM_STATE,
-    RECURRENT_STORE_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_DERIVATIVE_DIFFERENCE,
+    STATE_DERIVATIVE_GATE,
+    STATE_WEIGHT_START,
+    STATE_WEIGHT_SUM,
+    STATE_WEIGHT_STORE,
+    STATE_READ_START,
+    STATE_READ_SUM,
+    STATE_READ_STORE,
+    STATE_INTERFACE_START,
+    STATE_INTERFACE_SUM,
+    STATE_INTERFACE_STORE,
+    STATE_CONTEXT_START,
+    STATE_CONTEXT_SUM,
+    STATE_CONTEXT_STORE,
+    STATE_BIAS_START,
+    STATE_BIAS_SUM,
+    STATE_BIAS_STORE,
+    STATE_RECURRENT_START,
+    STATE_RECURRENT_SUM,
+    STATE_RECURRENT_STORE
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_t;
-  logic [$clog2(MAX_DIM+1)-1:0] len_x;
-  logic [$clog2(MAX_DIM+1)-1:0] len_w;
-  logic [$clog2(MAX_DIM+1)-1:0] len_l;
-  logic [$clog2(MAX_DIM+1)-1:0] len_r;
-  logic [$clog2(MAX_DIM+1)-1:0] len_s;
-  logic [$clog2(MAX_DIM+1)-1:0] len_m;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_k;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_l;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_m;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_p;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_s;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_t;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_x;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_x;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_x_1;
-  logic [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_r;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_r_1;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_r_2;
-  logic [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_rho;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_rho_1;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_rho_2;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_xi;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_xi_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_h;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_h_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_a;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_a_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_i;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_i_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_s;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_s_1;
+  // Controller state and working registers.
+  controller_fsm_t                                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_t;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_x;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_w;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_l;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_r;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_s;
+  logic            [                $clog2(MAX_DIM+1)-1:0] len_m;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_i;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_k;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_l;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_m;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_p;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_s;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_t;
+  logic            [                $clog2(MAX_DIM+1)-1:0] idx_x;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_x;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_x_1;
+  logic            [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_r;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_r_1;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_r_2;
+  logic            [$clog2(MAX_DIM*MAX_DIM*MAX_DIM+1)-1:0] count_rho;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_rho_1;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_rho_2;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_xi;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_xi_1;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_h;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_h_1;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_a;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_a_1;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_i;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_i_1;
+  logic            [        $clog2(MAX_DIM*MAX_DIM+1)-1:0] count_s;
+  logic            [                $clog2(MAX_DIM+1)-1:0] pos_s_1;
 
+  // Change between time steps and accumulated updates.
   dnc_word change;
   dnc_word acc_weight;
   dnc_word acc_read;
@@ -234,138 +261,136 @@ module model_activation_trainer #(
   dnc_word acc_context;
   dnc_word acc_bias;
   dnc_word acc_recurrent;
-  dnc_word x_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word r_buf [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
-  dnc_word rho_buf [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
-  dnc_word xi_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word h_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word a_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word i_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word s_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word delta_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word x_buf         [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word r_buf         [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
+  dnc_word rho_buf       [0:MAX_DIM*MAX_DIM*MAX_DIM-1];
+  dnc_word xi_buf        [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word h_buf         [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word a_buf         [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word i_buf         [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word s_buf         [        0:MAX_DIM*MAX_DIM-1];
+  dnc_word delta_buf     [        0:MAX_DIM*MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      X_OUT_T_ENABLE <= 1'b0;
-      X_OUT_X_ENABLE <= 1'b0;
-      R_OUT_T_ENABLE <= 1'b0;
-      R_OUT_I_ENABLE <= 1'b0;
-      R_OUT_K_ENABLE <= 1'b0;
-      RHO_OUT_T_ENABLE <= 1'b0;
-      RHO_OUT_I_ENABLE <= 1'b0;
-      RHO_OUT_M_ENABLE <= 1'b0;
-      XI_OUT_T_ENABLE <= 1'b0;
-      XI_OUT_S_ENABLE <= 1'b0;
-      H_OUT_T_ENABLE <= 1'b0;
-      H_OUT_L_ENABLE <= 1'b0;
-      A_OUT_T_ENABLE <= 1'b0;
-      A_OUT_L_ENABLE <= 1'b0;
-      I_OUT_T_ENABLE <= 1'b0;
-      I_OUT_L_ENABLE <= 1'b0;
-      S_OUT_T_ENABLE <= 1'b0;
-      S_OUT_L_ENABLE <= 1'b0;
-      W_OUT_L_ENABLE <= 1'b0;
-      W_OUT_X_ENABLE <= 1'b0;
-      K_OUT_L_ENABLE <= 1'b0;
-      K_OUT_I_ENABLE <= 1'b0;
-      K_OUT_K_ENABLE <= 1'b0;
-      D_OUT_L_ENABLE <= 1'b0;
-      D_OUT_I_ENABLE <= 1'b0;
-      D_OUT_M_ENABLE <= 1'b0;
-      U_OUT_L_ENABLE <= 1'b0;
-      U_OUT_P_ENABLE <= 1'b0;
-      V_OUT_L_ENABLE <= 1'b0;
-      V_OUT_S_ENABLE <= 1'b0;
-      B_OUT_L_ENABLE <= 1'b0;
-      W_OUT <= ZERO_DATA;
-      D_OUT <= ZERO_DATA;
-      K_OUT <= ZERO_DATA;
-      U_OUT <= ZERO_DATA;
-      V_OUT <= ZERO_DATA;
-      B_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_k <= 0;
-      idx_l <= 0;
-      idx_m <= 0;
-      idx_p <= 0;
-      idx_s <= 0;
-      idx_t <= 0;
-      idx_x <= 0;
-      len_t <= 0;
-      len_x <= 0;
-      len_w <= 0;
-      len_l <= 0;
-      len_r <= 0;
-      len_s <= 0;
-      len_m <= 0;
-      count_x <= 0;
-      pos_x_1 <= 0;
-      count_r <= 0;
-      pos_r_1 <= 0;
-      pos_r_2 <= 0;
-      count_rho <= 0;
-      pos_rho_1 <= 0;
-      pos_rho_2 <= 0;
-      count_xi <= 0;
-      pos_xi_1 <= 0;
-      count_h <= 0;
-      pos_h_1 <= 0;
-      count_a <= 0;
-      pos_a_1 <= 0;
-      count_i <= 0;
-      pos_i_1 <= 0;
-      count_s <= 0;
-      pos_s_1 <= 0;
+  // Sequence the activation trainer datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state    <= STATE_STARTER;
+      ready            <= 1'b0;
+      x_out_t_enable   <= 1'b0;
+      x_out_x_enable   <= 1'b0;
+      r_out_t_enable   <= 1'b0;
+      r_out_i_enable   <= 1'b0;
+      r_out_k_enable   <= 1'b0;
+      rho_out_t_enable <= 1'b0;
+      rho_out_i_enable <= 1'b0;
+      rho_out_m_enable <= 1'b0;
+      xi_out_t_enable  <= 1'b0;
+      xi_out_s_enable  <= 1'b0;
+      h_out_t_enable   <= 1'b0;
+      h_out_l_enable   <= 1'b0;
+      a_out_t_enable   <= 1'b0;
+      a_out_l_enable   <= 1'b0;
+      i_out_t_enable   <= 1'b0;
+      i_out_l_enable   <= 1'b0;
+      s_out_t_enable   <= 1'b0;
+      s_out_l_enable   <= 1'b0;
+      w_out_l_enable   <= 1'b0;
+      w_out_x_enable   <= 1'b0;
+      k_out_l_enable   <= 1'b0;
+      k_out_i_enable   <= 1'b0;
+      k_out_k_enable   <= 1'b0;
+      d_out_l_enable   <= 1'b0;
+      d_out_i_enable   <= 1'b0;
+      d_out_m_enable   <= 1'b0;
+      u_out_l_enable   <= 1'b0;
+      u_out_p_enable   <= 1'b0;
+      v_out_l_enable   <= 1'b0;
+      v_out_s_enable   <= 1'b0;
+      b_out_l_enable   <= 1'b0;
+      w_out            <= ZERO_DATA;
+      d_out            <= ZERO_DATA;
+      k_out            <= ZERO_DATA;
+      u_out            <= ZERO_DATA;
+      v_out            <= ZERO_DATA;
+      b_out            <= ZERO_DATA;
+      idx_i            <= 0;
+      idx_k            <= 0;
+      idx_l            <= 0;
+      idx_m            <= 0;
+      idx_p            <= 0;
+      idx_s            <= 0;
+      idx_t            <= 0;
+      idx_x            <= 0;
+      len_t            <= 0;
+      len_x            <= 0;
+      len_w            <= 0;
+      len_l            <= 0;
+      len_r            <= 0;
+      len_s            <= 0;
+      len_m            <= 0;
+      count_x          <= 0;
+      pos_x_1          <= 0;
+      count_r          <= 0;
+      pos_r_1          <= 0;
+      pos_r_2          <= 0;
+      count_rho        <= 0;
+      pos_rho_1        <= 0;
+      pos_rho_2        <= 0;
+      count_xi         <= 0;
+      pos_xi_1         <= 0;
+      count_h          <= 0;
+      pos_h_1          <= 0;
+      count_a          <= 0;
+      pos_a_1          <= 0;
+      count_i          <= 0;
+      pos_i_1          <= 0;
+      count_s          <= 0;
+      pos_s_1          <= 0;
     end else begin
-      READY <= 1'b0;
-      X_OUT_T_ENABLE <= 1'b0;
-      X_OUT_X_ENABLE <= 1'b0;
-      R_OUT_T_ENABLE <= 1'b0;
-      R_OUT_I_ENABLE <= 1'b0;
-      R_OUT_K_ENABLE <= 1'b0;
-      RHO_OUT_T_ENABLE <= 1'b0;
-      RHO_OUT_I_ENABLE <= 1'b0;
-      RHO_OUT_M_ENABLE <= 1'b0;
-      XI_OUT_T_ENABLE <= 1'b0;
-      XI_OUT_S_ENABLE <= 1'b0;
-      H_OUT_T_ENABLE <= 1'b0;
-      H_OUT_L_ENABLE <= 1'b0;
-      A_OUT_T_ENABLE <= 1'b0;
-      A_OUT_L_ENABLE <= 1'b0;
-      I_OUT_T_ENABLE <= 1'b0;
-      I_OUT_L_ENABLE <= 1'b0;
-      S_OUT_T_ENABLE <= 1'b0;
-      S_OUT_L_ENABLE <= 1'b0;
-      W_OUT_L_ENABLE <= 1'b0;
-      W_OUT_X_ENABLE <= 1'b0;
-      K_OUT_L_ENABLE <= 1'b0;
-      K_OUT_I_ENABLE <= 1'b0;
-      K_OUT_K_ENABLE <= 1'b0;
-      D_OUT_L_ENABLE <= 1'b0;
-      D_OUT_I_ENABLE <= 1'b0;
-      D_OUT_M_ENABLE <= 1'b0;
-      U_OUT_L_ENABLE <= 1'b0;
-      U_OUT_P_ENABLE <= 1'b0;
-      V_OUT_L_ENABLE <= 1'b0;
-      V_OUT_S_ENABLE <= 1'b0;
-      B_OUT_L_ENABLE <= 1'b0;
-      case (state)
+      ready            <= 1'b0;
+      x_out_t_enable   <= 1'b0;
+      x_out_x_enable   <= 1'b0;
+      r_out_t_enable   <= 1'b0;
+      r_out_i_enable   <= 1'b0;
+      r_out_k_enable   <= 1'b0;
+      rho_out_t_enable <= 1'b0;
+      rho_out_i_enable <= 1'b0;
+      rho_out_m_enable <= 1'b0;
+      xi_out_t_enable  <= 1'b0;
+      xi_out_s_enable  <= 1'b0;
+      h_out_t_enable   <= 1'b0;
+      h_out_l_enable   <= 1'b0;
+      a_out_t_enable   <= 1'b0;
+      a_out_l_enable   <= 1'b0;
+      i_out_t_enable   <= 1'b0;
+      i_out_l_enable   <= 1'b0;
+      s_out_t_enable   <= 1'b0;
+      s_out_l_enable   <= 1'b0;
+      w_out_l_enable   <= 1'b0;
+      w_out_x_enable   <= 1'b0;
+      k_out_l_enable   <= 1'b0;
+      k_out_i_enable   <= 1'b0;
+      k_out_k_enable   <= 1'b0;
+      d_out_l_enable   <= 1'b0;
+      d_out_i_enable   <= 1'b0;
+      d_out_m_enable   <= 1'b0;
+      u_out_l_enable   <= 1'b0;
+      u_out_p_enable   <= 1'b0;
+      v_out_l_enable   <= 1'b0;
+      v_out_s_enable   <= 1'b0;
+      b_out_l_enable   <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_t <= SIZE_T_IN;
-            len_x <= SIZE_X_IN;
-            len_w <= SIZE_W_IN;
-            len_l <= SIZE_L_IN;
-            len_r <= SIZE_R_IN;
-            len_s <= SIZE_S_IN;
-            len_m <= SIZE_M_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_t <= size_t_in;
+            len_x <= size_x_in;
+            len_w <= size_w_in;
+            len_l <= size_l_in;
+            len_r <= size_r_in;
+            len_s <= size_s_in;
+            len_m <= size_m_in;
             idx_i <= 0;
             idx_k <= 0;
             idx_l <= 0;
@@ -374,59 +399,60 @@ module model_activation_trainer #(
             idx_s <= 0;
             idx_t <= 0;
             idx_x <= 0;
-            if (SIZE_T_IN == 0 || SIZE_X_IN == 0 || SIZE_W_IN == 0 || SIZE_L_IN == 0 || SIZE_R_IN == 0 || SIZE_S_IN == 0 || SIZE_M_IN == 0) begin
-              READY <= 1'b1;
+            if (size_t_in == 0 || size_x_in == 0 || size_w_in == 0 || size_l_in == 0 || size_r_in == 0 ||
+                size_s_in == 0 || size_m_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_x <= 0;
-              pos_x_1 <= 0;
-              X_OUT_T_ENABLE <= 1'b1;
-              X_OUT_X_ENABLE <= 1'b1;
-              count_r <= 0;
-              pos_r_1 <= 0;
-              pos_r_2 <= 0;
-              R_OUT_T_ENABLE <= 1'b1;
-              R_OUT_I_ENABLE <= 1'b1;
-              R_OUT_K_ENABLE <= 1'b1;
-              count_rho <= 0;
-              pos_rho_1 <= 0;
-              pos_rho_2 <= 0;
-              RHO_OUT_T_ENABLE <= 1'b1;
-              RHO_OUT_I_ENABLE <= 1'b1;
-              RHO_OUT_M_ENABLE <= 1'b1;
-              count_xi <= 0;
-              pos_xi_1 <= 0;
-              XI_OUT_T_ENABLE <= 1'b1;
-              XI_OUT_S_ENABLE <= 1'b1;
-              count_h <= 0;
-              pos_h_1 <= 0;
-              H_OUT_T_ENABLE <= 1'b1;
-              H_OUT_L_ENABLE <= 1'b1;
-              count_a <= 0;
-              pos_a_1 <= 0;
-              A_OUT_T_ENABLE <= 1'b1;
-              A_OUT_L_ENABLE <= 1'b1;
-              count_i <= 0;
-              pos_i_1 <= 0;
-              I_OUT_T_ENABLE <= 1'b1;
-              I_OUT_L_ENABLE <= 1'b1;
-              count_s <= 0;
-              pos_s_1 <= 0;
-              S_OUT_T_ENABLE <= 1'b1;
-              S_OUT_L_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_x          <= 0;
+              pos_x_1          <= 0;
+              x_out_t_enable   <= 1'b1;
+              x_out_x_enable   <= 1'b1;
+              count_r          <= 0;
+              pos_r_1          <= 0;
+              pos_r_2          <= 0;
+              r_out_t_enable   <= 1'b1;
+              r_out_i_enable   <= 1'b1;
+              r_out_k_enable   <= 1'b1;
+              count_rho        <= 0;
+              pos_rho_1        <= 0;
+              pos_rho_2        <= 0;
+              rho_out_t_enable <= 1'b1;
+              rho_out_i_enable <= 1'b1;
+              rho_out_m_enable <= 1'b1;
+              count_xi         <= 0;
+              pos_xi_1         <= 0;
+              xi_out_t_enable  <= 1'b1;
+              xi_out_s_enable  <= 1'b1;
+              count_h          <= 0;
+              pos_h_1          <= 0;
+              h_out_t_enable   <= 1'b1;
+              h_out_l_enable   <= 1'b1;
+              count_a          <= 0;
+              pos_a_1          <= 0;
+              a_out_t_enable   <= 1'b1;
+              a_out_l_enable   <= 1'b1;
+              count_i          <= 0;
+              pos_i_1          <= 0;
+              i_out_t_enable   <= 1'b1;
+              i_out_l_enable   <= 1'b1;
+              count_s          <= 0;
+              pos_s_1          <= 0;
+              s_out_t_enable   <= 1'b1;
+              s_out_l_enable   <= 1'b1;
+              current_state    <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_x < len_t*len_x && X_IN_X_ENABLE == 1'b1 && (X_IN_T_ENABLE == 1'b1 || pos_x_1 != 0)) begin
-            x_buf[count_x] <= X_IN;
-            count_x <= count_x + 1;
-            if (count_x + 1 < len_t*len_x) begin
+        STATE_INPUT: begin
+          if (count_x < len_t * len_x && x_in_x_enable == 1'b1 && (x_in_t_enable == 1'b1 || pos_x_1 != 0)) begin
+            x_buf[count_x] <= x_in;
+            count_x        <= count_x + 1;
+            if (count_x + 1 < len_t * len_x) begin
               if (pos_x_1 + 1 == len_x) begin
-                X_OUT_T_ENABLE <= 1'b1;
+                x_out_t_enable <= 1'b1;
               end
-              X_OUT_X_ENABLE <= 1'b1;
+              x_out_x_enable <= 1'b1;
             end
             if (pos_x_1 + 1 == len_x) begin
               pos_x_1 <= 0;
@@ -434,17 +460,18 @@ module model_activation_trainer #(
               pos_x_1 <= pos_x_1 + 1;
             end
           end
-          if (count_r < len_t*len_r*len_w && R_IN_K_ENABLE == 1'b1 && (R_IN_T_ENABLE == 1'b1 || pos_r_1 != 0 || pos_r_2 != 0) && (R_IN_I_ENABLE == 1'b1 || pos_r_2 != 0)) begin
-            r_buf[count_r] <= R_IN;
-            count_r <= count_r + 1;
-            if (count_r + 1 < len_t*len_r*len_w) begin
+          if (count_r < len_t * len_r * len_w && r_in_k_enable == 1'b1 &&
+              (r_in_t_enable == 1'b1 || pos_r_1 != 0 || pos_r_2 != 0) && (r_in_i_enable == 1'b1 || pos_r_2 != 0)) begin
+            r_buf[count_r] <= r_in;
+            count_r        <= count_r + 1;
+            if (count_r + 1 < len_t * len_r * len_w) begin
               if (pos_r_1 + 1 == len_r && pos_r_2 + 1 == len_w) begin
-                R_OUT_T_ENABLE <= 1'b1;
+                r_out_t_enable <= 1'b1;
               end
               if (pos_r_2 + 1 == len_w) begin
-                R_OUT_I_ENABLE <= 1'b1;
+                r_out_i_enable <= 1'b1;
               end
-              R_OUT_K_ENABLE <= 1'b1;
+              r_out_k_enable <= 1'b1;
             end
             if (pos_r_2 + 1 == len_w) begin
               pos_r_2 <= 0;
@@ -457,17 +484,19 @@ module model_activation_trainer #(
               pos_r_2 <= pos_r_2 + 1;
             end
           end
-          if (count_rho < len_t*len_r*len_m && RHO_IN_M_ENABLE == 1'b1 && (RHO_IN_T_ENABLE == 1'b1 || pos_rho_1 != 0 || pos_rho_2 != 0) && (RHO_IN_I_ENABLE == 1'b1 || pos_rho_2 != 0)) begin
-            rho_buf[count_rho] <= RHO_IN;
-            count_rho <= count_rho + 1;
-            if (count_rho + 1 < len_t*len_r*len_m) begin
+          if (count_rho < len_t * len_r * len_m && rho_in_m_enable == 1'b1 &&
+              (rho_in_t_enable == 1'b1 || pos_rho_1 != 0 || pos_rho_2 != 0) &&
+              (rho_in_i_enable == 1'b1 || pos_rho_2 != 0)) begin
+            rho_buf[count_rho] <= rho_in;
+            count_rho          <= count_rho + 1;
+            if (count_rho + 1 < len_t * len_r * len_m) begin
               if (pos_rho_1 + 1 == len_r && pos_rho_2 + 1 == len_m) begin
-                RHO_OUT_T_ENABLE <= 1'b1;
+                rho_out_t_enable <= 1'b1;
               end
               if (pos_rho_2 + 1 == len_m) begin
-                RHO_OUT_I_ENABLE <= 1'b1;
+                rho_out_i_enable <= 1'b1;
               end
-              RHO_OUT_M_ENABLE <= 1'b1;
+              rho_out_m_enable <= 1'b1;
             end
             if (pos_rho_2 + 1 == len_m) begin
               pos_rho_2 <= 0;
@@ -480,14 +509,14 @@ module model_activation_trainer #(
               pos_rho_2 <= pos_rho_2 + 1;
             end
           end
-          if (count_xi < len_t*len_s && XI_IN_S_ENABLE == 1'b1 && (XI_IN_T_ENABLE == 1'b1 || pos_xi_1 != 0)) begin
-            xi_buf[count_xi] <= XI_IN;
-            count_xi <= count_xi + 1;
-            if (count_xi + 1 < len_t*len_s) begin
+          if (count_xi < len_t * len_s && xi_in_s_enable == 1'b1 && (xi_in_t_enable == 1'b1 || pos_xi_1 != 0)) begin
+            xi_buf[count_xi] <= xi_in;
+            count_xi         <= count_xi + 1;
+            if (count_xi + 1 < len_t * len_s) begin
               if (pos_xi_1 + 1 == len_s) begin
-                XI_OUT_T_ENABLE <= 1'b1;
+                xi_out_t_enable <= 1'b1;
               end
-              XI_OUT_S_ENABLE <= 1'b1;
+              xi_out_s_enable <= 1'b1;
             end
             if (pos_xi_1 + 1 == len_s) begin
               pos_xi_1 <= 0;
@@ -495,14 +524,14 @@ module model_activation_trainer #(
               pos_xi_1 <= pos_xi_1 + 1;
             end
           end
-          if (count_h < len_t*len_l && H_IN_L_ENABLE == 1'b1 && (H_IN_T_ENABLE == 1'b1 || pos_h_1 != 0)) begin
-            h_buf[count_h] <= H_IN;
-            count_h <= count_h + 1;
-            if (count_h + 1 < len_t*len_l) begin
+          if (count_h < len_t * len_l && h_in_l_enable == 1'b1 && (h_in_t_enable == 1'b1 || pos_h_1 != 0)) begin
+            h_buf[count_h] <= h_in;
+            count_h        <= count_h + 1;
+            if (count_h + 1 < len_t * len_l) begin
               if (pos_h_1 + 1 == len_l) begin
-                H_OUT_T_ENABLE <= 1'b1;
+                h_out_t_enable <= 1'b1;
               end
-              H_OUT_L_ENABLE <= 1'b1;
+              h_out_l_enable <= 1'b1;
             end
             if (pos_h_1 + 1 == len_l) begin
               pos_h_1 <= 0;
@@ -510,14 +539,14 @@ module model_activation_trainer #(
               pos_h_1 <= pos_h_1 + 1;
             end
           end
-          if (count_a < len_t*len_l && A_IN_L_ENABLE == 1'b1 && (A_IN_T_ENABLE == 1'b1 || pos_a_1 != 0)) begin
-            a_buf[count_a] <= A_IN;
-            count_a <= count_a + 1;
-            if (count_a + 1 < len_t*len_l) begin
+          if (count_a < len_t * len_l && a_in_l_enable == 1'b1 && (a_in_t_enable == 1'b1 || pos_a_1 != 0)) begin
+            a_buf[count_a] <= a_in;
+            count_a        <= count_a + 1;
+            if (count_a + 1 < len_t * len_l) begin
               if (pos_a_1 + 1 == len_l) begin
-                A_OUT_T_ENABLE <= 1'b1;
+                a_out_t_enable <= 1'b1;
               end
-              A_OUT_L_ENABLE <= 1'b1;
+              a_out_l_enable <= 1'b1;
             end
             if (pos_a_1 + 1 == len_l) begin
               pos_a_1 <= 0;
@@ -525,14 +554,14 @@ module model_activation_trainer #(
               pos_a_1 <= pos_a_1 + 1;
             end
           end
-          if (count_i < len_t*len_l && I_IN_L_ENABLE == 1'b1 && (I_IN_T_ENABLE == 1'b1 || pos_i_1 != 0)) begin
-            i_buf[count_i] <= I_IN;
-            count_i <= count_i + 1;
-            if (count_i + 1 < len_t*len_l) begin
+          if (count_i < len_t * len_l && i_in_l_enable == 1'b1 && (i_in_t_enable == 1'b1 || pos_i_1 != 0)) begin
+            i_buf[count_i] <= i_in;
+            count_i        <= count_i + 1;
+            if (count_i + 1 < len_t * len_l) begin
               if (pos_i_1 + 1 == len_l) begin
-                I_OUT_T_ENABLE <= 1'b1;
+                i_out_t_enable <= 1'b1;
               end
-              I_OUT_L_ENABLE <= 1'b1;
+              i_out_l_enable <= 1'b1;
             end
             if (pos_i_1 + 1 == len_l) begin
               pos_i_1 <= 0;
@@ -540,14 +569,14 @@ module model_activation_trainer #(
               pos_i_1 <= pos_i_1 + 1;
             end
           end
-          if (count_s < len_t*len_l && S_IN_L_ENABLE == 1'b1 && (S_IN_T_ENABLE == 1'b1 || pos_s_1 != 0)) begin
-            s_buf[count_s] <= S_IN;
-            count_s <= count_s + 1;
-            if (count_s + 1 < len_t*len_l) begin
+          if (count_s < len_t * len_l && s_in_l_enable == 1'b1 && (s_in_t_enable == 1'b1 || pos_s_1 != 0)) begin
+            s_buf[count_s] <= s_in;
+            count_s        <= count_s + 1;
+            if (count_s + 1 < len_t * len_l) begin
               if (pos_s_1 + 1 == len_l) begin
-                S_OUT_T_ENABLE <= 1'b1;
+                s_out_t_enable <= 1'b1;
               end
-              S_OUT_L_ENABLE <= 1'b1;
+              s_out_l_enable <= 1'b1;
             end
             if (pos_s_1 + 1 == len_l) begin
               pos_s_1 <= 0;
@@ -555,264 +584,297 @@ module model_activation_trainer #(
               pos_s_1 <= pos_s_1 + 1;
             end
           end
-          if (count_x == len_t*len_x && count_r == len_t*len_r*len_w && count_rho == len_t*len_r*len_m && count_xi == len_t*len_s && count_h == len_t*len_l && count_a == len_t*len_l && count_i == len_t*len_l && count_s == len_t*len_l) begin
-            state <= DERIVATIVE_DIFFERENCE_STATE;
+          if (count_x == len_t * len_x && count_r == len_t * len_r * len_w && count_rho == len_t * len_r * len_m &&
+              count_xi == len_t * len_s && count_h == len_t * len_l && count_a == len_t * len_l &&
+              count_i == len_t * len_l && count_s == len_t * len_l) begin
+            current_state <= STATE_DERIVATIVE_DIFFERENCE;
           end
         end
 
-        DERIVATIVE_DIFFERENCE_STATE: begin
+        STATE_DERIVATIVE_DIFFERENCE: begin
           if (idx_t == 0) begin
             change <= ZERO_DATA;
           end else begin
-            change <= fp_sub(s_buf[int'(idx_t)*int'(len_l) + int'(idx_l)], s_buf[(int'(idx_t) - 1)*int'(len_l) + int'(idx_l)]);
+            change <=
+              fp_sub(s_buf[int'(idx_t)*int'(len_l)+int'(idx_l)], s_buf[(int'(idx_t)-1)*int'(len_l)+int'(idx_l)]);
           end
-          state <= DERIVATIVE_GATE_STATE;
+          current_state <= STATE_DERIVATIVE_GATE;
         end
 
-        DERIVATIVE_GATE_STATE: begin
+        STATE_DERIVATIVE_GATE: begin
           if (idx_t == 0) begin
-            delta_buf[int'(idx_t)*int'(len_l) + int'(idx_l)] <= ZERO_DATA;
+            delta_buf[int'(idx_t)*int'(len_l)+int'(idx_l)] <= ZERO_DATA;
           end else begin
-            delta_buf[int'(idx_t)*int'(len_l) + int'(idx_l)] <= fp_mul(fp_mul(change, i_buf[int'(idx_t)*int'(len_l) + int'(idx_l)]), fp_sub(ONE_DATA, fp_mul(a_buf[int'(idx_t)*int'(len_l) + int'(idx_l)], a_buf[int'(idx_t)*int'(len_l) + int'(idx_l)])));
+            delta_buf[int'(idx_t)*int'(len_l)+int'(idx_l)] <= fp_mul(
+              fp_mul(
+                change, i_buf[int'(idx_t)*int'(len_l)+int'(idx_l)]
+              ),
+              fp_sub(
+                ONE_DATA,
+                fp_mul(
+                  a_buf[int'(idx_t)*int'(len_l)+int'(idx_l)], a_buf[int'(idx_t)*int'(len_l)+int'(idx_l)]))
+            );
           end
           if (idx_l + 1 == len_l) begin
             idx_l <= 0;
             if (idx_t + 1 == len_t) begin
-              idx_t <= 0;
-              state <= WEIGHT_START_STATE;
+              idx_t         <= 0;
+              current_state <= STATE_WEIGHT_START;
             end else begin
-              idx_t <= idx_t + 1;
-              state <= DERIVATIVE_DIFFERENCE_STATE;
+              idx_t         <= idx_t + 1;
+              current_state <= STATE_DERIVATIVE_DIFFERENCE;
             end
           end else begin
-            idx_l <= idx_l + 1;
-            state <= DERIVATIVE_DIFFERENCE_STATE;
+            idx_l         <= idx_l + 1;
+            current_state <= STATE_DERIVATIVE_DIFFERENCE;
           end
         end
 
-        WEIGHT_START_STATE: begin
-          acc_weight <= ZERO_DATA;
-          state <= WEIGHT_SUM_STATE;
+        STATE_WEIGHT_START: begin
+          acc_weight    <= ZERO_DATA;
+          current_state <= STATE_WEIGHT_SUM;
         end
 
-        WEIGHT_SUM_STATE: begin
+        STATE_WEIGHT_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l) + int'(idx_l)], x_buf[int'(sample)*int'(len_x) + int'(idx_x)]));
-          acc_weight <= total;
-          state <= WEIGHT_STORE_STATE;
+          total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l)+int'(idx_l)],
+                                       x_buf[int'(sample)*int'(len_x)+int'(idx_x)]));
+          acc_weight    <= total;
+          current_state <= STATE_WEIGHT_STORE;
         end
 
-        WEIGHT_STORE_STATE: begin
-          W_OUT <= acc_weight;
+        STATE_WEIGHT_STORE: begin
+          w_out <= acc_weight;
           if (idx_x == 0) begin
-            W_OUT_L_ENABLE <= 1'b1;
+            w_out_l_enable <= 1'b1;
           end
-          W_OUT_X_ENABLE <= 1'b1;
+          w_out_x_enable <= 1'b1;
           if (idx_x + 1 == len_x) begin
             idx_x <= 0;
             if (idx_l + 1 == len_l) begin
-              idx_l <= 0;
-              state <= READ_START_STATE;
+              idx_l         <= 0;
+              current_state <= STATE_READ_START;
             end else begin
-              idx_l <= idx_l + 1;
-              state <= WEIGHT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_WEIGHT_START;
             end
           end else begin
-            idx_x <= idx_x + 1;
-            state <= WEIGHT_START_STATE;
+            idx_x         <= idx_x + 1;
+            current_state <= STATE_WEIGHT_START;
           end
         end
 
-        READ_START_STATE: begin
-          acc_read <= ZERO_DATA;
-          state <= READ_SUM_STATE;
+        STATE_READ_START: begin
+          acc_read      <= ZERO_DATA;
+          current_state <= STATE_READ_SUM;
         end
 
-        READ_SUM_STATE: begin
+        STATE_READ_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l) + int'(idx_l)], r_buf[(int'(sample)*int'(len_r) + int'(idx_i))*int'(len_w) + int'(idx_k)]));
-          acc_read <= total;
-          state <= READ_STORE_STATE;
+          total = fp_add(
+            total,
+            fp_mul(
+              delta_buf[int'(sample)*int'(len_l)+int'(idx_l)],
+              r_buf[(int'(sample)*int'(len_r)+int'(idx_i))*int'(len_w)+int'(idx_k)])
+          );
+          acc_read      <= total;
+          current_state <= STATE_READ_STORE;
         end
 
-        READ_STORE_STATE: begin
-          K_OUT <= acc_read;
+        STATE_READ_STORE: begin
+          k_out <= acc_read;
           if (idx_i == 0 && idx_k == 0) begin
-            K_OUT_L_ENABLE <= 1'b1;
+            k_out_l_enable <= 1'b1;
           end
           if (idx_k == 0) begin
-            K_OUT_I_ENABLE <= 1'b1;
+            k_out_i_enable <= 1'b1;
           end
-          K_OUT_K_ENABLE <= 1'b1;
+          k_out_k_enable <= 1'b1;
           if (idx_k + 1 == len_w) begin
             idx_k <= 0;
             if (idx_i + 1 == len_r) begin
               idx_i <= 0;
               if (idx_l + 1 == len_l) begin
-                idx_l <= 0;
-                state <= INTERFACE_START_STATE;
+                idx_l         <= 0;
+                current_state <= STATE_INTERFACE_START;
               end else begin
-                idx_l <= idx_l + 1;
-                state <= READ_START_STATE;
+                idx_l         <= idx_l + 1;
+                current_state <= STATE_READ_START;
               end
             end else begin
-              idx_i <= idx_i + 1;
-              state <= READ_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_READ_START;
             end
           end else begin
-            idx_k <= idx_k + 1;
-            state <= READ_START_STATE;
+            idx_k         <= idx_k + 1;
+            current_state <= STATE_READ_START;
           end
         end
 
-        INTERFACE_START_STATE: begin
+        STATE_INTERFACE_START: begin
           acc_interface <= ZERO_DATA;
-          state <= INTERFACE_SUM_STATE;
+          current_state <= STATE_INTERFACE_SUM;
         end
 
-        INTERFACE_SUM_STATE: begin
+        STATE_INTERFACE_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l) + int'(idx_l)], rho_buf[(int'(sample)*int'(len_r) + int'(idx_i))*int'(len_m) + int'(idx_m)]));
+          total = fp_add(
+            total,
+            fp_mul(
+              delta_buf[int'(sample)*int'(len_l)+int'(idx_l)],
+              rho_buf[(int'(sample)*int'(len_r)+int'(idx_i))*int'(len_m)+int'(idx_m)])
+          );
           acc_interface <= total;
-          state <= INTERFACE_STORE_STATE;
+          current_state <= STATE_INTERFACE_STORE;
         end
 
-        INTERFACE_STORE_STATE: begin
-          D_OUT <= acc_interface;
+        STATE_INTERFACE_STORE: begin
+          d_out <= acc_interface;
           if (idx_i == 0 && idx_m == 0) begin
-            D_OUT_L_ENABLE <= 1'b1;
+            d_out_l_enable <= 1'b1;
           end
           if (idx_m == 0) begin
-            D_OUT_I_ENABLE <= 1'b1;
+            d_out_i_enable <= 1'b1;
           end
-          D_OUT_M_ENABLE <= 1'b1;
+          d_out_m_enable <= 1'b1;
           if (idx_m + 1 == len_m) begin
             idx_m <= 0;
             if (idx_i + 1 == len_r) begin
               idx_i <= 0;
               if (idx_l + 1 == len_l) begin
-                idx_l <= 0;
-                state <= CONTEXT_START_STATE;
+                idx_l         <= 0;
+                current_state <= STATE_CONTEXT_START;
               end else begin
-                idx_l <= idx_l + 1;
-                state <= INTERFACE_START_STATE;
+                idx_l         <= idx_l + 1;
+                current_state <= STATE_INTERFACE_START;
               end
             end else begin
-              idx_i <= idx_i + 1;
-              state <= INTERFACE_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_INTERFACE_START;
             end
           end else begin
-            idx_m <= idx_m + 1;
-            state <= INTERFACE_START_STATE;
+            idx_m         <= idx_m + 1;
+            current_state <= STATE_INTERFACE_START;
           end
         end
 
-        CONTEXT_START_STATE: begin
-          acc_context <= ZERO_DATA;
-          state <= CONTEXT_SUM_STATE;
+        STATE_CONTEXT_START: begin
+          acc_context   <= ZERO_DATA;
+          current_state <= STATE_CONTEXT_SUM;
         end
 
-        CONTEXT_SUM_STATE: begin
+        STATE_CONTEXT_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l) + int'(idx_l)], xi_buf[int'(sample)*int'(len_s) + int'(idx_s)]));
-          acc_context <= total;
-          state <= CONTEXT_STORE_STATE;
+          total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l)+int'(idx_l)],
+                                       xi_buf[int'(sample)*int'(len_s)+int'(idx_s)]));
+          acc_context   <= total;
+          current_state <= STATE_CONTEXT_STORE;
         end
 
-        CONTEXT_STORE_STATE: begin
-          V_OUT <= acc_context;
+        STATE_CONTEXT_STORE: begin
+          v_out <= acc_context;
           if (idx_s == 0) begin
-            V_OUT_L_ENABLE <= 1'b1;
+            v_out_l_enable <= 1'b1;
           end
-          V_OUT_S_ENABLE <= 1'b1;
+          v_out_s_enable <= 1'b1;
           if (idx_s + 1 == len_s) begin
             idx_s <= 0;
             if (idx_l + 1 == len_l) begin
-              idx_l <= 0;
-              state <= BIAS_START_STATE;
+              idx_l         <= 0;
+              current_state <= STATE_BIAS_START;
             end else begin
-              idx_l <= idx_l + 1;
-              state <= CONTEXT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_CONTEXT_START;
             end
           end else begin
-            idx_s <= idx_s + 1;
-            state <= CONTEXT_START_STATE;
+            idx_s         <= idx_s + 1;
+            current_state <= STATE_CONTEXT_START;
           end
         end
 
-        BIAS_START_STATE: begin
-          acc_bias <= ZERO_DATA;
-          state <= BIAS_SUM_STATE;
+        STATE_BIAS_START: begin
+          acc_bias      <= ZERO_DATA;
+          current_state <= STATE_BIAS_SUM;
         end
 
-        BIAS_SUM_STATE: begin
+        STATE_BIAS_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, delta_buf[int'(sample)*int'(len_l) + int'(idx_l)]);
-          acc_bias <= total;
-          state <= BIAS_STORE_STATE;
+          total = fp_add(total, delta_buf[int'(sample)*int'(len_l)+int'(idx_l)]);
+          acc_bias      <= total;
+          current_state <= STATE_BIAS_STORE;
         end
 
-        BIAS_STORE_STATE: begin
-          B_OUT <= acc_bias;
-          B_OUT_L_ENABLE <= 1'b1;
+        STATE_BIAS_STORE: begin
+          b_out          <= acc_bias;
+          b_out_l_enable <= 1'b1;
           if (idx_l + 1 == len_l) begin
-            idx_l <= 0;
-            state <= RECURRENT_START_STATE;
+            idx_l         <= 0;
+            current_state <= STATE_RECURRENT_START;
           end else begin
-            idx_l <= idx_l + 1;
-            state <= BIAS_START_STATE;
+            idx_l         <= idx_l + 1;
+            current_state <= STATE_BIAS_START;
           end
         end
 
-        RECURRENT_START_STATE: begin
+        STATE_RECURRENT_START: begin
           acc_recurrent <= ZERO_DATA;
-          state <= RECURRENT_SUM_STATE;
+          current_state <= STATE_RECURRENT_SUM;
         end
 
-        RECURRENT_SUM_STATE: begin
+        STATE_RECURRENT_SUM: begin
+          // Accumulators for the input reduction.
           dnc_word total;
           total = ZERO_DATA;
           for (integer sample = 1; sample < len_t; sample = sample + 1)
-            total = fp_add(total, fp_mul(delta_buf[int'(sample)*int'(len_l) + int'(idx_l)], h_buf[(int'(sample) - 1)*int'(len_l) + int'(idx_p)]));
+          total = fp_add(
+            total,
+            fp_mul(
+              delta_buf[int'(sample)*int'(len_l)+int'(idx_l)], h_buf[(int'(sample)-1)*int'(len_l)+int'(idx_p)])
+          );
           acc_recurrent <= total;
-          state <= RECURRENT_STORE_STATE;
+          current_state <= STATE_RECURRENT_STORE;
         end
 
-        RECURRENT_STORE_STATE: begin
-          U_OUT <= acc_recurrent;
+        STATE_RECURRENT_STORE: begin
+          u_out <= acc_recurrent;
           if (idx_p == 0) begin
-            U_OUT_L_ENABLE <= 1'b1;
+            u_out_l_enable <= 1'b1;
           end
-          U_OUT_P_ENABLE <= 1'b1;
+          u_out_p_enable <= 1'b1;
           if (idx_p + 1 == len_l) begin
             idx_p <= 0;
             if (idx_l + 1 == len_l) begin
-              idx_l <= 0;
-              state <= STARTER_STATE;
-              READY <= 1'b1;
+              idx_l         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= 1'b1;
             end else begin
-              idx_l <= idx_l + 1;
-              state <= RECURRENT_START_STATE;
+              idx_l         <= idx_l + 1;
+              current_state <= STATE_RECURRENT_START;
             end
           end else begin
-            idx_p <= idx_p + 1;
-            state <= RECURRENT_START_STATE;
+            idx_p         <= idx_p + 1;
+            current_state <= STATE_RECURRENT_START;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : model_activation_trainer

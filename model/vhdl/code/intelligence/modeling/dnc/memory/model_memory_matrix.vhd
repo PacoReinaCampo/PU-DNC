@@ -39,199 +39,208 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Compute the memory matrix from the supplied data streams.
 
 entity model_memory_matrix is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    M_IN_J_ENABLE : in std_logic;       -- for j in 0 to N-1
-    M_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    m_in_j_enable : in    std_logic; -- for j in 0 to N-1
+    m_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    M_OUT_J_ENABLE : out std_logic;     -- for j in 0 to N-1
-    M_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    m_out_j_enable : out   std_logic; -- for j in 0 to N-1
+    m_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    W_IN_J_ENABLE : in std_logic;       -- for j in 0 to N-1
+    w_in_j_enable : in    std_logic; -- for j in 0 to N-1
 
-    W_OUT_J_ENABLE : out std_logic;     -- for j in 0 to N-1
+    w_out_j_enable : out   std_logic; -- for j in 0 to N-1
 
-    V_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
-    E_IN_K_ENABLE : in std_logic;       -- for k in 0 to W-1
+    v_in_k_enable : in    std_logic; -- for k in 0 to W-1
+    e_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    V_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
-    E_OUT_K_ENABLE : out std_logic;     -- for k in 0 to W-1
+    v_out_k_enable : out   std_logic; -- for k in 0 to W-1
+    e_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-    -- DATA
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    M_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- M input stream.
+    m_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    E_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Controller parameters presented to the datapath.
+    w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    e_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    M_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- M result stream.
+    m_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_memory_matrix;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture model_memory_matrix_architecture of model_memory_matrix is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- Erase before writing each memory word. M_OUT enables qualify results.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal len_w : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal count_m : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_m_1 : natural range 0 to MAX_DIM;
-  signal count_w : natural range 0 to MAX_DIM;
-  signal count_v : natural range 0 to MAX_DIM;
-  signal count_e : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal len_w         : natural range 0 to MAX_DIM;
+  signal idx_j         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal count_m       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_m_1       : natural range 0 to MAX_DIM;
+  signal count_w       : natural range 0 to MAX_DIM;
+  signal count_v       : natural range 0 to MAX_DIM;
+  signal count_e       : natural range 0 to MAX_DIM;
 
-  signal m_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
-  signal w_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal v_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal e_buf : dnc_buffer(0 to MAX_DIM-1);
+  -- Buffered m values.
+  signal m_buf : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
+  signal w_buf : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal v_buf : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal e_buf : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the memory matrix datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      W_OUT_J_ENABLE <= '0';
-      V_OUT_K_ENABLE <= '0';
-      E_OUT_K_ENABLE <= '0';
-      M_OUT_J_ENABLE <= '0';
-      M_OUT_K_ENABLE <= '0';
-      M_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      idx_k <= 0;
-      len_n <= 0;
-      len_w <= 0;
-      count_m <= 0;
-      pos_m_1 <= 0;
-      count_w <= 0;
-      count_v <= 0;
-      count_e <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      W_OUT_J_ENABLE <= '0';
-      V_OUT_K_ENABLE <= '0';
-      E_OUT_K_ENABLE <= '0';
-      M_OUT_J_ENABLE <= '0';
-      M_OUT_K_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_n <= to_integer(unsigned(SIZE_N_IN));
-            len_w <= to_integer(unsigned(SIZE_W_IN));
+    if (rst = '0') then
+      current_state  <= STATE_STARTER;
+      ready          <= '0';
+      w_out_j_enable <= '0';
+      v_out_k_enable <= '0';
+      e_out_k_enable <= '0';
+      m_out_j_enable <= '0';
+      m_out_k_enable <= '0';
+      m_out          <= ZERO_DATA;
+      idx_j          <= 0;
+      idx_k          <= 0;
+      len_n          <= 0;
+      len_w          <= 0;
+      count_m        <= 0;
+      pos_m_1        <= 0;
+      count_w        <= 0;
+      count_v        <= 0;
+      count_e        <= 0;
+    elsif rising_edge(clk) then
+      ready          <= '0';
+      w_out_j_enable <= '0';
+      v_out_k_enable <= '0';
+      e_out_k_enable <= '0';
+      m_out_j_enable <= '0';
+      m_out_k_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_n <= to_integer(unsigned(size_n_in));
+            len_w <= to_integer(unsigned(size_w_in));
             idx_j <= 0;
             idx_k <= 0;
-            if (to_integer(unsigned(SIZE_N_IN)) = 0 or to_integer(unsigned(SIZE_W_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_n_in)) = 0 or to_integer(unsigned(size_w_in)) = 0) then
+              ready <= '1';
             else
-              count_m <= 0;
-              pos_m_1 <= 0;
-              count_w <= 0;
-              W_OUT_J_ENABLE <= '1';
-              count_v <= 0;
-              V_OUT_K_ENABLE <= '1';
-              count_e <= 0;
-              E_OUT_K_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_m        <= 0;
+              pos_m_1        <= 0;
+              count_w        <= 0;
+              w_out_j_enable <= '1';
+              count_v        <= 0;
+              v_out_k_enable <= '1';
+              count_e        <= 0;
+              e_out_k_enable <= '1';
+              current_state  <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_m < len_n*len_w and M_IN_K_ENABLE = '1' and (M_IN_J_ENABLE = '1' or pos_m_1 /= 0)) then
-            m_buf(count_m) <= M_IN;
-            count_m <= count_m + 1;
+        when STATE_INPUT =>
+
+          if (count_m < len_n * len_w and m_in_k_enable = '1' and (m_in_j_enable = '1' or pos_m_1 /= 0)) then
+            m_buf(count_m) <= m_in;
+            count_m        <= count_m + 1;
             if (pos_m_1 + 1 = len_w) then
               pos_m_1 <= 0;
             else
               pos_m_1 <= pos_m_1 + 1;
             end if;
           end if;
-          if (count_w < len_n and W_IN_J_ENABLE = '1') then
-            w_buf(count_w) <= W_IN;
-            count_w <= count_w + 1;
+          if (count_w < len_n and w_in_j_enable = '1') then
+            w_buf(count_w) <= w_in;
+            count_w        <= count_w + 1;
             if (count_w + 1 < len_n) then
-              W_OUT_J_ENABLE <= '1';
+              w_out_j_enable <= '1';
             end if;
           end if;
-          if (count_v < len_w and V_IN_K_ENABLE = '1') then
-            v_buf(count_v) <= V_IN;
-            count_v <= count_v + 1;
+          if (count_v < len_w and v_in_k_enable = '1') then
+            v_buf(count_v) <= v_in;
+            count_v        <= count_v + 1;
             if (count_v + 1 < len_w) then
-              V_OUT_K_ENABLE <= '1';
+              v_out_k_enable <= '1';
             end if;
           end if;
-          if (count_e < len_w and E_IN_K_ENABLE = '1') then
-            e_buf(count_e) <= E_IN;
-            count_e <= count_e + 1;
+          if (count_e < len_w and e_in_k_enable = '1') then
+            e_buf(count_e) <= e_in;
+            count_e        <= count_e + 1;
             if (count_e + 1 < len_w) then
-              E_OUT_K_ENABLE <= '1';
+              e_out_k_enable <= '1';
             end if;
           end if;
-          if (count_m = len_n*len_w and count_w = len_n and count_v = len_w and count_e = len_w) then
-            state <= OUTPUT_STATE;
+          if (count_m = len_n * len_w and count_w = len_n and count_v = len_w and count_e = len_w) then
+            current_state <= STATE_OUTPUT;
           end if;
 
-        when OUTPUT_STATE =>
-          M_OUT <= fp_add(fp_mul(m_buf((idx_j*len_w + idx_k)), fp_sub(ONE_DATA, fp_mul(w_buf(idx_j), e_buf(idx_k)))), fp_mul(w_buf(idx_j), v_buf(idx_k)));
+        when STATE_OUTPUT =>
+
+          m_out <= fp_add(fp_mul(m_buf((idx_j * len_w + idx_k)), fp_sub(ONE_DATA, fp_mul(w_buf(idx_j), e_buf(idx_k)))), fp_mul(w_buf(idx_j), v_buf(idx_k)));
           if (idx_k = 0) then
-            M_OUT_J_ENABLE <= '1';
+            m_out_j_enable <= '1';
           end if;
-          M_OUT_K_ENABLE <= '1';
+          m_out_k_enable <= '1';
           if (idx_k + 1 = len_w) then
             idx_k <= 0;
             if (idx_j + 1 = len_n) then
-              idx_j <= 0;
-              state <= STARTER_STATE;
-              READY <= '1';
+              idx_j         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= '1';
             else
               idx_j <= idx_j + 1;
             end if;
@@ -239,9 +248,12 @@ begin
             idx_k <= idx_k + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture model_memory_matrix_architecture;

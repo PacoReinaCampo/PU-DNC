@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence integer inputs under the selected test controls.
 module accelerator_integer_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -83,8 +85,9 @@ module accelerator_integer_stimulus #(
   parameter STIMULUS_ACCELERATOR_MATRIX_INTEGER_DIVIDER_CASE_1    = 0
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS SCALAR
@@ -92,40 +95,49 @@ module accelerator_integer_stimulus #(
 
   // SCALAR ADDER
   // CONTROL
-  output SCALAR_INTEGER_ADDER_START,
-  input  SCALAR_INTEGER_ADDER_READY,
-  output SCALAR_INTEGER_ADDER_OPERATION,
+  // Start and completion handshake for scalar integer adder.
+  output scalar_integer_adder_start,
+  input  scalar_integer_adder_ready,
+  output scalar_integer_adder_operation,
 
   // DATA
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_ADDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_ADDER_DATA_B_IN,
+  // Input samples for scalar.
+  output [DATA_SIZE-1:0] scalar_integer_adder_data_a_in,
+  output [DATA_SIZE-1:0] scalar_integer_adder_data_b_in,
 
-  input [DATA_SIZE-1:0] SCALAR_INTEGER_ADDER_DATA_OUT,
-  input                 SCALAR_INTEGER_ADDER_OVERFLOW_OUT,
+  // Output samples for scalar.
+  input [DATA_SIZE-1:0] scalar_integer_adder_data_out,
+  input                 scalar_integer_adder_overflow_out,
 
   // SCALAR MULTIPLIER
   // CONTROL
-  output SCALAR_INTEGER_MULTIPLIER_START,
-  input  SCALAR_INTEGER_MULTIPLIER_READY,
+  // Start and completion handshake for scalar integer multiplier.
+  output scalar_integer_multiplier_start,
+  input  scalar_integer_multiplier_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_MULTIPLIER_DATA_A_IN,
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_MULTIPLIER_DATA_B_IN,
+  // Input samples for scalar.
+  output [DATA_SIZE-1:0] scalar_integer_multiplier_data_a_in,
+  output [DATA_SIZE-1:0] scalar_integer_multiplier_data_b_in,
 
-  input [DATA_SIZE-1:0] SCALAR_INTEGER_MULTIPLIER_DATA_OUT,
-  input [DATA_SIZE-1:0] SCALAR_INTEGER_MULTIPLIER_OVERFLOW_OUT,
+  // Output samples for scalar.
+  input [DATA_SIZE-1:0] scalar_integer_multiplier_data_out,
+  input [DATA_SIZE-1:0] scalar_integer_multiplier_overflow_out,
 
   // SCALAR DIVIDER
   // CONTROL
-  output SCALAR_INTEGER_DIVIDER_START,
-  input  SCALAR_INTEGER_DIVIDER_READY,
+  // Start and completion handshake for scalar integer divider.
+  output scalar_integer_divider_start,
+  input  scalar_integer_divider_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_DIVIDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] SCALAR_INTEGER_DIVIDER_DATA_B_IN,
+  // Input samples for scalar.
+  output [DATA_SIZE-1:0] scalar_integer_divider_data_a_in,
+  output [DATA_SIZE-1:0] scalar_integer_divider_data_b_in,
 
-  input [DATA_SIZE-1:0] SCALAR_INTEGER_DIVIDER_DATA_OUT,
-  input [DATA_SIZE-1:0] SCALAR_INTEGER_DIVIDER_REST_OUT,
+  // Output samples for scalar.
+  input [DATA_SIZE-1:0] scalar_integer_divider_data_out,
+  input [DATA_SIZE-1:0] scalar_integer_divider_rest_out,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS VECTOR
@@ -133,56 +145,69 @@ module accelerator_integer_stimulus #(
 
   // VECTOR ADDER
   // CONTROL
-  output VECTOR_INTEGER_ADDER_START,
-  input  VECTOR_INTEGER_ADDER_READY,
+  // Start and completion handshake for vector integer adder.
+  output vector_integer_adder_start,
+  input  vector_integer_adder_ready,
 
-  output VECTOR_INTEGER_ADDER_OPERATION,
+  // Select the arithmetic operation on the input words.
+  output vector_integer_adder_operation,
 
-  output VECTOR_INTEGER_ADDER_DATA_A_IN_ENABLE,
-  output VECTOR_INTEGER_ADDER_DATA_B_IN_ENABLE,
-  input  VECTOR_INTEGER_ADDER_DATA_OUT_ENABLE,
+  // Qualify input samples for vector integer adder.
+  output vector_integer_adder_data_a_in_enable,
+  output vector_integer_adder_data_b_in_enable,
+  input  vector_integer_adder_data_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_ADDER_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_ADDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_ADDER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_integer_adder_size_in,
+  output [DATA_SIZE-1:0] vector_integer_adder_data_a_in,
+  output [DATA_SIZE-1:0] vector_integer_adder_data_b_in,
 
-  input [DATA_SIZE-1:0] VECTOR_INTEGER_ADDER_DATA_OUT,
-  input                 VECTOR_INTEGER_ADDER_OVERFLOW_OUT,
+  // Output samples for vector.
+  input [DATA_SIZE-1:0] vector_integer_adder_data_out,
+  input                 vector_integer_adder_overflow_out,
 
   // VECTOR MULTIPLIER
   // CONTROL
-  output VECTOR_INTEGER_MULTIPLIER_START,
-  input  VECTOR_INTEGER_MULTIPLIER_READY,
+  // Start and completion handshake for vector integer multiplier.
+  output vector_integer_multiplier_start,
+  input  vector_integer_multiplier_ready,
 
-  output VECTOR_INTEGER_MULTIPLIER_DATA_A_IN_ENABLE,
-  output VECTOR_INTEGER_MULTIPLIER_DATA_B_IN_ENABLE,
-  input  VECTOR_INTEGER_MULTIPLIER_DATA_OUT_ENABLE,
+  // Qualify input samples for vector integer multiplier.
+  output vector_integer_multiplier_data_a_in_enable,
+  output vector_integer_multiplier_data_b_in_enable,
+  input  vector_integer_multiplier_data_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_MULTIPLIER_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_MULTIPLIER_DATA_A_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_MULTIPLIER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_integer_multiplier_size_in,
+  output [DATA_SIZE-1:0] vector_integer_multiplier_data_a_in,
+  output [DATA_SIZE-1:0] vector_integer_multiplier_data_b_in,
 
-  input [DATA_SIZE-1:0] VECTOR_INTEGER_MULTIPLIER_DATA_OUT,
-  input [DATA_SIZE-1:0] VECTOR_INTEGER_MULTIPLIER_OVERFLOW_OUT,
+  // Output samples for vector.
+  input [DATA_SIZE-1:0] vector_integer_multiplier_data_out,
+  input [DATA_SIZE-1:0] vector_integer_multiplier_overflow_out,
 
   // VECTOR DIVIDER
   // CONTROL
-  output VECTOR_INTEGER_DIVIDER_START,
-  input  VECTOR_INTEGER_DIVIDER_READY,
+  // Start and completion handshake for vector integer divider.
+  output vector_integer_divider_start,
+  input  vector_integer_divider_ready,
 
-  output VECTOR_INTEGER_DIVIDER_DATA_A_IN_ENABLE,
-  output VECTOR_INTEGER_DIVIDER_DATA_B_IN_ENABLE,
-  input  VECTOR_INTEGER_DIVIDER_DATA_OUT_ENABLE,
+  // Qualify input samples for vector integer divider.
+  output vector_integer_divider_data_a_in_enable,
+  output vector_integer_divider_data_b_in_enable,
+  input  vector_integer_divider_data_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_DIVIDER_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_DIVIDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGER_DIVIDER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_integer_divider_size_in,
+  output [DATA_SIZE-1:0] vector_integer_divider_data_a_in,
+  output [DATA_SIZE-1:0] vector_integer_divider_data_b_in,
 
-  input [DATA_SIZE-1:0] VECTOR_INTEGER_DIVIDER_DATA_OUT,
-  input [DATA_SIZE-1:0] VECTOR_INTEGER_DIVIDER_REST_OUT,
+  // Output samples for vector.
+  input [DATA_SIZE-1:0] vector_integer_divider_data_out,
+  input [DATA_SIZE-1:0] vector_integer_divider_rest_out,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS MATRIX
@@ -190,67 +215,79 @@ module accelerator_integer_stimulus #(
 
   // MATRIX ADDER
   // CONTROL
-  output MATRIX_INTEGER_ADDER_START,
-  input  MATRIX_INTEGER_ADDER_READY,
+  // Start and completion handshake for matrix integer adder.
+  output matrix_integer_adder_start,
+  input  matrix_integer_adder_ready,
 
-  output MATRIX_INTEGER_ADDER_OPERATION,
+  // Select the arithmetic operation on the input words.
+  output matrix_integer_adder_operation,
 
-  output MATRIX_INTEGER_ADDER_DATA_A_IN_I_ENABLE,
-  output MATRIX_INTEGER_ADDER_DATA_A_IN_J_ENABLE,
-  output MATRIX_INTEGER_ADDER_DATA_B_IN_I_ENABLE,
-  output MATRIX_INTEGER_ADDER_DATA_B_IN_J_ENABLE,
-  input  MATRIX_INTEGER_ADDER_DATA_OUT_I_ENABLE,
-  input  MATRIX_INTEGER_ADDER_DATA_OUT_J_ENABLE,
+  // Qualify input samples for matrix integer adder.
+  output matrix_integer_adder_data_a_in_i_enable,
+  output matrix_integer_adder_data_a_in_j_enable,
+  output matrix_integer_adder_data_b_in_i_enable,
+  output matrix_integer_adder_data_b_in_j_enable,
+  input  matrix_integer_adder_data_out_i_enable,
+  input  matrix_integer_adder_data_out_j_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_ADDER_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_ADDER_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_ADDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_ADDER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_integer_adder_size_i_in,
+  output [DATA_SIZE-1:0] matrix_integer_adder_size_j_in,
+  output [DATA_SIZE-1:0] matrix_integer_adder_data_a_in,
+  output [DATA_SIZE-1:0] matrix_integer_adder_data_b_in,
 
-  input [DATA_SIZE-1:0] MATRIX_INTEGER_ADDER_DATA_OUT,
-  input                 MATRIX_INTEGER_ADDER_OVERFLOW_OUT,
+  // Output samples for matrix.
+  input [DATA_SIZE-1:0] matrix_integer_adder_data_out,
+  input                 matrix_integer_adder_overflow_out,
 
   // MATRIX MULTIPLIER
   // CONTROL
-  output MATRIX_INTEGER_MULTIPLIER_START,
-  input  MATRIX_INTEGER_MULTIPLIER_READY,
-  output MATRIX_INTEGER_MULTIPLIER_DATA_A_IN_I_ENABLE,
-  output MATRIX_INTEGER_MULTIPLIER_DATA_A_IN_J_ENABLE,
-  output MATRIX_INTEGER_MULTIPLIER_DATA_B_IN_I_ENABLE,
-  output MATRIX_INTEGER_MULTIPLIER_DATA_B_IN_J_ENABLE,
-  input  MATRIX_INTEGER_MULTIPLIER_DATA_OUT_I_ENABLE,
-  input  MATRIX_INTEGER_MULTIPLIER_DATA_OUT_J_ENABLE,
+  // Start and completion handshake for matrix integer multiplier.
+  output matrix_integer_multiplier_start,
+  input  matrix_integer_multiplier_ready,
+  output matrix_integer_multiplier_data_a_in_i_enable,
+  output matrix_integer_multiplier_data_a_in_j_enable,
+  output matrix_integer_multiplier_data_b_in_i_enable,
+  output matrix_integer_multiplier_data_b_in_j_enable,
+  input  matrix_integer_multiplier_data_out_i_enable,
+  input  matrix_integer_multiplier_data_out_j_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_DATA_A_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_integer_multiplier_size_i_in,
+  output [DATA_SIZE-1:0] matrix_integer_multiplier_size_j_in,
+  output [DATA_SIZE-1:0] matrix_integer_multiplier_data_a_in,
+  output [DATA_SIZE-1:0] matrix_integer_multiplier_data_b_in,
 
-  input [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_DATA_OUT,
-  input [DATA_SIZE-1:0] MATRIX_INTEGER_MULTIPLIER_OVERFLOW_OUT,
+  // Output samples for matrix.
+  input [DATA_SIZE-1:0] matrix_integer_multiplier_data_out,
+  input [DATA_SIZE-1:0] matrix_integer_multiplier_overflow_out,
 
   // MATRIX DIVIDER
   // CONTROL
-  output MATRIX_INTEGER_DIVIDER_START,
-  input  MATRIX_INTEGER_DIVIDER_READY,
+  // Start and completion handshake for matrix integer divider.
+  output matrix_integer_divider_start,
+  input  matrix_integer_divider_ready,
 
-  output MATRIX_INTEGER_DIVIDER_DATA_A_IN_I_ENABLE,
-  output MATRIX_INTEGER_DIVIDER_DATA_A_IN_J_ENABLE,
-  output MATRIX_INTEGER_DIVIDER_DATA_B_IN_I_ENABLE,
-  output MATRIX_INTEGER_DIVIDER_DATA_B_IN_J_ENABLE,
-  input  MATRIX_INTEGER_DIVIDER_DATA_OUT_I_ENABLE,
-  input  MATRIX_INTEGER_DIVIDER_DATA_OUT_J_ENABLE,
+  // Qualify input samples for matrix integer divider.
+  output matrix_integer_divider_data_a_in_i_enable,
+  output matrix_integer_divider_data_a_in_j_enable,
+  output matrix_integer_divider_data_b_in_i_enable,
+  output matrix_integer_divider_data_b_in_j_enable,
+  input  matrix_integer_divider_data_out_i_enable,
+  input  matrix_integer_divider_data_out_j_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_DATA_A_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_DATA_B_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_integer_divider_size_i_in,
+  output [DATA_SIZE-1:0] matrix_integer_divider_size_j_in,
+  output [DATA_SIZE-1:0] matrix_integer_divider_data_a_in,
+  output [DATA_SIZE-1:0] matrix_integer_divider_data_b_in,
 
-  input [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_DATA_OUT,
-  input [DATA_SIZE-1:0] MATRIX_INTEGER_DIVIDER_REST_OUT
+  // Output samples for matrix.
+  input [DATA_SIZE-1:0] matrix_integer_divider_data_out,
+  input [DATA_SIZE-1:0] matrix_integer_divider_rest_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -265,4 +302,4 @@ module accelerator_integer_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_integer_stimulus

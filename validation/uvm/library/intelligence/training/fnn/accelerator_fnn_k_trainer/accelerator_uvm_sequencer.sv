@@ -37,17 +37,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Arbitrate requests between sequences and the driver.
 class accelerator_uvm_sequencer extends uvm_sequencer #(accelerator_uvm_sequence_item);
   // Utility declaration
   `uvm_component_utils(accelerator_uvm_sequencer)
 
   // Constructor
-  function new(string name = "sequencer", uvm_component parent = null);
+  function new(string name = "sequencer",  // Instance name registered with UVM.
+               input uvm_component parent = null);
     super.new(name, parent);
   endfunction
 
   // Build phase
-  function void build_phase(uvm_phase phase);
+  function void build_phase(
+  // UVM phase controlling this callback.
+                            uvm_phase phase);
     super.build_phase(phase);
   endfunction
-endclass
+endclass : accelerator_uvm_sequencer

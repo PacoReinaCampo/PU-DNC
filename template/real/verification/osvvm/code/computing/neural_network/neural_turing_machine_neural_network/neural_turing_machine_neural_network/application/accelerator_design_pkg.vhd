@@ -36,15 +36,14 @@
 --
 --------------------------------------------------------------------------------
 
+-- Declare the unsigned adder interface. The most significant output bit carries overflow.
+
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+-- Component binding for the registered unsigned adder.
 package accelerator_design_pkg is
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
 
   ------------------------------------------------------------------------------
   -- Components
@@ -52,16 +51,19 @@ package accelerator_design_pkg is
 
   component accelerator_design is
     generic (
+      -- Input width excluding the carry bit.
       DATA_SIZE : positive := 4
-      );
+    );
     port (
-      RST : in std_logic;
-      CLK : in std_logic;
+      -- Rising-edge clock and asynchronous active-low reset.
+      rst_n : in    std_logic;
+      clk   : in    std_logic;
 
-      DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-      );
+      -- Two unsigned inputs and a sum extended by one carry bit.
+      data_a_in : in    unsigned(DATA_SIZE - 1 downto 0);
+      data_b_in : in    unsigned(DATA_SIZE - 1 downto 0);
+      data_out  : out   unsigned(DATA_SIZE downto 0)
+    );
   end component accelerator_design;
 
-end accelerator_design_pkg;
+end package accelerator_design_pkg;

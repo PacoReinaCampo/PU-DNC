@@ -47,5 +47,5 @@ call ../../../../../../../../../../settings64_msim.bat
 
 vlib work
 vlog -sv -f system.f
-vsim -c -do run.do work.ntestbench
+vsim -c -do run.do work.switch_tb
 pause

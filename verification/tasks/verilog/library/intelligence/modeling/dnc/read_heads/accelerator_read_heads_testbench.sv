@@ -37,95 +37,113 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sample read heads outputs on falling edges and check data and completion counts.
 module accelerator_read_heads_testbench;
   import accelerator_core_verilog_pkg::*;
 
   // Modes, free gate, strength and keys in RHO order.
-  logic CLK = 0, RST = 0, START = 0, valid = 0;
-  logic [63:0] sample_in = 0;
-  wire dut0_ready;
-  wire dut0_k_out_k_enable;
-  wire dut0_beta_out_enable;
-  wire dut0_f_out_enable;
-  wire dut0_pi_out_p_enable;
-  wire [63:0] dut0_k_out;
-  wire [63:0] dut0_beta_out;
-  wire [63:0] dut0_f_out;
-  wire [63:0] dut0_pi_out;
-  integer dut0_k_count = 0;
-  integer dut0_beta_count = 0;
-  integer dut0_f_count = 0;
-  integer dut0_pi_count = 0;
-  integer dut0_ready_count = 0;
+  logic          clk = 0;
+  logic          rst = 0;
+  logic          start = 0;
+  logic          valid = 0;
+  logic   [63:0] sample_in = 0;
+  // Completion signal returned by the selected operation.
+  wire           dut0_ready;
+  wire           dut0_k_out_k_enable;
+  wire           dut0_beta_out_enable;
+  wire           dut0_f_out_enable;
+  wire           dut0_pi_out_p_enable;
+  wire    [63:0] dut0_k_out;
+  wire    [63:0] dut0_beta_out;
+  wire    [63:0] dut0_f_out;
+  wire    [63:0] dut0_pi_out;
+  // Count accepted outputs and completion pulses from the device.
+  integer        dut0_k_count = 0;
+  integer        dut0_beta_count = 0;
+  integer        dut0_f_count = 0;
+  integer        dut0_pi_count = 0;
+  integer        dut0_ready_count = 0;
 
-  always #5 CLK = ~CLK;
+  // Clock the fixture until the test completes.
+  always begin : p_update_clk
+    #5 clk = ~clk;
+  end
 
-  accelerator_read_heads dut0 (
-    .CLK(CLK),
-    .RST(RST),
-    .START(START),
-    .READY(dut0_ready),
-    .RHO_IN_I_ENABLE(valid),
-    .RHO_IN_M_ENABLE(valid),
-    .RHO_OUT_I_ENABLE(),
-    .RHO_OUT_M_ENABLE(),
-    .K_OUT_I_ENABLE(),
-    .K_OUT_K_ENABLE(dut0_k_out_k_enable),
-    .BETA_OUT_ENABLE(dut0_beta_out_enable),
-    .F_OUT_ENABLE(dut0_f_out_enable),
-    .PI_OUT_I_ENABLE(),
-    .PI_OUT_P_ENABLE(dut0_pi_out_p_enable),
-    .SIZE_M_IN(4'd7),
-    .SIZE_R_IN(4'd1),
-    .SIZE_W_IN(4'd2),
-    .RHO_IN(sample_in),
-    .K_OUT(dut0_k_out),
-    .BETA_OUT(dut0_beta_out),
-    .F_OUT(dut0_f_out),
-    .PI_OUT(dut0_pi_out)
+  // Exercise the read head outputs and their enable signals.
+  accelerator_read_heads u_read_heads (
+    .clk             (clk),
+    .rst             (rst),
+    .start           (start),
+    .ready           (dut0_ready),
+    .rho_in_i_enable (valid),
+    .rho_in_m_enable (valid),
+    .rho_out_i_enable(),
+    .rho_out_m_enable(),
+    .k_out_i_enable  (),
+    .k_out_k_enable  (dut0_k_out_k_enable),
+    .beta_out_enable (dut0_beta_out_enable),
+    .f_out_enable    (dut0_f_out_enable),
+    .pi_out_i_enable (),
+    .pi_out_p_enable (dut0_pi_out_p_enable),
+    .size_m_in       (4'd7),
+    .size_r_in       (4'd1),
+    .size_w_in       (4'd2),
+    .rho_in          (sample_in),
+    .k_out           (dut0_k_out),
+    .beta_out        (dut0_beta_out),
+    .f_out           (dut0_f_out),
+    .pi_out          (dut0_pi_out)
   );
 
-  initial begin
+  // Reset the interface and check the response to each request.
+  initial begin : p_check_vectors
     if (fp_add(64'h3ff0000000000000, 64'h3ca0000000000000) !== 64'h3ff0000000000000) $fatal(1, "fp_add boundary");
     if (fp_add(64'h3ff0000000000001, 64'h3ca0000000000000) !== 64'h3ff0000000000002) $fatal(1, "fp_add boundary");
     if (fp_mul(64'h0000000000000001, 64'h3ff0000000000000) !== 64'h0000000000000000) $fatal(1, "fp_mul boundary");
     if (fp_div(64'h3ff0000000000000, 64'h0000000000000000) !== 64'h0000000000000000) $fatal(1, "fp_div boundary");
     if (fp_add(64'h7fefffffffffffff, 64'h7fefffffffffffff) !== 64'h7fefffffffffffff) $fatal(1, "fp_add boundary");
-    repeat (2) @(negedge CLK);
-    RST = 1;
-    START = 1;
-    @(negedge CLK);
-    START = 0;
+    repeat (2) @(negedge clk);
+    rst   = 1;
+    start = 1;
+    @(negedge clk);
+    start = 0;
     for (integer cycle = 0; cycle < 128; cycle = cycle + 1) begin
       valid = cycle != 1 && cycle <= 7;
       case (cycle)
-        0: sample_in = 64'h3ff0000000000000;
-        2: sample_in = 64'h0000000000000000;
-        3: sample_in = 64'hbff0000000000000;
-        4: sample_in = 64'h3ff0000000000000;
-        5: sample_in = 64'h0000000000000000;
-        6: sample_in = 64'h3ff0000000000000;
-        7: sample_in = 64'hbff0000000000000;
+        0:       sample_in = 64'h3ff0000000000000;
+        2:       sample_in = 64'h0000000000000000;
+        3:       sample_in = 64'hbff0000000000000;
+        4:       sample_in = 64'h3ff0000000000000;
+        5:       sample_in = 64'h0000000000000000;
+        6:       sample_in = 64'h3ff0000000000000;
+        7:       sample_in = 64'hbff0000000000000;
         default: sample_in = 0;
       endcase
-      @(negedge CLK);
+      @(negedge clk);
       if (dut0_k_out_k_enable) begin
-        if (dut0_k_count == 0 && dut0_k_out !== 64'h3ff0000000000000) $fatal(1, "accelerator_read_heads K[0] %h", dut0_k_out);
-        if (dut0_k_count == 1 && dut0_k_out !== 64'hbff0000000000000) $fatal(1, "accelerator_read_heads K[1] %h", dut0_k_out);
+        if (dut0_k_count == 0 && dut0_k_out !== 64'h3ff0000000000000)
+          $fatal(1, "accelerator_read_heads K[0] %h", dut0_k_out);
+        if (dut0_k_count == 1 && dut0_k_out !== 64'hbff0000000000000)
+          $fatal(1, "accelerator_read_heads K[1] %h", dut0_k_out);
         dut0_k_count = dut0_k_count + 1;
       end
       if (dut0_beta_out_enable) begin
-        if (dut0_beta_count == 0 && dut0_beta_out !== 64'h3ffb17217f7d1cf8) $fatal(1, "accelerator_read_heads BETA[0] %h", dut0_beta_out);
+        if (dut0_beta_count == 0 && dut0_beta_out !== 64'h3ffb17217f7d1cf8)
+          $fatal(1, "accelerator_read_heads BETA[0] %h", dut0_beta_out);
         dut0_beta_count = dut0_beta_count + 1;
       end
       if (dut0_f_out_enable) begin
-        if (dut0_f_count == 0 && dut0_f_out !== 64'h3fe764d4f5d5a2bb) $fatal(1, "accelerator_read_heads F[0] %h", dut0_f_out);
+        if (dut0_f_count == 0 && dut0_f_out !== 64'h3fe764d4f5d5a2bb)
+          $fatal(1, "accelerator_read_heads F[0] %h", dut0_f_out);
         dut0_f_count = dut0_f_count + 1;
       end
       if (dut0_pi_out_p_enable) begin
-        if (dut0_pi_count == 0 && dut0_pi_out !== 64'h3fe549a766a0678d) $fatal(1, "accelerator_read_heads PI[0] %h", dut0_pi_out);
-        if (dut0_pi_count == 1 && dut0_pi_out !== 64'h3fcf534335ca4bd3) $fatal(1, "accelerator_read_heads PI[1] %h", dut0_pi_out);
-        if (dut0_pi_count == 2 && dut0_pi_out !== 64'h3fb70c3e5f682bf0) $fatal(1, "accelerator_read_heads PI[2] %h", dut0_pi_out);
+        if (dut0_pi_count == 0 && dut0_pi_out !== 64'h3fe549a766a0678d)
+          $fatal(1, "accelerator_read_heads PI[0] %h", dut0_pi_out);
+        if (dut0_pi_count == 1 && dut0_pi_out !== 64'h3fcf534335ca4bd3)
+          $fatal(1, "accelerator_read_heads PI[1] %h", dut0_pi_out);
+        if (dut0_pi_count == 2 && dut0_pi_out !== 64'h3fb70c3e5f682bf0)
+          $fatal(1, "accelerator_read_heads PI[2] %h", dut0_pi_out);
         dut0_pi_count = dut0_pi_count + 1;
       end
       if (dut0_ready) begin
@@ -140,4 +158,4 @@ module accelerator_read_heads_testbench;
     $display("PASS accelerator_read_heads_testbench");
     $finish;
   end
-endmodule
+endmodule : accelerator_read_heads_testbench

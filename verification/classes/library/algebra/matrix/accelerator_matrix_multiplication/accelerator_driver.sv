@@ -37,12 +37,14 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply sequence items to the interface using its transaction timing.
 class accelerator_driver;
-  virtual peripheral_design_if         vif;
-  mailbox                generator_to_driver;
-  accelerator_transaction transaction;
+  virtual peripheral_design_if vif;  // Interface connected to the peripheral test environment.
+  mailbox                      generator_to_driver;
+  accelerator_transaction      transaction;
 
-  function new(mailbox generator_to_driver, virtual peripheral_design_if vif);
+  function new(mailbox generator_to_driver,  // Requests waiting for the bus driver.
+               virtual peripheral_design_if vif);
     this.generator_to_driver = generator_to_driver;
     this.vif                 = vif;
   endfunction
@@ -59,4 +61,4 @@ class accelerator_driver;
       transaction.out <= vif.out;
     end
   endtask
-endclass
+endclass : accelerator_driver

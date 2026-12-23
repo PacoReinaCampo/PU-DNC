@@ -37,28 +37,37 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Drive clock and reset for the unsigned adder simulation.
 module accelerator_testbench;
-  reg        clk;
-  reg        rst;
+  // Clock for the driver and monitor.
+  reg clk;
+  reg rst;
 
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
+  // Operands used to exercise the adder.
+  reg [7:0] operand_a;
+  reg [7:0] operand_b;
 
+  // Result returned by the adder.
   wire [8:0] out;
 
-  accelerator_design dut (
+  // Connect the selected device to the test driver.
+  accelerator_design u_dut (
     .clk(clk),
     .rst(rst),
 
-    .in1(ip1),
-    .in2(ip2),
+    .in1(operand_a),
+    .in2(operand_b),
 
     .out(out)
   );
 
-  always #1 clk = ~clk;
+  // Clock the fixture until the test completes.
+  always begin : p_clock
+    #1 clk = ~clk;
+  end
 
-  initial begin
+  // Apply the test sequence and check completed transactions.
+  initial begin : p_stimulus
     // Dump waves
     $dumpfile("system.vcd");
     $dumpvars(0, accelerator_testbench);
@@ -66,8 +75,8 @@ module accelerator_testbench;
     clk = 0;
     rst = 0;
 
-    ip1 = 0;
-    ip2 = 0;
+    operand_a = 0;
+    operand_b = 0;
     #2;
 
     rst = 1;
@@ -76,12 +85,12 @@ module accelerator_testbench;
     rst = 0;
     #4;
 
-    ip1 = 5;
-    ip2 = 2;
+    operand_a = 5;
+    operand_b = 2;
     #5;
 
     $display("End");
     $finish();
   end
 
-endmodule
+endmodule : accelerator_testbench

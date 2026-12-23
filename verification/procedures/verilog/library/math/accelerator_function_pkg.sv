@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group function declarations for the simulation drivers.
 package accelerator_function_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ package accelerator_function_pkg;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 4;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -86,4 +88,4 @@ package accelerator_function_pkg;
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endpackage
+endpackage : accelerator_function_pkg

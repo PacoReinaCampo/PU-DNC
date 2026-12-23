@@ -6,41 +6,41 @@ add wave -noupdate -divider {=========================================}
 add wave -noupdate -divider {ACCELERATOR TRAINER LINEAR TEST}
 add wave -noupdate -divider {=========================================}
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/CLK
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/RST
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/clk
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/rst
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/START
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/start
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/SIZE_T_IN
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/SIZE_X_IN
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/SIZE_L_IN
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/size_t_in
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/size_x_in
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/size_l_in
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/X_IN_T_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/x_in_t_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_t_x_in_loop
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/X_IN_X_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/x_in_x_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_x_x_in_loop
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/X_IN
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/x_in
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/data_x_in_enable_int
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/X_OUT_T_ENABLE
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/X_OUT_X_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/x_out_t_enable
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/x_out_x_enable
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/H_IN_T_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/h_in_t_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_t_h_in_loop
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/H_IN_L_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/h_in_l_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_l_h_in_loop
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/H_IN
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/h_in
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/data_h_in_enable_int
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/H_OUT_T_ENABLE
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/H_OUT_L_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/h_out_t_enable
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/h_out_l_enable
 
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/READY
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/ready
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/data_w_out_enable_int
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/W_OUT_L_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/w_out_l_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_l_w_out_loop
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/W_OUT_X_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/w_out_x_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_x_w_out_loop
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/data_b_out_enable_int
-add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/B_OUT_L_ENABLE
+add wave -noupdate /model_trainer_linear_testbench/u_trainer/b_out_l_enable
 add wave -noupdate /model_trainer_linear_testbench/model_trainer_linear_test/trainer/index_l_b_out_loop
 
 TreeUpdate [SetDefaultTree]

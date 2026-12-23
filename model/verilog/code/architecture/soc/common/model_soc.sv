@@ -41,34 +41,55 @@
 // SIMD: both lanes accept commands, dimensions and sample strobes together.
 // A rejected broadcast must not commit on either lane. IRQ means both are done.
 // Byte address bit 8 selects the bank (0x000 or 0x100). Keep upper bits for range checks.
+// Distribute shared commands to the SIMD processing lanes.
 module model_soc #(
+  // Core enable and controller selection.
   parameter ENABLE_ACCELERATOR_TOP = 1'b1,
-  parameter USE_LSTM = 1'b0
+  parameter USE_LSTM               = 1'b0
 ) (
-  input wire clk, rst_n, access_en, wr,
-  input wire [31:0] addr, wdata,
-  input wire [3:0] strb,
+  // Clock and active-low reset with byte-enabled register access.
+  input  wire        clk,
+  input  wire        rst_n,
+  input  wire        access_en,
+  input  wire        wr,
+  input  wire [31:0] addr,
+  input  wire [31:0] wdata,
+  input  wire [ 3:0] strb,
   output wire [31:0] rdata,
-  output wire error, irq
+  output wire        error,
+  output wire        irq
 );
+  // Select the register and align the write data.
   wire [31:0] offset = addr & 32'hfffffeff;
-  wire [31:0] data [0:1];
-  wire [1:0] fault, done;
+  wire [31:0] data                         [0:1];
+  wire [ 1:0] fault;
+  wire [ 1:0] done;
 
   assign rdata = data[addr[8]];
+  // Select simultaneous writes to the processing lanes.
   wire broadcast = wr && (offset == 32'h08 || offset == 32'h14 || offset == 32'h18);
   assign error = broadcast ? |fault : fault[addr[8]];
-  assign irq = &done;
+  assign irq   = &done;
 
-  for (genvar i = 0; i < 2; i = i + 1) begin : lanes
+  // Replicate processing lanes across the register bank.
+  for (genvar i = 0; i < 2; i = i + 1) begin : gen_lanes
+    // Restrict the transaction to the selected lane or broadcast group.
     wire enable = access_en && (broadcast || addr[8] == i) && !error;
+    // Route accepted accesses to the register bank.
     model_pu #(
       .ENABLE_ACCELERATOR_TOP(ENABLE_ACCELERATOR_TOP),
-      .USE_LSTM(USE_LSTM)
-    ) registers (
-      .clk(clk), .rst_n(rst_n), .access_en(enable), .wr(wr),
-      .addr(offset), .wdata(wdata), .strb(strb),
-      .rdata(data[i]), .error(fault[i]), .irq(done[i])
+      .USE_LSTM              (USE_LSTM)
+    ) u_registers (
+      .clk      (clk),
+      .rst_n    (rst_n),
+      .access_en(enable),
+      .wr       (wr),
+      .addr     (offset),
+      .wdata    (wdata),
+      .strb     (strb),
+      .rdata    (data[i]),
+      .error    (fault[i]),
+      .irq      (done[i])
     );
   end
-endmodule
+endmodule : model_soc

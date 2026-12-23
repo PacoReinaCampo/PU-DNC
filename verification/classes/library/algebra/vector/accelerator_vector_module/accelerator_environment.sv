@@ -37,23 +37,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the agents and scoreboard for the simulation.
 class accelerator_environment;
+  // Agents responsible for driving and checking test transactions.
   accelerator_agent      agent;
   accelerator_scoreboard scoreboard;
 
-  mailbox               monitor_to_scoreboard;
-  function new(virtual peripheral_design_if vif);
+  // Send sampled transactions to the scoreboard for checking.
+  mailbox monitor_to_scoreboard;
+  function new(
+  // Interface connected to the peripheral test environment.
+               virtual peripheral_design_if vif);
     monitor_to_scoreboard = new();
     agent                 = new(vif, monitor_to_scoreboard);
     scoreboard            = new(monitor_to_scoreboard);
   endfunction
 
+  // Start the test activities and wait for completion.
   task run();
-    fork
+    fork : blk_agent_scoreboard
       agent.run();
       scoreboard.run();
     join_any
     wait (agent.generator.count == scoreboard.compare_cnt);
     $finish;
   endtask
-endclass
+endclass : accelerator_environment

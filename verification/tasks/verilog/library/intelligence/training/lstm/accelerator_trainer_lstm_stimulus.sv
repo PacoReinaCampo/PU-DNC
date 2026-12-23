@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence trainer lstm inputs under the selected test controls.
 module accelerator_trainer_lstm_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -50,72 +52,93 @@ module accelerator_trainer_lstm_stimulus #(
   parameter R = 64
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   // CONTROL
-  output ACCELERATOR_TRAINER_LSTM_START,
-  input  ACCELERATOR_TRAINER_LSTM_READY,
+  // Start and completion handshake for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_start,
+  input  accelerator_trainer_lstm_ready,
 
-  output ACCELERATOR_TRAINER_LSTM_W_IN_L_ENABLE,
-  output ACCELERATOR_TRAINER_LSTM_W_IN_X_ENABLE,
+  // Qualify input samples on the W stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_w_in_l_enable,
+  output accelerator_trainer_lstm_w_in_x_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_K_IN_I_ENABLE,
-  output ACCELERATOR_TRAINER_LSTM_K_IN_L_ENABLE,
-  output ACCELERATOR_TRAINER_LSTM_K_IN_K_ENABLE,
+  // Qualify input samples on the K stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_k_in_i_enable,
+  output accelerator_trainer_lstm_k_in_l_enable,
+  output accelerator_trainer_lstm_k_in_k_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_U_IN_L_ENABLE,
-  output ACCELERATOR_TRAINER_LSTM_U_IN_P_ENABLE,
+  // Qualify input samples on the U stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_u_in_l_enable,
+  output accelerator_trainer_lstm_u_in_p_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_B_IN_ENABLE,
+  // Qualify input samples on the B stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_b_in_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_X_IN_ENABLE,
+  // Qualify input samples on the X stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_x_in_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_X_OUT_ENABLE,
+  // Qualify output samples on the X stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_x_out_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_R_IN_I_ENABLE,
-  output ACCELERATOR_TRAINER_LSTM_R_IN_K_ENABLE,
+  // Qualify input samples on the R stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_r_in_i_enable,
+  output accelerator_trainer_lstm_r_in_k_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_R_OUT_I_ENABLE,
-  input ACCELERATOR_TRAINER_LSTM_R_OUT_K_ENABLE,
+  // Qualify output samples on the R stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_r_out_i_enable,
+  input accelerator_trainer_lstm_r_out_k_enable,
 
-  output ACCELERATOR_TRAINER_LSTM_H_IN_ENABLE,
+  // Qualify input samples on the H stream for accelerator trainer LSTM.
+  output accelerator_trainer_lstm_h_in_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_W_OUT_L_ENABLE,
-  input ACCELERATOR_TRAINER_LSTM_W_OUT_X_ENABLE,
+  // Qualify output samples on the W stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_w_out_l_enable,
+  input accelerator_trainer_lstm_w_out_x_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_K_OUT_I_ENABLE,
-  input ACCELERATOR_TRAINER_LSTM_K_OUT_L_ENABLE,
-  input ACCELERATOR_TRAINER_LSTM_K_OUT_K_ENABLE,
+  // Qualify output samples on the K stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_k_out_i_enable,
+  input accelerator_trainer_lstm_k_out_l_enable,
+  input accelerator_trainer_lstm_k_out_k_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_U_OUT_L_ENABLE,
-  input ACCELERATOR_TRAINER_LSTM_U_OUT_P_ENABLE,
+  // Qualify output samples on the U stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_u_out_l_enable,
+  input accelerator_trainer_lstm_u_out_p_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_B_OUT_ENABLE,
+  // Qualify output samples on the B stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_b_out_enable,
 
-  input ACCELERATOR_TRAINER_LSTM_H_OUT_ENABLE,
+  // Qualify output samples on the H stream for accelerator trainer LSTM.
+  input accelerator_trainer_lstm_h_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_SIZE_X_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_SIZE_L_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_SIZE_R_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_size_x_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_size_l_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_size_r_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_K_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_U_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_B_IN,
+  // Input samples on the W stream for accelerator trainer LSTM.
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_w_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_k_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_u_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_b_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_X_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_H_IN,
+  // Input samples on the X stream for accelerator trainer LSTM.
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_x_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_r_in,
+  output [DATA_SIZE-1:0] accelerator_trainer_lstm_h_in,
 
-  input [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_W_OUT,
-  input [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_K_OUT,
-  input [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_U_OUT,
-  input [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_B_OUT,
+  // Output samples on the W stream for accelerator trainer LSTM.
+  input [DATA_SIZE-1:0] accelerator_trainer_lstm_w_out,
+  input [DATA_SIZE-1:0] accelerator_trainer_lstm_k_out,
+  input [DATA_SIZE-1:0] accelerator_trainer_lstm_u_out,
+  input [DATA_SIZE-1:0] accelerator_trainer_lstm_b_out,
 
-  input [DATA_SIZE-1:0] ACCELERATOR_TRAINER_LSTM_H_OUT
+  // Output samples on the H stream for accelerator trainer LSTM.
+  input [DATA_SIZE-1:0] accelerator_trainer_lstm_h_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -130,4 +153,4 @@ module accelerator_trainer_lstm_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_trainer_lstm_stimulus

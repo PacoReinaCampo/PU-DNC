@@ -37,144 +37,144 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the forward weighting from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module model_forward_weighting #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  L_IN_G_ENABLE,
-  input  wire  L_IN_J_ENABLE,
-  output logic L_OUT_G_ENABLE,
-  output logic L_OUT_J_ENABLE,
-  input  wire  W_IN_I_ENABLE,
-  input  wire  W_IN_J_ENABLE,
-  output logic W_OUT_I_ENABLE,
-  output logic W_OUT_J_ENABLE,
-  output logic F_OUT_I_ENABLE,
-  output logic F_OUT_J_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  l_in_g_enable,
+  input  wire  l_in_j_enable,
+  output logic l_out_g_enable,
+  output logic l_out_j_enable,
+  input  wire  w_in_i_enable,
+  input  wire  w_in_j_enable,
+  output logic w_out_i_enable,
+  output logic w_out_j_enable,
+  output logic f_out_i_enable,
+  output logic f_out_j_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_R_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
-  input  wire  [DATA_SIZE-1:0] L_IN,
-  input  wire  [DATA_SIZE-1:0] W_IN,
-  output logic [DATA_SIZE-1:0] F_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_r_in,
+  input  wire  [CONTROL_SIZE-1:0] size_n_in,
+  input  wire  [   DATA_SIZE-1:0] l_in,
+  input  wire  [   DATA_SIZE-1:0] w_in,
+  output logic [   DATA_SIZE-1:0] f_out
 );
 
   import model_arithmetic_verilog_pkg::*;
   import model_dnc_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // Traverse the temporal link matrix in the forward direction.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    LINKS_START_STATE,
-    LINKS_SUM_STATE,
-    LINKS_STORE_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_LINKS_START,
+    STATE_LINKS_SUM,
+    STATE_LINKS_STORE
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_r;
-  logic [$clog2(MAX_DIM+1)-1:0] len_n;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_k;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_l;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_l_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_w;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_w_1;
+  // Controller state and working registers.
+  controller_fsm_t                                 current_state;
+  // Active dimension bounds for local loops.
+  logic            [        $clog2(MAX_DIM+1)-1:0] len_r;
+  logic            [        $clog2(MAX_DIM+1)-1:0] len_n;
+  logic            [        $clog2(MAX_DIM+1)-1:0] idx_i;
+  logic            [        $clog2(MAX_DIM+1)-1:0] idx_j;
+  logic            [        $clog2(MAX_DIM+1)-1:0] idx_k;
+  logic            [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_l;
+  logic            [        $clog2(MAX_DIM+1)-1:0] pos_l_1;
+  logic            [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_w;
+  logic            [        $clog2(MAX_DIM+1)-1:0] pos_w_1;
 
+  // Accumulate the links terms.
   dnc_word acc_links;
-  dnc_word l_buf [0:MAX_DIM*MAX_DIM-1];
-  dnc_word w_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word l_buf     [0:MAX_DIM*MAX_DIM-1];
+  dnc_word w_buf     [0:MAX_DIM*MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      L_OUT_G_ENABLE <= 1'b0;
-      L_OUT_J_ENABLE <= 1'b0;
-      W_OUT_I_ENABLE <= 1'b0;
-      W_OUT_J_ENABLE <= 1'b0;
-      F_OUT_I_ENABLE <= 1'b0;
-      F_OUT_J_ENABLE <= 1'b0;
-      F_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_j <= 0;
-      idx_k <= 0;
-      len_r <= 0;
-      len_n <= 0;
-      count_l <= 0;
-      pos_l_1 <= 0;
-      count_w <= 0;
-      pos_w_1 <= 0;
+  // Sequence the forward weighting datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state  <= STATE_STARTER;
+      ready          <= 1'b0;
+      l_out_g_enable <= 1'b0;
+      l_out_j_enable <= 1'b0;
+      w_out_i_enable <= 1'b0;
+      w_out_j_enable <= 1'b0;
+      f_out_i_enable <= 1'b0;
+      f_out_j_enable <= 1'b0;
+      f_out          <= ZERO_DATA;
+      idx_i          <= 0;
+      idx_j          <= 0;
+      idx_k          <= 0;
+      len_r          <= 0;
+      len_n          <= 0;
+      count_l        <= 0;
+      pos_l_1        <= 0;
+      count_w        <= 0;
+      pos_w_1        <= 0;
     end else begin
-      READY <= 1'b0;
-      L_OUT_G_ENABLE <= 1'b0;
-      L_OUT_J_ENABLE <= 1'b0;
-      W_OUT_I_ENABLE <= 1'b0;
-      W_OUT_J_ENABLE <= 1'b0;
-      F_OUT_I_ENABLE <= 1'b0;
-      F_OUT_J_ENABLE <= 1'b0;
-      case (state)
+      ready          <= 1'b0;
+      l_out_g_enable <= 1'b0;
+      l_out_j_enable <= 1'b0;
+      w_out_i_enable <= 1'b0;
+      w_out_j_enable <= 1'b0;
+      f_out_i_enable <= 1'b0;
+      f_out_j_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_r <= SIZE_R_IN;
-            len_n <= SIZE_N_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_r <= size_r_in;
+            len_n <= size_n_in;
             idx_i <= 0;
             idx_j <= 0;
             idx_k <= 0;
-            if (SIZE_R_IN == 0 || SIZE_N_IN == 0) begin
-              READY <= 1'b1;
+            if (size_r_in == 0 || size_n_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_l <= 0;
-              pos_l_1 <= 0;
-              L_OUT_G_ENABLE <= 1'b1;
-              L_OUT_J_ENABLE <= 1'b1;
-              count_w <= 0;
-              pos_w_1 <= 0;
-              W_OUT_I_ENABLE <= 1'b1;
-              W_OUT_J_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_l        <= 0;
+              pos_l_1        <= 0;
+              l_out_g_enable <= 1'b1;
+              l_out_j_enable <= 1'b1;
+              count_w        <= 0;
+              pos_w_1        <= 0;
+              w_out_i_enable <= 1'b1;
+              w_out_j_enable <= 1'b1;
+              current_state  <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_l < len_n*len_n && L_IN_J_ENABLE == 1'b1 && (L_IN_G_ENABLE == 1'b1 || pos_l_1 != 0)) begin
-            l_buf[count_l] <= L_IN;
-            count_l <= count_l + 1;
-            if (count_l + 1 < len_n*len_n) begin
+        STATE_INPUT: begin
+          if (count_l < len_n * len_n && l_in_j_enable == 1'b1 && (l_in_g_enable == 1'b1 || pos_l_1 != 0)) begin
+            l_buf[count_l] <= l_in;
+            count_l        <= count_l + 1;
+            if (count_l + 1 < len_n * len_n) begin
               if (pos_l_1 + 1 == len_n) begin
-                L_OUT_G_ENABLE <= 1'b1;
+                l_out_g_enable <= 1'b1;
               end
-              L_OUT_J_ENABLE <= 1'b1;
+              l_out_j_enable <= 1'b1;
             end
             if (pos_l_1 + 1 == len_n) begin
               pos_l_1 <= 0;
@@ -182,14 +182,14 @@ module model_forward_weighting #(
               pos_l_1 <= pos_l_1 + 1;
             end
           end
-          if (count_w < len_r*len_n && W_IN_J_ENABLE == 1'b1 && (W_IN_I_ENABLE == 1'b1 || pos_w_1 != 0)) begin
-            w_buf[count_w] <= W_IN;
-            count_w <= count_w + 1;
-            if (count_w + 1 < len_r*len_n) begin
+          if (count_w < len_r * len_n && w_in_j_enable == 1'b1 && (w_in_i_enable == 1'b1 || pos_w_1 != 0)) begin
+            w_buf[count_w] <= w_in;
+            count_w        <= count_w + 1;
+            if (count_w + 1 < len_r * len_n) begin
               if (pos_w_1 + 1 == len_n) begin
-                W_OUT_I_ENABLE <= 1'b1;
+                w_out_i_enable <= 1'b1;
               end
-              W_OUT_J_ENABLE <= 1'b1;
+              w_out_j_enable <= 1'b1;
             end
             if (pos_w_1 + 1 == len_n) begin
               pos_w_1 <= 0;
@@ -197,51 +197,53 @@ module model_forward_weighting #(
               pos_w_1 <= pos_w_1 + 1;
             end
           end
-          if (count_l == len_n*len_n && count_w == len_r*len_n) begin
-            state <= LINKS_START_STATE;
+          if (count_l == len_n * len_n && count_w == len_r * len_n) begin
+            current_state <= STATE_LINKS_START;
           end
         end
 
-        LINKS_START_STATE: begin
-          acc_links <= ZERO_DATA;
-          state <= LINKS_SUM_STATE;
+        STATE_LINKS_START: begin
+          acc_links     <= ZERO_DATA;
+          current_state <= STATE_LINKS_SUM;
         end
 
-        LINKS_SUM_STATE: begin
-          acc_links <= fp_add(acc_links, fp_mul(l_buf[int'(idx_j)*int'(len_n) + int'(idx_k)], w_buf[int'(idx_i)*int'(len_n) + int'(idx_k)]));
+        STATE_LINKS_SUM: begin
+          acc_links <= fp_add(
+            acc_links, fp_mul(l_buf[int'(idx_j)*int'(len_n)+int'(idx_k)], w_buf[int'(idx_i)*int'(len_n)+int'(idx_k)])
+          );
           if (idx_k + 1 == len_n) begin
-            idx_k <= 0;
-            state <= LINKS_STORE_STATE;
+            idx_k         <= 0;
+            current_state <= STATE_LINKS_STORE;
           end else begin
             idx_k <= idx_k + 1;
           end
         end
 
-        LINKS_STORE_STATE: begin
-          F_OUT <= acc_links;
+        STATE_LINKS_STORE: begin
+          f_out <= acc_links;
           if (idx_j == 0) begin
-            F_OUT_I_ENABLE <= 1'b1;
+            f_out_i_enable <= 1'b1;
           end
-          F_OUT_J_ENABLE <= 1'b1;
+          f_out_j_enable <= 1'b1;
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             if (idx_i + 1 == len_r) begin
-              idx_i <= 0;
-              state <= STARTER_STATE;
-              READY <= 1'b1;
+              idx_i         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= 1'b1;
             end else begin
-              idx_i <= idx_i + 1;
-              state <= LINKS_START_STATE;
+              idx_i         <= idx_i + 1;
+              current_state <= STATE_LINKS_START;
             end
           end else begin
-            idx_j <= idx_j + 1;
-            state <= LINKS_START_STATE;
+            idx_j         <= idx_j + 1;
+            current_state <= STATE_LINKS_START;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : model_forward_weighting

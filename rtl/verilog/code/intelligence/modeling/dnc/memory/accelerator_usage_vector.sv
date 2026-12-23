@@ -37,148 +37,150 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the usage vector from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_usage_vector #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  U_IN_ENABLE,
-  input  wire  W_IN_ENABLE,
-  input  wire  PSI_IN_ENABLE,
-  output logic U_OUT_ENABLE,
-  output logic W_OUT_ENABLE,
-  output logic PSI_OUT_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  u_in_enable,
+  input  wire  w_in_enable,
+  input  wire  psi_in_enable,
+  output logic u_out_enable,
+  output logic w_out_enable,
+  output logic psi_out_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
-  input  wire  [DATA_SIZE-1:0] U_IN,
-  input  wire  [DATA_SIZE-1:0] W_IN,
-  input  wire  [DATA_SIZE-1:0] PSI_IN,
-  output logic [DATA_SIZE-1:0] U_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_n_in,
+  input  wire  [   DATA_SIZE-1:0] u_in,
+  input  wire  [   DATA_SIZE-1:0] w_in,
+  input  wire  [   DATA_SIZE-1:0] psi_in,
+  output logic [   DATA_SIZE-1:0] u_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // u[j] = (u[j]+w[j]-u[j]*w[j])*psi[j]. U_OUT_ENABLE qualifies results.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_n;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
-  logic [$clog2(MAX_DIM+1)-1:0] count_u;
-  logic [$clog2(MAX_DIM+1)-1:0] count_w;
-  logic [$clog2(MAX_DIM+1)-1:0] count_psi;
+  // Controller state and working registers.
+  controller_fsm_t                         current_state;
+  // Active dimension bounds for local loops.
+  logic            [$clog2(MAX_DIM+1)-1:0] len_n;
+  logic            [$clog2(MAX_DIM+1)-1:0] idx_j;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_u;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_w;
+  logic            [$clog2(MAX_DIM+1)-1:0] count_psi;
 
-  dnc_word u_buf [0:MAX_DIM-1];
-  dnc_word w_buf [0:MAX_DIM-1];
-  dnc_word psi_buf [0:MAX_DIM-1];
+  // Buffered u values.
+  dnc_word u_buf  [0:MAX_DIM-1];
+  dnc_word w_buf  [0:MAX_DIM-1];
+  dnc_word psi_buf[0:MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      U_OUT_ENABLE <= 1'b0;
-      W_OUT_ENABLE <= 1'b0;
-      PSI_OUT_ENABLE <= 1'b0;
-      U_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      len_n <= 0;
-      count_u <= 0;
-      count_w <= 0;
-      count_psi <= 0;
+  // Sequence the usage vector datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state  <= STATE_STARTER;
+      ready          <= 1'b0;
+      u_out_enable   <= 1'b0;
+      w_out_enable   <= 1'b0;
+      psi_out_enable <= 1'b0;
+      u_out          <= ZERO_DATA;
+      idx_j          <= 0;
+      len_n          <= 0;
+      count_u        <= 0;
+      count_w        <= 0;
+      count_psi      <= 0;
     end else begin
-      READY <= 1'b0;
-      U_OUT_ENABLE <= 1'b0;
-      W_OUT_ENABLE <= 1'b0;
-      PSI_OUT_ENABLE <= 1'b0;
-      case (state)
+      ready          <= 1'b0;
+      u_out_enable   <= 1'b0;
+      w_out_enable   <= 1'b0;
+      psi_out_enable <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_n <= SIZE_N_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_n <= size_n_in;
             idx_j <= 0;
-            if (SIZE_N_IN == 0) begin
-              READY <= 1'b1;
+            if (size_n_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_u <= 0;
-              count_w <= 0;
-              W_OUT_ENABLE <= 1'b1;
-              count_psi <= 0;
-              PSI_OUT_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_u        <= 0;
+              count_w        <= 0;
+              w_out_enable   <= 1'b1;
+              count_psi      <= 0;
+              psi_out_enable <= 1'b1;
+              current_state  <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_u < len_n && U_IN_ENABLE == 1'b1) begin
-            u_buf[count_u] <= U_IN;
-            count_u <= count_u + 1;
+        STATE_INPUT: begin
+          if (count_u < len_n && u_in_enable == 1'b1) begin
+            u_buf[count_u] <= u_in;
+            count_u        <= count_u + 1;
           end
-          if (count_w < len_n && W_IN_ENABLE == 1'b1) begin
-            w_buf[count_w] <= W_IN;
-            count_w <= count_w + 1;
+          if (count_w < len_n && w_in_enable == 1'b1) begin
+            w_buf[count_w] <= w_in;
+            count_w        <= count_w + 1;
             if (count_w + 1 < len_n) begin
-              W_OUT_ENABLE <= 1'b1;
+              w_out_enable <= 1'b1;
             end
           end
-          if (count_psi < len_n && PSI_IN_ENABLE == 1'b1) begin
-            psi_buf[count_psi] <= PSI_IN;
-            count_psi <= count_psi + 1;
+          if (count_psi < len_n && psi_in_enable == 1'b1) begin
+            psi_buf[count_psi] <= psi_in;
+            count_psi          <= count_psi + 1;
             if (count_psi + 1 < len_n) begin
-              PSI_OUT_ENABLE <= 1'b1;
+              psi_out_enable <= 1'b1;
             end
           end
           if (count_u == len_n && count_w == len_n && count_psi == len_n) begin
-            state <= OUTPUT_STATE;
+            current_state <= STATE_OUTPUT;
           end
         end
 
-        OUTPUT_STATE: begin
-          U_OUT <= fp_mul(fp_sub(fp_add(u_buf[idx_j], w_buf[idx_j]), fp_mul(u_buf[idx_j], w_buf[idx_j])), psi_buf[idx_j]);
-          U_OUT_ENABLE <= 1'b1;
+        STATE_OUTPUT: begin
+          u_out <= fp_mul(
+            fp_sub(fp_add(u_buf[idx_j], w_buf[idx_j]), fp_mul(u_buf[idx_j], w_buf[idx_j])), psi_buf[idx_j]
+          );
+          u_out_enable <= 1'b1;
           if (idx_j + 1 == len_n) begin
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= 1'b1;
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= 1'b1;
           end else begin
             idx_j <= idx_j + 1;
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_usage_vector

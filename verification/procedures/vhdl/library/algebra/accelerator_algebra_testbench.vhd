@@ -37,13 +37,13 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_math_vhdl_pkg.all;
+  use work.accelerator_math_vhdl_pkg.all;
+  use work.accelerator_algebra_pkg.all;
 
-use work.model_math_vhdl_pkg.all;
-use work.accelerator_math_vhdl_pkg.all;
-
-use work.accelerator_algebra_pkg.all;
+-- Connect the algebra stimulus source to the selected test configurations.
 
 entity accelerator_algebra_testbench is
   generic (
@@ -51,12 +51,12 @@ entity accelerator_algebra_testbench is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
     -- VECTOR-FUNCTIONALITY
     ENABLE_ACCELERATOR_DOT_PRODUCT_TEST              : boolean := false;
@@ -66,6 +66,7 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_VECTOR_SUMMATION_TEST         : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_MODULE_TEST            : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_DOT_PRODUCT_CASE_0              : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_CONVOLUTION_CASE_0       : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_COSINE_SIMILARITY_CASE_0 : boolean := false;
@@ -73,6 +74,7 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_VECTOR_SUMMATION_CASE_0         : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_MODULE_CASE_0            : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_DOT_PRODUCT_CASE_1              : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_CONVOLUTION_CASE_1       : boolean := false;
     ENABLE_ACCELERATOR_VECTOR_COSINE_SIMILARITY_CASE_1 : boolean := false;
@@ -90,6 +92,7 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_MATRIX_SUMMATION_TEST          : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_TRANSPOSE_TEST          : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_CONVOLUTION_CASE_0        : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_VECTOR_CONVOLUTION_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_INVERSE_CASE_0            : boolean := false;
@@ -99,6 +102,7 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_MATRIX_SUMMATION_CASE_0          : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_TRANSPOSE_CASE_0          : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_MATRIX_CONVOLUTION_CASE_1        : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_VECTOR_CONVOLUTION_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_MATRIX_INVERSE_CASE_1            : boolean := false;
@@ -116,6 +120,7 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_TENSOR_MATRIX_PRODUCT_TEST     : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_TRANSPOSE_TEST          : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_TENSOR_CONVOLUTION_CASE_0        : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_MATRIX_CONVOLUTION_CASE_0 : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_INVERSE_CASE_0            : boolean := false;
@@ -123,14 +128,17 @@ entity accelerator_algebra_testbench is
     ENABLE_ACCELERATOR_TENSOR_MATRIX_PRODUCT_CASE_0     : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_TRANSPOSE_CASE_0          : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_TENSOR_CONVOLUTION_CASE_1        : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_MATRIX_CONVOLUTION_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_INVERSE_CASE_1            : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_PRODUCT_CASE_1            : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_MATRIX_PRODUCT_CASE_1     : boolean := false;
     ENABLE_ACCELERATOR_TENSOR_TRANSPOSE_CASE_1          : boolean := false
-    );
+  );
 end accelerator_algebra_testbench;
+
+-- Connect the test fixture and check the observed responses.
 
 architecture accelerator_algebra_testbench_architecture of accelerator_algebra_testbench is
 
@@ -138,437 +146,536 @@ architecture accelerator_algebra_testbench_architecture of accelerator_algebra_t
   -- Constants
   ------------------------------------------------------------------------------
 
-  constant EMPTY : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Fill pattern for unused entries.
+  constant EMPTY : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
+  -- Clock and reset for the test fixture.
+  signal clk : std_logic;
+  signal rst : std_logic;
 
   -- DOT PRODUCT
-  -- CONTROL
+  -- Launch and completion handshake for dot product.
   signal start_dot_product : std_logic;
   signal ready_dot_product : std_logic;
 
+  -- Completion indication for dot product model.
   signal ready_dot_product_model : std_logic;
 
+  -- Qualify input transfers for the dot product path.
   signal data_a_in_enable_dot_product : std_logic;
   signal data_b_in_enable_dot_product : std_logic;
 
+  -- Qualify output transfers for the dot product path.
   signal data_out_enable_dot_product : std_logic;
 
+  -- Qualify output transfers for the dot product model path.
   signal data_out_enable_dot_product_model : std_logic;
 
-  -- DATA
-  signal length_in_dot_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_dot_product : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_dot_product : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_dot_product  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for dot product.
+  signal length_in_dot_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_dot_product : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_dot_product : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_dot_product  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_dot_product_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the dot product model datapath.
+  signal data_out_dot_product_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR CONVOLUTION
-  -- CONTROL
+  -- Launch and completion handshake for vector convolution.
   signal start_vector_convolution : std_logic;
   signal ready_vector_convolution : std_logic;
 
+  -- Completion indication for vector convolution model.
   signal ready_vector_convolution_model : std_logic;
 
+  -- Qualify input transfers for the vector convolution path.
   signal data_a_in_enable_vector_convolution : std_logic;
   signal data_b_in_enable_vector_convolution : std_logic;
 
+  -- Qualify stream transfers for the vector convolution path.
   signal data_enable_vector_convolution : std_logic;
 
+  -- Qualify stream transfers for the vector convolution model path.
   signal data_enable_vector_convolution_model : std_logic;
 
+  -- Qualify output transfers for the vector convolution path.
   signal data_out_enable_vector_convolution : std_logic;
 
+  -- Qualify output transfers for the vector convolution model path.
   signal data_out_enable_vector_convolution_model : std_logic;
 
-  -- DATA
-  signal length_in_vector_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_convolution : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_convolution : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_convolution  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector convolution.
+  signal length_in_vector_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_vector_convolution : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_vector_convolution : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_convolution  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_convolution_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector convolution model datapath.
+  signal data_out_vector_convolution_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR COSINE_SIMILARITY
-  -- CONTROL
+  -- Launch and completion handshake for vector cosine similarity.
   signal start_vector_cosine_similarity : std_logic;
   signal ready_vector_cosine_similarity : std_logic;
 
+  -- Completion indication for vector cosine similarity model.
   signal ready_vector_cosine_similarity_model : std_logic;
 
+  -- Qualify input transfers for the vector cosine similarity path.
   signal data_a_in_enable_vector_cosine_similarity : std_logic;
   signal data_b_in_enable_vector_cosine_similarity : std_logic;
 
+  -- Qualify input transfers for the vector cosine similarity path.
   signal data_enable_vector_cosine_similarity : std_logic;
 
+  -- Qualify input transfers for the vector cosine similarity model path.
   signal data_enable_vector_cosine_similarity_model : std_logic;
 
+  -- Qualify output transfers for the vector cosine similarity path.
   signal data_out_enable_vector_cosine_similarity : std_logic;
 
+  -- Qualify output transfers for the vector cosine similarity model path.
   signal data_out_enable_vector_cosine_similarity_model : std_logic;
 
-  -- DATA
-  signal length_in_vector_cosine_similarity : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_cosine_similarity : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_cosine_similarity : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_cosine_similarity  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector cosine similarity.
+  signal length_in_vector_cosine_similarity : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_vector_cosine_similarity : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_vector_cosine_similarity : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_cosine_similarity  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_cosine_similarity_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector cosine similarity model datapath.
+  signal data_out_vector_cosine_similarity_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR MULTIPLICATION
-  -- CONTROL
+  -- Launch and completion handshake for vector multiplication.
   signal start_vector_multiplication : std_logic;
   signal ready_vector_multiplication : std_logic;
 
+  -- Completion indication for vector multiplication model.
   signal ready_vector_multiplication_model : std_logic;
 
+  -- Qualify input transfers for the vector multiplication path.
   signal data_in_length_enable_vector_multiplication : std_logic;
   signal data_in_enable_vector_multiplication        : std_logic;
 
+  -- Qualify stream transfers for the vector multiplication path.
   signal data_length_enable_vector_multiplication : std_logic;
   signal data_enable_vector_multiplication        : std_logic;
 
+  -- Qualify stream transfers for the vector multiplication model path.
   signal data_length_enable_vector_multiplication_model : std_logic;
   signal data_enable_vector_multiplication_model        : std_logic;
 
+  -- Qualify output transfers for the vector multiplication path.
   signal data_out_enable_vector_multiplication : std_logic;
 
+  -- Qualify output transfers for the vector multiplication model path.
   signal data_out_enable_vector_multiplication_model : std_logic;
 
-  -- DATA
-  signal size_in_vector_multiplication   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal length_in_vector_multiplication : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_vector_multiplication   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_multiplication  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector multiplication.
+  signal size_in_vector_multiplication   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal length_in_vector_multiplication : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_vector_multiplication   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_multiplication  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_multiplication_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector multiplication model datapath.
+  signal data_out_vector_multiplication_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR SUMMATION
-  -- CONTROL
+  -- Launch and completion handshake for vector summation.
   signal start_vector_summation : std_logic;
   signal ready_vector_summation : std_logic;
 
+  -- Completion indication for vector summation model.
   signal ready_vector_summation_model : std_logic;
 
+  -- Qualify input transfers for the vector summation path.
   signal data_in_length_enable_vector_summation : std_logic;
   signal data_in_enable_vector_summation        : std_logic;
 
+  -- Qualify stream transfers for the vector summation path.
   signal data_length_enable_vector_summation : std_logic;
   signal data_enable_vector_summation        : std_logic;
 
+  -- Qualify stream transfers for the vector summation model path.
   signal data_length_enable_vector_summation_model : std_logic;
   signal data_enable_vector_summation_model        : std_logic;
 
+  -- Qualify output transfers for the vector summation path.
   signal data_out_enable_vector_summation : std_logic;
 
+  -- Qualify output transfers for the vector summation model path.
   signal data_out_enable_vector_summation_model : std_logic;
 
-  -- DATA
-  signal size_in_vector_summation   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal length_in_vector_summation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_vector_summation   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_summation  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector summation.
+  signal size_in_vector_summation   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal length_in_vector_summation : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_vector_summation   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_summation  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_summation_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector summation model datapath.
+  signal data_out_vector_summation_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- VECTOR MODULE
-  -- CONTROL
+  -- Launch and completion handshake for vector module.
   signal start_vector_module : std_logic;
   signal ready_vector_module : std_logic;
 
+  -- Completion indication for vector module model.
   signal ready_vector_module_model : std_logic;
 
+  -- Qualify input transfers for the vector module path.
   signal data_in_enable_vector_module : std_logic;
 
+  -- Qualify stream transfers for the vector module path.
   signal data_enable_vector_module : std_logic;
 
+  -- Qualify stream transfers for the vector module model path.
   signal data_enable_vector_module_model : std_logic;
 
+  -- Qualify output transfers for the vector module path.
   signal data_out_enable_vector_module : std_logic;
 
+  -- Qualify output transfers for the vector module model path.
   signal data_out_enable_vector_module_model : std_logic;
 
-  -- DATA
-  signal length_in_vector_module : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_vector_module   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_module  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for vector module.
+  signal length_in_vector_module : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_vector_module   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_vector_module  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_vector_module_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the vector module model datapath.
+  signal data_out_vector_module_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX CONVOLUTION
-  -- CONTROL
+  -- Launch and completion handshake for matrix convolution.
   signal start_matrix_convolution : std_logic;
   signal ready_matrix_convolution : std_logic;
 
+  -- Completion indication for matrix convolution model.
   signal ready_matrix_convolution_model : std_logic;
 
+  -- Qualify input transfers for the matrix convolution path.
   signal data_a_in_i_enable_matrix_convolution : std_logic;
   signal data_a_in_j_enable_matrix_convolution : std_logic;
   signal data_b_in_i_enable_matrix_convolution : std_logic;
   signal data_b_in_j_enable_matrix_convolution : std_logic;
 
+  -- Qualify stream transfers for the matrix convolution path.
   signal data_i_enable_matrix_convolution : std_logic;
   signal data_j_enable_matrix_convolution : std_logic;
 
+  -- Qualify stream transfers for the matrix convolution model path.
   signal data_i_enable_matrix_convolution_model : std_logic;
   signal data_j_enable_matrix_convolution_model : std_logic;
 
+  -- Qualify output transfers for the matrix convolution path.
   signal data_out_i_enable_matrix_convolution : std_logic;
   signal data_out_j_enable_matrix_convolution : std_logic;
 
+  -- Qualify output transfers for the matrix convolution model path.
   signal data_out_i_enable_matrix_convolution_model : std_logic;
   signal data_out_j_enable_matrix_convolution_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_convolution    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix convolution.
+  signal size_a_i_in_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_convolution    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_convolution_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix convolution model datapath.
+  signal data_out_matrix_convolution_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX VECTOR CONVOLUTION
-  -- CONTROL
+  -- Launch and completion handshake for matrix vector convolution.
   signal start_matrix_vector_convolution : std_logic;
   signal ready_matrix_vector_convolution : std_logic;
 
+  -- Completion indication for matrix vector convolution model.
   signal ready_matrix_vector_convolution_model : std_logic;
 
+  -- Qualify input transfers for the matrix vector convolution path.
   signal data_a_in_i_enable_matrix_vector_convolution : std_logic;
   signal data_a_in_j_enable_matrix_vector_convolution : std_logic;
   signal data_b_in_enable_matrix_vector_convolution   : std_logic;
 
+  -- Qualify stream transfers for the matrix vector convolution path.
   signal data_i_enable_matrix_vector_convolution : std_logic;
   signal data_j_enable_matrix_vector_convolution : std_logic;
 
+  -- Qualify stream transfers for the matrix vector convolution model path.
   signal data_i_enable_matrix_vector_convolution_model : std_logic;
   signal data_j_enable_matrix_vector_convolution_model : std_logic;
 
+  -- Qualify output transfers for the matrix vector convolution path.
   signal data_out_enable_matrix_vector_convolution : std_logic;
 
+  -- Qualify output transfers for the matrix vector convolution model path.
   signal data_out_enable_matrix_vector_convolution_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_matrix_vector_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_matrix_vector_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_in_matrix_vector_convolution   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_vector_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_vector_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_vector_convolution    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix vector convolution.
+  signal size_a_i_in_matrix_vector_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_matrix_vector_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_in_matrix_vector_convolution   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_vector_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_vector_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_vector_convolution    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_vector_convolution_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix vector convolution model datapath.
+  signal data_out_matrix_vector_convolution_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX INVERSE
-  -- CONTROL
+  -- Launch and completion handshake for matrix inverse.
   signal start_matrix_inverse : std_logic;
   signal ready_matrix_inverse : std_logic;
 
+  -- Completion indication for matrix inverse model.
   signal ready_matrix_inverse_model : std_logic;
 
+  -- Qualify input transfers for the matrix inverse path.
   signal data_in_i_enable_matrix_inverse : std_logic;
   signal data_in_j_enable_matrix_inverse : std_logic;
 
+  -- Qualify stream transfers for the matrix inverse path.
   signal data_i_enable_matrix_inverse : std_logic;
   signal data_j_enable_matrix_inverse : std_logic;
 
+  -- Qualify input transfers for the matrix inverse model path.
   signal data_i_enable_matrix_inverse_model : std_logic;
   signal data_j_enable_matrix_inverse_model : std_logic;
 
+  -- Qualify output transfers for the matrix inverse path.
   signal data_out_i_enable_matrix_inverse : std_logic;
   signal data_out_j_enable_matrix_inverse : std_logic;
 
+  -- Qualify output transfers for the matrix inverse model path.
   signal data_out_i_enable_matrix_inverse_model : std_logic;
   signal data_out_j_enable_matrix_inverse_model : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_inverse : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_inverse : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_inverse   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_inverse  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix inverse.
+  signal size_i_in_matrix_inverse : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_inverse : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_inverse   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_inverse  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_inverse_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix inverse model datapath.
+  signal data_out_matrix_inverse_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX MULTIPLICATION
-  -- CONTROL
+  -- Launch and completion handshake for matrix multiplication.
   signal start_matrix_multiplication : std_logic;
   signal ready_matrix_multiplication : std_logic;
 
+  -- Completion indication for matrix multiplication model.
   signal ready_matrix_multiplication_model : std_logic;
 
+  -- Qualify input transfers for the matrix multiplication path.
   signal data_in_i_enable_matrix_multiplication      : std_logic;
   signal data_in_j_enable_matrix_multiplication      : std_logic;
   signal data_in_length_enable_matrix_multiplication : std_logic;
 
+  -- Qualify stream transfers for the matrix multiplication path.
   signal data_i_enable_matrix_multiplication      : std_logic;
   signal data_j_enable_matrix_multiplication      : std_logic;
   signal data_length_enable_matrix_multiplication : std_logic;
 
+  -- Qualify stream transfers for the matrix multiplication model path.
   signal data_i_enable_matrix_multiplication_model      : std_logic;
   signal data_j_enable_matrix_multiplication_model      : std_logic;
   signal data_length_enable_matrix_multiplication_model : std_logic;
 
+  -- Qualify output transfers for the matrix multiplication path.
   signal data_out_i_enable_matrix_multiplication : std_logic;
   signal data_out_j_enable_matrix_multiplication : std_logic;
 
+  -- Qualify output transfers for the matrix multiplication model path.
   signal data_out_i_enable_matrix_multiplication_model : std_logic;
   signal data_out_j_enable_matrix_multiplication_model : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal length_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_multiplication   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_multiplication  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix multiplication.
+  signal size_i_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal length_in_matrix_multiplication : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_multiplication   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_multiplication  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_multiplication_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix multiplication model datapath.
+  signal data_out_matrix_multiplication_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX PRODUCT
-  -- CONTROL
+  -- Launch and completion handshake for matrix product.
   signal start_matrix_product : std_logic;
   signal ready_matrix_product : std_logic;
 
+  -- Completion indication for matrix product model.
   signal ready_matrix_product_model : std_logic;
 
+  -- Qualify input transfers for the matrix product path.
   signal data_a_in_i_enable_matrix_product : std_logic;
   signal data_a_in_j_enable_matrix_product : std_logic;
   signal data_b_in_i_enable_matrix_product : std_logic;
   signal data_b_in_j_enable_matrix_product : std_logic;
 
+  -- Qualify stream transfers for the matrix product path.
   signal data_i_enable_matrix_product : std_logic;
   signal data_j_enable_matrix_product : std_logic;
 
+  -- Qualify stream transfers for the matrix product model path.
   signal data_i_enable_matrix_product_model : std_logic;
   signal data_j_enable_matrix_product_model : std_logic;
 
+  -- Qualify output transfers for the matrix product path.
   signal data_out_i_enable_matrix_product : std_logic;
   signal data_out_j_enable_matrix_product : std_logic;
 
+  -- Qualify output transfers for the matrix product model path.
   signal data_out_i_enable_matrix_product_model : std_logic;
   signal data_out_j_enable_matrix_product_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix product.
+  signal size_a_i_in_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_product    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_product_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix product model datapath.
+  signal data_out_matrix_product_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX VECTOR PRODUCT
-  -- CONTROL
+  -- Launch and completion handshake for matrix vector product.
   signal start_matrix_vector_product : std_logic;
   signal ready_matrix_vector_product : std_logic;
 
+  -- Completion indication for matrix vector product model.
   signal ready_matrix_vector_product_model : std_logic;
 
+  -- Qualify input transfers for the matrix vector product path.
   signal data_a_in_i_enable_matrix_vector_product : std_logic;
   signal data_a_in_j_enable_matrix_vector_product : std_logic;
   signal data_b_in_enable_matrix_vector_product   : std_logic;
 
+  -- Qualify stream transfers for the matrix vector product path.
   signal data_i_enable_matrix_vector_product : std_logic;
   signal data_j_enable_matrix_vector_product : std_logic;
 
+  -- Qualify stream transfers for the matrix vector product model path.
   signal data_i_enable_matrix_vector_product_model : std_logic;
   signal data_j_enable_matrix_vector_product_model : std_logic;
 
+  -- Qualify output transfers for the matrix vector product path.
   signal data_out_enable_matrix_vector_product : std_logic;
 
+  -- Qualify output transfers for the matrix vector product model path.
   signal data_out_enable_matrix_vector_product_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_in_matrix_vector_product   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_vector_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_vector_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_vector_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix vector product.
+  signal size_a_i_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_in_matrix_vector_product   : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_matrix_vector_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_matrix_vector_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_vector_product    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_vector_product_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix vector product model datapath.
+  signal data_out_matrix_vector_product_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX SUMMATION
-  -- CONTROL
+  -- Launch and completion handshake for matrix summation.
   signal start_matrix_summation : std_logic;
   signal ready_matrix_summation : std_logic;
 
+  -- Completion indication for matrix summation model.
   signal ready_matrix_summation_model : std_logic;
 
+  -- Qualify input transfers for the matrix summation path.
   signal data_in_i_enable_matrix_summation      : std_logic;
   signal data_in_j_enable_matrix_summation      : std_logic;
   signal data_in_length_enable_matrix_summation : std_logic;
 
+  -- Qualify stream transfers for the matrix summation path.
   signal data_i_enable_matrix_summation      : std_logic;
   signal data_j_enable_matrix_summation      : std_logic;
   signal data_length_enable_matrix_summation : std_logic;
 
+  -- Qualify stream transfers for the matrix summation model path.
   signal data_i_enable_matrix_summation_model      : std_logic;
   signal data_j_enable_matrix_summation_model      : std_logic;
   signal data_length_enable_matrix_summation_model : std_logic;
 
+  -- Qualify output transfers for the matrix summation path.
   signal data_out_i_enable_matrix_summation : std_logic;
   signal data_out_j_enable_matrix_summation : std_logic;
 
+  -- Qualify output transfers for the matrix summation model path.
   signal data_out_i_enable_matrix_summation_model : std_logic;
   signal data_out_j_enable_matrix_summation_model : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_summation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_summation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal length_in_matrix_summation : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_summation   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_summation  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix summation.
+  signal size_i_in_matrix_summation : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_summation : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal length_in_matrix_summation : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_summation   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_summation  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_summation_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix summation model datapath.
+  signal data_out_matrix_summation_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MATRIX TRANSPOSE
-  -- CONTROL
+  -- Launch and completion handshake for matrix transpose.
   signal start_matrix_transpose : std_logic;
   signal ready_matrix_transpose : std_logic;
 
+  -- Completion indication for matrix transpose model.
   signal ready_matrix_transpose_model : std_logic;
 
+  -- Qualify input transfers for the matrix transpose path.
   signal data_in_i_enable_matrix_transpose : std_logic;
   signal data_in_j_enable_matrix_transpose : std_logic;
 
+  -- Qualify stream transfers for the matrix transpose path.
   signal data_i_enable_matrix_transpose : std_logic;
   signal data_j_enable_matrix_transpose : std_logic;
 
+  -- Qualify stream transfers for the matrix transpose model path.
   signal data_i_enable_matrix_transpose_model : std_logic;
   signal data_j_enable_matrix_transpose_model : std_logic;
 
+  -- Qualify output transfers for the matrix transpose path.
   signal data_out_i_enable_matrix_transpose : std_logic;
   signal data_out_j_enable_matrix_transpose : std_logic;
 
+  -- Qualify output transfers for the matrix transpose model path.
   signal data_out_i_enable_matrix_transpose_model : std_logic;
   signal data_out_j_enable_matrix_transpose_model : std_logic;
 
-  -- DATA
-  signal size_i_in_matrix_transpose : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_matrix_transpose : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_matrix_transpose   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_transpose  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for matrix transpose.
+  signal size_i_in_matrix_transpose : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_matrix_transpose : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_matrix_transpose   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_matrix_transpose  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_matrix_transpose_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the matrix transpose model datapath.
+  signal data_out_matrix_transpose_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR CONVOLUTION
-  -- CONTROL
+  -- Launch and completion handshake for tensor convolution.
   signal start_tensor_convolution : std_logic;
   signal ready_tensor_convolution : std_logic;
 
+  -- Completion indication for tensor convolution model.
   signal ready_tensor_convolution_model : std_logic;
 
+  -- Qualify input transfers for the tensor convolution path.
   signal data_a_in_i_enable_tensor_convolution : std_logic;
   signal data_a_in_j_enable_tensor_convolution : std_logic;
   signal data_a_in_k_enable_tensor_convolution : std_logic;
@@ -576,42 +683,49 @@ architecture accelerator_algebra_testbench_architecture of accelerator_algebra_t
   signal data_b_in_j_enable_tensor_convolution : std_logic;
   signal data_b_in_k_enable_tensor_convolution : std_logic;
 
+  -- Qualify stream transfers for the tensor convolution path.
   signal data_i_enable_tensor_convolution : std_logic;
   signal data_j_enable_tensor_convolution : std_logic;
   signal data_k_enable_tensor_convolution : std_logic;
 
+  -- Qualify stream transfers for the tensor convolution model path.
   signal data_i_enable_tensor_convolution_model : std_logic;
   signal data_j_enable_tensor_convolution_model : std_logic;
   signal data_k_enable_tensor_convolution_model : std_logic;
 
+  -- Qualify output transfers for the tensor convolution path.
   signal data_out_i_enable_tensor_convolution : std_logic;
   signal data_out_j_enable_tensor_convolution : std_logic;
   signal data_out_k_enable_tensor_convolution : std_logic;
 
+  -- Qualify output transfers for the tensor convolution model path.
   signal data_out_i_enable_tensor_convolution_model : std_logic;
   signal data_out_j_enable_tensor_convolution_model : std_logic;
   signal data_out_k_enable_tensor_convolution_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_k_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_k_in_tensor_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_convolution    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor convolution.
+  signal size_a_i_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_k_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_k_in_tensor_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_convolution    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_convolution_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor convolution model datapath.
+  signal data_out_tensor_convolution_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR MATRIX CONVOLUTION
-  -- CONTROL
+  -- Launch and completion handshake for tensor matrix convolution.
   signal start_tensor_matrix_convolution : std_logic;
   signal ready_tensor_matrix_convolution : std_logic;
 
+  -- Completion indication for tensor matrix convolution model.
   signal ready_tensor_matrix_convolution_model : std_logic;
 
+  -- Qualify input transfers for the tensor matrix convolution path.
   signal data_a_in_i_enable_tensor_matrix_convolution : std_logic;
   signal data_a_in_j_enable_tensor_matrix_convolution : std_logic;
   signal data_a_in_k_enable_tensor_matrix_convolution : std_logic;
@@ -619,78 +733,92 @@ architecture accelerator_algebra_testbench_architecture of accelerator_algebra_t
   signal data_b_in_j_enable_tensor_matrix_convolution : std_logic;
   signal data_b_in_k_enable_tensor_matrix_convolution : std_logic;
 
+  -- Qualify stream transfers for the tensor matrix convolution path.
   signal data_i_enable_tensor_matrix_convolution : std_logic;
   signal data_j_enable_tensor_matrix_convolution : std_logic;
   signal data_k_enable_tensor_matrix_convolution : std_logic;
 
+  -- Qualify stream transfers for the tensor matrix convolution model path.
   signal data_i_enable_tensor_matrix_convolution_model : std_logic;
   signal data_j_enable_tensor_matrix_convolution_model : std_logic;
   signal data_k_enable_tensor_matrix_convolution_model : std_logic;
 
+  -- Qualify output transfers for the tensor matrix convolution path.
   signal data_out_i_enable_tensor_matrix_convolution : std_logic;
   signal data_out_j_enable_tensor_matrix_convolution : std_logic;
   signal data_out_k_enable_tensor_matrix_convolution : std_logic;
 
+  -- Qualify output transfers for the tensor matrix convolution model path.
   signal data_out_i_enable_tensor_matrix_convolution_model : std_logic;
   signal data_out_j_enable_tensor_matrix_convolution_model : std_logic;
   signal data_out_k_enable_tensor_matrix_convolution_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_k_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_k_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_matrix_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_matrix_convolution   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_matrix_convolution    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor matrix convolution.
+  signal size_a_i_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_k_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_k_in_tensor_matrix_convolution : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_matrix_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_matrix_convolution   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_matrix_convolution    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_matrix_convolution_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor matrix convolution model datapath.
+  signal data_out_tensor_matrix_convolution_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR INVERSE
-  -- CONTROL
+  -- Launch and completion handshake for tensor inverse.
   signal start_tensor_inverse : std_logic;
   signal ready_tensor_inverse : std_logic;
 
+  -- Completion indication for tensor inverse model.
   signal ready_tensor_inverse_model : std_logic;
 
+  -- Qualify input transfers for the tensor inverse path.
   signal data_in_i_enable_tensor_inverse : std_logic;
   signal data_in_j_enable_tensor_inverse : std_logic;
   signal data_in_k_enable_tensor_inverse : std_logic;
 
+  -- Qualify stream transfers for the tensor inverse path.
   signal data_i_enable_tensor_inverse : std_logic;
   signal data_j_enable_tensor_inverse : std_logic;
   signal data_k_enable_tensor_inverse : std_logic;
 
+  -- Qualify input transfers for the tensor inverse model path.
   signal data_i_enable_tensor_inverse_model : std_logic;
   signal data_j_enable_tensor_inverse_model : std_logic;
   signal data_k_enable_tensor_inverse_model : std_logic;
 
+  -- Qualify output transfers for the tensor inverse path.
   signal data_out_i_enable_tensor_inverse : std_logic;
   signal data_out_j_enable_tensor_inverse : std_logic;
   signal data_out_k_enable_tensor_inverse : std_logic;
 
+  -- Qualify output transfers for the tensor inverse model path.
   signal data_out_i_enable_tensor_inverse_model : std_logic;
   signal data_out_j_enable_tensor_inverse_model : std_logic;
   signal data_out_k_enable_tensor_inverse_model : std_logic;
 
-  -- DATA
-  signal size_i_in_tensor_inverse : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_tensor_inverse : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_k_in_tensor_inverse : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_tensor_inverse   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_inverse  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor inverse.
+  signal size_i_in_tensor_inverse : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_tensor_inverse : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_k_in_tensor_inverse : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_tensor_inverse   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_inverse  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_inverse_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor inverse model datapath.
+  signal data_out_tensor_inverse_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR PRODUCT
-  -- CONTROL
+  -- Launch and completion handshake for tensor product.
   signal start_tensor_product : std_logic;
   signal ready_tensor_product : std_logic;
 
+  -- Completion indication for tensor product model.
   signal ready_tensor_product_model : std_logic;
 
+  -- Qualify input transfers for the tensor product path.
   signal data_a_in_i_enable_tensor_product : std_logic;
   signal data_a_in_j_enable_tensor_product : std_logic;
   signal data_a_in_k_enable_tensor_product : std_logic;
@@ -698,109 +826,128 @@ architecture accelerator_algebra_testbench_architecture of accelerator_algebra_t
   signal data_b_in_j_enable_tensor_product : std_logic;
   signal data_b_in_k_enable_tensor_product : std_logic;
 
+  -- Qualify stream transfers for the tensor product path.
   signal data_i_enable_tensor_product : std_logic;
   signal data_j_enable_tensor_product : std_logic;
   signal data_k_enable_tensor_product : std_logic;
 
+  -- Qualify stream transfers for the tensor product model path.
   signal data_i_enable_tensor_product_model : std_logic;
   signal data_j_enable_tensor_product_model : std_logic;
   signal data_k_enable_tensor_product_model : std_logic;
 
+  -- Qualify output transfers for the tensor product path.
   signal data_out_i_enable_tensor_product : std_logic;
   signal data_out_j_enable_tensor_product : std_logic;
   signal data_out_k_enable_tensor_product : std_logic;
 
+  -- Qualify output transfers for the tensor product model path.
   signal data_out_i_enable_tensor_product_model : std_logic;
   signal data_out_j_enable_tensor_product_model : std_logic;
   signal data_out_k_enable_tensor_product_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_k_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_k_in_tensor_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor product.
+  signal size_a_i_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_k_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_k_in_tensor_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_product    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_product_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor product model datapath.
+  signal data_out_tensor_product_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR MATRIX PRODUCT
-  -- CONTROL
+  -- Launch and completion handshake for tensor matrix product.
   signal start_tensor_matrix_product : std_logic;
   signal ready_tensor_matrix_product : std_logic;
 
+  -- Completion indication for tensor matrix product model.
   signal ready_tensor_matrix_product_model : std_logic;
 
+  -- Qualify input transfers for the tensor matrix product path.
   signal data_a_in_i_enable_tensor_matrix_product : std_logic;
   signal data_a_in_j_enable_tensor_matrix_product : std_logic;
   signal data_a_in_k_enable_tensor_matrix_product : std_logic;
   signal data_b_in_i_enable_tensor_matrix_product : std_logic;
   signal data_b_in_j_enable_tensor_matrix_product : std_logic;
 
+  -- Qualify stream transfers for the tensor matrix product path.
   signal data_i_enable_tensor_matrix_product : std_logic;
   signal data_j_enable_tensor_matrix_product : std_logic;
   signal data_k_enable_tensor_matrix_product : std_logic;
 
+  -- Qualify stream transfers for the tensor matrix product model path.
   signal data_i_enable_tensor_matrix_product_model : std_logic;
   signal data_j_enable_tensor_matrix_product_model : std_logic;
   signal data_k_enable_tensor_matrix_product_model : std_logic;
 
+  -- Qualify output transfers for the tensor matrix product path.
   signal data_out_i_enable_tensor_matrix_product : std_logic;
   signal data_out_j_enable_tensor_matrix_product : std_logic;
 
+  -- Qualify output transfers for the tensor matrix product model path.
   signal data_out_i_enable_tensor_matrix_product_model : std_logic;
   signal data_out_j_enable_tensor_matrix_product_model : std_logic;
 
-  -- DATA
-  signal size_a_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_k_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_matrix_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor matrix product.
+  signal size_a_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_a_k_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_b_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_a_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_b_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_matrix_product    : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_matrix_product_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor matrix product model datapath.
+  signal data_out_tensor_matrix_product_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TENSOR TRANSPOSE
-  -- CONTROL
+  -- Launch and completion handshake for tensor transpose.
   signal start_tensor_transpose : std_logic;
   signal ready_tensor_transpose : std_logic;
 
+  -- Completion indication for tensor transpose model.
   signal ready_tensor_transpose_model : std_logic;
 
+  -- Qualify input transfers for the tensor transpose path.
   signal data_in_i_enable_tensor_transpose : std_logic;
   signal data_in_j_enable_tensor_transpose : std_logic;
   signal data_in_k_enable_tensor_transpose : std_logic;
 
+  -- Qualify stream transfers for the tensor transpose path.
   signal data_i_enable_tensor_transpose : std_logic;
   signal data_j_enable_tensor_transpose : std_logic;
   signal data_k_enable_tensor_transpose : std_logic;
 
+  -- Qualify stream transfers for the tensor transpose model path.
   signal data_i_enable_tensor_transpose_model : std_logic;
   signal data_j_enable_tensor_transpose_model : std_logic;
   signal data_k_enable_tensor_transpose_model : std_logic;
 
+  -- Qualify output transfers for the tensor transpose path.
   signal data_out_i_enable_tensor_transpose : std_logic;
   signal data_out_j_enable_tensor_transpose : std_logic;
   signal data_out_k_enable_tensor_transpose : std_logic;
 
+  -- Qualify output transfers for the tensor transpose model path.
   signal data_out_i_enable_tensor_transpose_model : std_logic;
   signal data_out_j_enable_tensor_transpose_model : std_logic;
   signal data_out_k_enable_tensor_transpose_model : std_logic;
 
-  -- DATA
-  signal size_i_in_tensor_transpose : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_tensor_transpose : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_k_in_tensor_transpose : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_in_tensor_transpose   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_transpose  : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for tensor transpose.
+  signal size_i_in_tensor_transpose : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_j_in_tensor_transpose : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_k_in_tensor_transpose : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal data_in_tensor_transpose   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal data_out_tensor_transpose  : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal data_out_tensor_transpose_model : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Sample words for the tensor transpose model datapath.
+  signal data_out_tensor_transpose_model : std_logic_vector(DATA_SIZE - 1 downto 0);
 
 begin
 
@@ -808,7 +955,8 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  algebra_stimulus : accelerator_algebra_stimulus
+  -- Drive the algebra stimulus and observe completion.
+  u_algebra_stimulus : accelerator_algebra_stimulus
     generic map (
       -- SYSTEM-SIZE
       DATA_SIZE    => DATA_SIZE,
@@ -820,11 +968,11 @@ begin
       W => W,
       L => L,
       R => R
-      )
+    )
     port map (
       -- GLOBAL
-      CLK => CLK,
-      RST => RST,
+      clk => clk,
+      rst => rst,
 
       -- DOT PRODUCT
       -- CONTROL
@@ -1275,19 +1423,22 @@ begin
       TENSOR_TRANSPOSE_SIZE_K_IN => size_k_in_tensor_transpose,
       TENSOR_TRANSPOSE_DATA_IN   => data_in_tensor_transpose,
       TENSOR_TRANSPOSE_DATA_OUT  => data_out_tensor_transpose
-      );
+    );
 
   -- DOT PRODUCT
-  accelerator_dot_product_test : if (ENABLE_ACCELERATOR_DOT_PRODUCT_TEST) generate
-    dot_product : accelerator_dot_product
+
+  gen_accelerator_dot_product_test : if (ENABLE_ACCELERATOR_DOT_PRODUCT_TEST) generate
+
+    -- Connect the dot product to the test signals.
+    u_dot_product : accelerator_dot_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_dot_product,
@@ -1303,17 +1454,18 @@ begin
         DATA_A_IN => data_a_in_dot_product,
         DATA_B_IN => data_b_in_dot_product,
         DATA_OUT  => data_out_dot_product
-        );
+      );
 
-    dot_product_model : model_dot_product
+    -- Connect the dot product model to the test signals.
+    u_dot_product_model : model_dot_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_dot_product,
@@ -1329,20 +1481,24 @@ begin
         DATA_A_IN => data_a_in_dot_product,
         DATA_B_IN => data_b_in_dot_product,
         DATA_OUT  => data_out_dot_product_model
-        );
-  end generate accelerator_dot_product_test;
+      );
+
+  end generate gen_accelerator_dot_product_test;
 
   -- VECTOR CONVOLUTION
-  accelerator_vector_convolution_test : if (ENABLE_ACCELERATOR_VECTOR_CONVOLUTION_TEST) generate
-    vector_convolution : accelerator_vector_convolution
+
+  gen_accelerator_vector_convolution_test : if (ENABLE_ACCELERATOR_VECTOR_CONVOLUTION_TEST) generate
+
+    -- Connect the vector convolution to the test signals.
+    u_vector_convolution : accelerator_vector_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_convolution,
@@ -1360,17 +1516,18 @@ begin
         DATA_A_IN => data_a_in_vector_convolution,
         DATA_B_IN => data_b_in_vector_convolution,
         DATA_OUT  => data_out_vector_convolution
-        );
+      );
 
-    vector_convolution_model : model_vector_convolution
+    -- Connect the vector convolution model to the test signals.
+    u_vector_convolution_model : model_vector_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_convolution,
@@ -1388,20 +1545,24 @@ begin
         DATA_A_IN => data_a_in_vector_convolution,
         DATA_B_IN => data_b_in_vector_convolution,
         DATA_OUT  => data_out_vector_convolution_model
-        );
-  end generate accelerator_vector_convolution_test;
+      );
+
+  end generate gen_accelerator_vector_convolution_test;
 
   -- VECTOR COSINE_SIMILARITY
-  accelerator_vector_cosine_similarity_test : if (ENABLE_ACCELERATOR_VECTOR_COSINE_SIMILARITY_TEST) generate
-    vector_cosine_similarity : accelerator_vector_cosine_similarity
+
+  gen_accelerator_vector_cosine_similarity_test : if (ENABLE_ACCELERATOR_VECTOR_COSINE_SIMILARITY_TEST) generate
+
+    -- Connect the vector cosine similarity to the test signals.
+    u_vector_cosine_similarity : accelerator_vector_cosine_similarity
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_cosine_similarity,
@@ -1417,17 +1578,18 @@ begin
         DATA_A_IN => data_a_in_vector_cosine_similarity,
         DATA_B_IN => data_b_in_vector_cosine_similarity,
         DATA_OUT  => data_out_vector_cosine_similarity
-        );
+      );
 
-    vector_cosine_similarity_model : model_vector_cosine_similarity
+    -- Connect the vector cosine similarity model to the test signals.
+    u_vector_cosine_similarity_model : model_vector_cosine_similarity
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_cosine_similarity,
@@ -1443,20 +1605,24 @@ begin
         DATA_A_IN => data_a_in_vector_cosine_similarity,
         DATA_B_IN => data_b_in_vector_cosine_similarity,
         DATA_OUT  => data_out_vector_cosine_similarity_model
-        );
-  end generate accelerator_vector_cosine_similarity_test;
+      );
+
+  end generate gen_accelerator_vector_cosine_similarity_test;
 
   -- VECTOR MULTIPLICATION
-  accelerator_vector_multiplication_test : if (ENABLE_ACCELERATOR_VECTOR_MULTIPLICATION_TEST) generate
-    vector_multiplication : accelerator_vector_multiplication
+
+  gen_accelerator_vector_multiplication_test : if (ENABLE_ACCELERATOR_VECTOR_MULTIPLICATION_TEST) generate
+
+    -- Connect the vector multiplication to the test signals.
+    u_vector_multiplication : accelerator_vector_multiplication
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_multiplication,
@@ -1475,17 +1641,18 @@ begin
         LENGTH_IN => length_in_vector_multiplication,
         DATA_IN   => data_in_vector_multiplication,
         DATA_OUT  => data_out_vector_multiplication
-        );
+      );
 
-    vector_multiplication_model : model_vector_multiplication
+    -- Connect the vector multiplication model to the test signals.
+    u_vector_multiplication_model : model_vector_multiplication
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_multiplication,
@@ -1504,20 +1671,24 @@ begin
         LENGTH_IN => length_in_vector_multiplication,
         DATA_IN   => data_in_vector_multiplication,
         DATA_OUT  => data_out_vector_multiplication_model
-        );
-  end generate accelerator_vector_multiplication_test;
+      );
+
+  end generate gen_accelerator_vector_multiplication_test;
 
   -- VECTOR SUMMATION
-  accelerator_vector_summation_test : if (ENABLE_ACCELERATOR_VECTOR_SUMMATION_TEST) generate
-    vector_summation : accelerator_vector_summation
+
+  gen_accelerator_vector_summation_test : if (ENABLE_ACCELERATOR_VECTOR_SUMMATION_TEST) generate
+
+    -- Connect the vector summation to the test signals.
+    u_vector_summation : accelerator_vector_summation
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_summation,
@@ -1536,17 +1707,18 @@ begin
         LENGTH_IN => length_in_vector_summation,
         DATA_IN   => data_in_vector_summation,
         DATA_OUT  => data_out_vector_summation
-        );
+      );
 
-    vector_summation_model : model_vector_summation
+    -- Connect the vector summation model to the test signals.
+    u_vector_summation_model : model_vector_summation
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_summation,
@@ -1565,20 +1737,24 @@ begin
         LENGTH_IN => length_in_vector_summation,
         DATA_IN   => data_in_vector_summation,
         DATA_OUT  => data_out_vector_summation_model
-        );
-  end generate accelerator_vector_summation_test;
+      );
+
+  end generate gen_accelerator_vector_summation_test;
 
   -- VECTOR MODULE
-  accelerator_vector_module_test : if (ENABLE_ACCELERATOR_VECTOR_MODULE_TEST) generate
-    vector_module : accelerator_vector_module
+
+  gen_accelerator_vector_module_test : if (ENABLE_ACCELERATOR_VECTOR_MODULE_TEST) generate
+
+    -- Connect the vector module to the test signals.
+    u_vector_module : accelerator_vector_module
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_module,
@@ -1594,17 +1770,18 @@ begin
         LENGTH_IN => length_in_vector_module,
         DATA_IN   => data_in_vector_module,
         DATA_OUT  => data_out_vector_module
-        );
+      );
 
-    vector_module_model : model_vector_module
+    -- Connect the vector module model to the test signals.
+    u_vector_module_model : model_vector_module
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_vector_module,
@@ -1620,21 +1797,29 @@ begin
         LENGTH_IN => length_in_vector_module,
         DATA_IN   => data_in_vector_module,
         DATA_OUT  => data_out_vector_module_model
-        );
-  end generate accelerator_vector_module_test;
+      );
 
-  vector_assertion : process (CLK, RST)
+  end generate gen_accelerator_vector_module_test;
+
+  -- Check vector outputs against the reference data.
+  p_vector_assertion : process (clk, rst)
+
+    -- Local indices used to traverse the sample data.
     variable i : integer := 0;
+
   begin
-    if rising_edge(CLK) then
+
+    if rising_edge(clk) then
       if (ready_dot_product = '1' and data_out_enable_dot_product = '1') then
-        assert data_out_dot_product = data_out_dot_product_model
+        -- Compare the dot product result against the reference.
+        a_dot_procuct_calculated : assert data_out_dot_product = data_out_dot_product_model
           report "DOT PROCUCT: CALCULATED = " & to_string(data_out_dot_product) & "; CORRECT = " & to_string(data_out_dot_product_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_dot_product = '1' and not data_out_dot_product = EMPTY) then
-        assert data_out_dot_product = data_out_dot_product_model
+        -- Compare the dot product result against the reference.
+        a_dot_procuct_calculated_case_2 : assert data_out_dot_product = data_out_dot_product_model
           report "DOT PROCUCT: CALCULATED = " & to_string(data_out_dot_product) & "; CORRECT = " & to_string(data_out_dot_product_model)
           severity error;
 
@@ -1642,13 +1827,15 @@ begin
       end if;
 
       if (ready_vector_convolution = '1' and data_out_enable_vector_convolution = '1') then
-        assert data_out_vector_convolution = data_out_vector_convolution_model
+        -- Compare the vector convolution result against the reference.
+        a_vector_convolution_calculated : assert data_out_vector_convolution = data_out_vector_convolution_model
           report "VECTOR CONVOLUTION: CALCULATED = " & to_string(data_out_vector_convolution) & "; CORRECT = " & to_string(data_out_vector_convolution_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_vector_convolution = '1' and not data_out_vector_convolution = EMPTY) then
-        assert data_out_vector_convolution = data_out_vector_convolution_model
+        -- Compare the vector convolution result against the reference.
+        a_vector_convolution_calculated_case_2 : assert data_out_vector_convolution = data_out_vector_convolution_model
           report "VECTOR CONVOLUTION: CALCULATED = " & to_string(data_out_vector_convolution) & "; CORRECT = " & to_string(data_out_vector_convolution_model)
           severity error;
 
@@ -1656,13 +1843,15 @@ begin
       end if;
 
       if (ready_vector_cosine_similarity = '1' and data_out_enable_vector_cosine_similarity = '1') then
-        assert data_out_vector_cosine_similarity = data_out_vector_cosine_similarity_model
+        -- Compare the vector cosine similarity result against the reference.
+        a_vector_cosine_similarity_calculated : assert data_out_vector_cosine_similarity = data_out_vector_cosine_similarity_model
           report "VECTOR COSINE SIMILARITY: CALCULATED = " & to_string(data_out_vector_cosine_similarity) & "; CORRECT = " & to_string(data_out_vector_cosine_similarity_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_vector_cosine_similarity = '1' and not data_out_vector_cosine_similarity = EMPTY) then
-        assert data_out_vector_cosine_similarity = data_out_vector_cosine_similarity_model
+        -- Compare the vector cosine similarity result against the reference.
+        a_vector_cosine_similarity_calculated_case_2 : assert data_out_vector_cosine_similarity = data_out_vector_cosine_similarity_model
           report "VECTOR COSINE SIMILARITY: CALCULATED = " & to_string(data_out_vector_cosine_similarity) & "; CORRECT = " & to_string(data_out_vector_cosine_similarity_model)
           severity error;
 
@@ -1670,13 +1859,15 @@ begin
       end if;
 
       if (ready_vector_multiplication = '1' and data_out_enable_vector_multiplication = '1') then
-        assert data_out_vector_multiplication = data_out_vector_multiplication_model
+        -- Compare the vector multiplication result against the reference.
+        a_vector_multiplication_calculated : assert data_out_vector_multiplication = data_out_vector_multiplication_model
           report "VECTOR MULTIPLICATION: CALCULATED = " & to_string(data_out_vector_multiplication) & "; CORRECT = " & to_string(data_out_vector_multiplication_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_vector_multiplication = '1' and not data_out_vector_multiplication = EMPTY) then
-        assert data_out_vector_multiplication = data_out_vector_multiplication_model
+        -- Compare the vector multiplication result against the reference.
+        a_vector_multiplication_calculated_case_2 : assert data_out_vector_multiplication = data_out_vector_multiplication_model
           report "VECTOR MULTIPLICATION: CALCULATED = " & to_string(data_out_vector_multiplication) & "; CORRECT = " & to_string(data_out_vector_multiplication_model)
           severity error;
 
@@ -1684,13 +1875,15 @@ begin
       end if;
 
       if (ready_vector_summation = '1' and data_out_enable_vector_summation = '1') then
-        assert data_out_vector_summation = data_out_vector_summation_model
+        -- Compare the vector summation result against the reference.
+        a_vector_summation_calculated : assert data_out_vector_summation = data_out_vector_summation_model
           report "VECTOR SUMMATION: CALCULATED = " & to_string(data_out_vector_summation) & "; CORRECT = " & to_string(data_out_vector_summation_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_vector_summation = '1' and not data_out_vector_summation = EMPTY) then
-        assert data_out_vector_summation = data_out_vector_summation_model
+        -- Compare the vector summation result against the reference.
+        a_vector_summation_calculated_case_2 : assert data_out_vector_summation = data_out_vector_summation_model
           report "VECTOR SUMMATION: CALCULATED = " & to_string(data_out_vector_summation) & "; CORRECT = " & to_string(data_out_vector_summation_model)
           severity error;
 
@@ -1698,32 +1891,38 @@ begin
       end if;
 
       if (ready_vector_module = '1' and data_out_enable_vector_module = '1') then
-        assert data_out_vector_module = data_out_vector_module_model
+        -- Compare the vector module result against the reference.
+        a_vector_module_calculated : assert data_out_vector_module = data_out_vector_module_model
           report "VECTOR MODULE: CALCULATED = " & to_string(data_out_vector_module) & "; CORRECT = " & to_string(data_out_vector_module_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_vector_module = '1' and not data_out_vector_module = EMPTY) then
-        assert data_out_vector_module = data_out_vector_module_model
+        -- Compare the vector module result against the reference.
+        a_vector_module_calculated_case_2 : assert data_out_vector_module = data_out_vector_module_model
           report "VECTOR MODULE: CALCULATED = " & to_string(data_out_vector_module) & "; CORRECT = " & to_string(data_out_vector_module_model)
           severity error;
 
         i := i + 1;
       end if;
     end if;
-  end process vector_assertion;
+
+  end process p_vector_assertion;
 
   -- MATRIX CONVOLUTION
-  accelerator_matrix_convolution_test : if (ENABLE_ACCELERATOR_MATRIX_CONVOLUTION_TEST) generate
-    matrix_convolution : accelerator_matrix_convolution
+
+  gen_accelerator_matrix_convolution_test : if (ENABLE_ACCELERATOR_MATRIX_CONVOLUTION_TEST) generate
+
+    -- Connect the matrix convolution to the test signals.
+    u_matrix_convolution : accelerator_matrix_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_convolution,
@@ -1748,17 +1947,18 @@ begin
         DATA_A_IN   => data_a_in_matrix_convolution,
         DATA_B_IN   => data_b_in_matrix_convolution,
         DATA_OUT    => data_out_matrix_convolution
-        );
+      );
 
-    matrix_convolution_model : model_matrix_convolution
+    -- Connect the matrix convolution model to the test signals.
+    u_matrix_convolution_model : model_matrix_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_convolution,
@@ -1783,20 +1983,24 @@ begin
         DATA_A_IN   => data_a_in_matrix_convolution,
         DATA_B_IN   => data_b_in_matrix_convolution,
         DATA_OUT    => data_out_matrix_convolution_model
-        );
-  end generate accelerator_matrix_convolution_test;
+      );
+
+  end generate gen_accelerator_matrix_convolution_test;
 
   -- MATRIX VECTOR CONVOLUTION
-  accelerator_matrix_vector_convolution_test : if (ENABLE_ACCELERATOR_MATRIX_VECTOR_CONVOLUTION_TEST) generate
-    matrix_vector_convolution : accelerator_matrix_vector_convolution
+
+  gen_accelerator_matrix_vector_convolution_test : if (ENABLE_ACCELERATOR_MATRIX_VECTOR_CONVOLUTION_TEST) generate
+
+    -- Connect the matrix vector convolution to the test signals.
+    u_matrix_vector_convolution : accelerator_matrix_vector_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_vector_convolution,
@@ -1818,20 +2022,24 @@ begin
         DATA_A_IN   => data_a_in_matrix_vector_convolution,
         DATA_B_IN   => data_b_in_matrix_vector_convolution,
         DATA_OUT    => data_out_matrix_vector_convolution
-        );
-  end generate accelerator_matrix_vector_convolution_test;
+      );
+
+  end generate gen_accelerator_matrix_vector_convolution_test;
 
   -- MATRIX INVERSE
-  accelerator_matrix_inverse_test : if (ENABLE_ACCELERATOR_MATRIX_INVERSE_TEST) generate
-    matrix_inverse : accelerator_matrix_inverse
+
+  gen_accelerator_matrix_inverse_test : if (ENABLE_ACCELERATOR_MATRIX_INVERSE_TEST) generate
+
+    -- Connect the matrix inverse to the test signals.
+    u_matrix_inverse : accelerator_matrix_inverse
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_inverse,
@@ -1851,17 +2059,18 @@ begin
         SIZE_J_IN => size_j_in_matrix_inverse,
         DATA_IN   => data_in_matrix_inverse,
         DATA_OUT  => data_out_matrix_inverse
-        );
+      );
 
-    matrix_inverse_model : model_matrix_inverse
+    -- Connect the matrix inverse model to the test signals.
+    u_matrix_inverse_model : model_matrix_inverse
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_inverse,
@@ -1881,20 +2090,24 @@ begin
         SIZE_J_IN => size_j_in_matrix_inverse,
         DATA_IN   => data_in_matrix_inverse,
         DATA_OUT  => data_out_matrix_inverse_model
-        );
-  end generate accelerator_matrix_inverse_test;
+      );
+
+  end generate gen_accelerator_matrix_inverse_test;
 
   -- MATRIX MULTIPLICATION
-  accelerator_matrix_multiplication_test : if (ENABLE_ACCELERATOR_MATRIX_MULTIPLICATION_TEST) generate
-    matrix_multiplication : accelerator_matrix_multiplication
+
+  gen_accelerator_matrix_multiplication_test : if (ENABLE_ACCELERATOR_MATRIX_MULTIPLICATION_TEST) generate
+
+    -- Connect the matrix multiplication to the test signals.
+    u_matrix_multiplication : accelerator_matrix_multiplication
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_multiplication,
@@ -1917,17 +2130,18 @@ begin
         LENGTH_IN => length_in_matrix_multiplication,
         DATA_IN   => data_in_matrix_multiplication,
         DATA_OUT  => data_out_matrix_multiplication
-        );
+      );
 
-    matrix_multiplication_model : model_matrix_multiplication
+    -- Connect the matrix multiplication model to the test signals.
+    u_matrix_multiplication_model : model_matrix_multiplication
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_multiplication,
@@ -1950,20 +2164,24 @@ begin
         LENGTH_IN => length_in_matrix_multiplication,
         DATA_IN   => data_in_matrix_multiplication,
         DATA_OUT  => data_out_matrix_multiplication_model
-        );
-  end generate accelerator_matrix_multiplication_test;
+      );
+
+  end generate gen_accelerator_matrix_multiplication_test;
 
   -- MATRIX PRODUCT
-  accelerator_matrix_product_test : if (ENABLE_ACCELERATOR_MATRIX_PRODUCT_TEST) generate
-    matrix_product : accelerator_matrix_product
+
+  gen_accelerator_matrix_product_test : if (ENABLE_ACCELERATOR_MATRIX_PRODUCT_TEST) generate
+
+    -- Connect the matrix product to the test signals.
+    u_matrix_product : accelerator_matrix_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_product,
@@ -1988,17 +2206,18 @@ begin
         DATA_A_IN   => data_a_in_matrix_product,
         DATA_B_IN   => data_b_in_matrix_product,
         DATA_OUT    => data_out_matrix_product
-        );
+      );
 
-    matrix_product_model : model_matrix_product
+    -- Connect the matrix product model to the test signals.
+    u_matrix_product_model : model_matrix_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_product,
@@ -2023,20 +2242,24 @@ begin
         DATA_A_IN   => data_a_in_matrix_product,
         DATA_B_IN   => data_b_in_matrix_product,
         DATA_OUT    => data_out_matrix_product_model
-        );
-  end generate accelerator_matrix_product_test;
+      );
+
+  end generate gen_accelerator_matrix_product_test;
 
   -- MATRIX VECTOR PRODUCT
-  accelerator_matrix_vector_product_test : if (ENABLE_ACCELERATOR_MATRIX_VECTOR_PRODUCT_TEST) generate
-    matrix_vector_product : accelerator_matrix_vector_product
+
+  gen_accelerator_matrix_vector_product_test : if (ENABLE_ACCELERATOR_MATRIX_VECTOR_PRODUCT_TEST) generate
+
+    -- Connect the matrix vector product to the test signals.
+    u_matrix_vector_product : accelerator_matrix_vector_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_vector_product,
@@ -2058,20 +2281,24 @@ begin
         DATA_A_IN   => data_a_in_matrix_vector_product,
         DATA_B_IN   => data_b_in_matrix_vector_product,
         DATA_OUT    => data_out_matrix_vector_product
-        );
-  end generate accelerator_matrix_vector_product_test;
+      );
+
+  end generate gen_accelerator_matrix_vector_product_test;
 
   -- MATRIX SUMMATION
-  accelerator_matrix_summation_test : if (ENABLE_ACCELERATOR_MATRIX_SUMMATION_TEST) generate
-    matrix_summation : accelerator_matrix_summation
+
+  gen_accelerator_matrix_summation_test : if (ENABLE_ACCELERATOR_MATRIX_SUMMATION_TEST) generate
+
+    -- Connect the matrix summation to the test signals.
+    u_matrix_summation : accelerator_matrix_summation
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_summation,
@@ -2094,17 +2321,18 @@ begin
         LENGTH_IN => length_in_matrix_summation,
         DATA_IN   => data_in_matrix_summation,
         DATA_OUT  => data_out_matrix_summation
-        );
+      );
 
-    matrix_summation_model : model_matrix_summation
+    -- Connect the matrix summation model to the test signals.
+    u_matrix_summation_model : model_matrix_summation
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_summation,
@@ -2127,20 +2355,24 @@ begin
         LENGTH_IN => length_in_matrix_summation,
         DATA_IN   => data_in_matrix_summation,
         DATA_OUT  => data_out_matrix_summation_model
-        );
-  end generate accelerator_matrix_summation_test;
+      );
+
+  end generate gen_accelerator_matrix_summation_test;
 
   -- MATRIX TRANSPOSE
-  accelerator_matrix_transpose_test : if (ENABLE_ACCELERATOR_MATRIX_TRANSPOSE_TEST) generate
-    matrix_transpose : accelerator_matrix_transpose
+
+  gen_accelerator_matrix_transpose_test : if (ENABLE_ACCELERATOR_MATRIX_TRANSPOSE_TEST) generate
+
+    -- Connect the matrix transpose to the test signals.
+    u_matrix_transpose : accelerator_matrix_transpose
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_transpose,
@@ -2160,17 +2392,18 @@ begin
         SIZE_J_IN => size_j_in_matrix_transpose,
         DATA_IN   => data_in_matrix_transpose,
         DATA_OUT  => data_out_matrix_transpose
-        );
+      );
 
-    matrix_transpose_model : model_matrix_transpose
+    -- Connect the matrix transpose model to the test signals.
+    u_matrix_transpose_model : model_matrix_transpose
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_matrix_transpose,
@@ -2190,30 +2423,39 @@ begin
         SIZE_J_IN => size_j_in_matrix_transpose,
         DATA_IN   => data_in_matrix_transpose,
         DATA_OUT  => data_out_matrix_transpose_model
-        );
-  end generate accelerator_matrix_transpose_test;
+      );
 
-  matrix_assertion : process (CLK, RST)
+  end generate gen_accelerator_matrix_transpose_test;
+
+  -- Check matrix outputs against the reference data.
+  p_matrix_assertion : process (clk, rst)
+
+    -- Local indices used to traverse the sample data.
     variable i : integer := 0;
     variable j : integer := 0;
+
   begin
-    if rising_edge(CLK) then
+
+    if rising_edge(clk) then
       if (ready_matrix_convolution = '1' and data_out_i_enable_matrix_convolution = '1' and data_out_j_enable_matrix_convolution = '1') then
-        assert data_out_matrix_convolution = data_out_matrix_convolution_model
+        -- Compare the matrix convolution result against the reference.
+        a_matrix_convolution_calculated : assert data_out_matrix_convolution = data_out_matrix_convolution_model
           report "MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_matrix_convolution) & "; CORRECT = " & to_string(data_out_matrix_convolution_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_convolution = '1' and data_out_j_enable_matrix_convolution = '1' and not data_out_matrix_convolution = EMPTY) then
-        assert data_out_matrix_convolution = data_out_matrix_convolution_model
+        -- Compare the matrix convolution result against the reference.
+        a_matrix_convolution_calculated_case_2 : assert data_out_matrix_convolution = data_out_matrix_convolution_model
           report "MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_matrix_convolution) & "; CORRECT = " & to_string(data_out_matrix_convolution_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_matrix_convolution = '1' and not data_out_matrix_convolution = EMPTY) then
-        assert data_out_matrix_convolution = data_out_matrix_convolution_model
+        -- Compare the matrix convolution result against the reference.
+        a_matrix_convolution_calculated_case_3 : assert data_out_matrix_convolution = data_out_matrix_convolution_model
           report "MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_matrix_convolution) & "; CORRECT = " & to_string(data_out_matrix_convolution_model)
           severity error;
 
@@ -2221,13 +2463,15 @@ begin
       end if;
 
       if (ready_matrix_vector_convolution = '1' and data_out_enable_matrix_vector_convolution = '1') then
-        assert data_out_matrix_vector_convolution = data_out_matrix_vector_convolution_model
+        -- Compare the matrix vector convolution result against the reference.
+        a_matrix_vector_convolution_calculated : assert data_out_matrix_vector_convolution = data_out_matrix_vector_convolution_model
           report "MATRIX VECTOR CONVOLUTION: CALCULATED = " & to_string(data_out_matrix_vector_convolution) & "; CORRECT = " & to_string(data_out_matrix_vector_convolution_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_matrix_vector_convolution = '1' and not data_out_matrix_vector_convolution = EMPTY) then
-        assert data_out_matrix_vector_convolution = data_out_matrix_vector_convolution_model
+        -- Compare the matrix vector convolution result against the reference.
+        a_matrix_vector_convolution_calculated_case_2 : assert data_out_matrix_vector_convolution = data_out_matrix_vector_convolution_model
           report "MATRIX VECTOR CONVOLUTION: CALCULATED = " & to_string(data_out_matrix_vector_convolution) & "; CORRECT = " & to_string(data_out_matrix_vector_convolution_model)
           severity error;
 
@@ -2235,21 +2479,24 @@ begin
       end if;
 
       if (ready_matrix_inverse = '1' and data_out_i_enable_matrix_inverse = '1' and data_out_j_enable_matrix_inverse = '1') then
-        assert data_out_matrix_inverse = data_out_matrix_inverse_model
+        -- Compare the matrix inverse result against the reference.
+        a_matrix_inverse_calculated : assert data_out_matrix_inverse = data_out_matrix_inverse_model
           report "MATRIX INVERSE: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_inverse = '1' and data_out_j_enable_matrix_inverse = '1' and not data_out_matrix_inverse = EMPTY) then
-        assert data_out_matrix_inverse = data_out_matrix_inverse_model
+        -- Compare the matrix inverse result against the reference.
+        a_matrix_inverse_calculated_case_2 : assert data_out_matrix_inverse = data_out_matrix_inverse_model
           report "MATRIX INVERSE: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_matrix_inverse = '1' and not data_out_matrix_inverse = EMPTY) then
-        assert data_out_matrix_inverse = data_out_matrix_inverse_model
+        -- Compare the matrix inverse result against the reference.
+        a_matrix_inverse_calculated_case_3 : assert data_out_matrix_inverse = data_out_matrix_inverse_model
           report "MATRIX INVERSE: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
@@ -2257,21 +2504,24 @@ begin
       end if;
 
       if (ready_matrix_multiplication = '1' and data_out_i_enable_matrix_multiplication = '1' and data_out_j_enable_matrix_multiplication = '1') then
-        assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
+        -- Compare the matrix multiplication result against the reference.
+        a_matrix_multiplication_calculated : assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
           report "MATRIX MULTIPLICATION: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_multiplication = '1' and data_out_j_enable_matrix_multiplication = '1' and not data_out_matrix_multiplication = EMPTY) then
-        assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
+        -- Compare the matrix multiplication result against the reference.
+        a_matrix_multiplication_calculated_case_2 : assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
           report "MATRIX MULTIPLICATION: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_matrix_multiplication = '1' and not data_out_matrix_multiplication = EMPTY) then
-        assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
+        -- Compare the matrix multiplication result against the reference.
+        a_matrix_multiplication_calculated_case_3 : assert data_out_matrix_multiplication = data_out_matrix_multiplication_model
           report "MATRIX MULTIPLICATION: CALCULATED = " & to_string(data_out_matrix_multiplication) & "; CORRECT = " & to_string(data_out_matrix_multiplication_model)
           severity error;
 
@@ -2279,18 +2529,21 @@ begin
       end if;
 
       if (ready_matrix_product = '1' and data_out_i_enable_matrix_product = '1' and data_out_j_enable_matrix_product = '1') then
-        assert data_out_matrix_product = data_out_matrix_product_model
+        -- Compare the matrix product result against the reference.
+        a_matrix_product_calculated : assert data_out_matrix_product = data_out_matrix_product_model
           report "MATRIX PRODUCT: CALCULATED = " & to_string(data_out_matrix_product) & "; CORRECT = " & to_string(data_out_matrix_product_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_product = '1' and data_out_j_enable_matrix_product = '1' and not data_out_matrix_product = EMPTY) then
-        assert data_out_matrix_product = data_out_matrix_product_model
+        -- Compare the matrix product result against the reference.
+        a_matrix_product_calculated_case_2 : assert data_out_matrix_product = data_out_matrix_product_model
           report "MATRIX PRODUCT: CALCULATED = " & to_string(data_out_matrix_product) & "; CORRECT = " & to_string(data_out_matrix_product_model)
           severity error;
       elsif (data_out_j_enable_matrix_product = '1' and not data_out_matrix_product = EMPTY) then
-        assert data_out_matrix_product = data_out_matrix_product_model
+        -- Compare the matrix product result against the reference.
+        a_matrix_product_calculated_case_3 : assert data_out_matrix_product = data_out_matrix_product_model
           report "MATRIX PRODUCT: CALCULATED = " & to_string(data_out_matrix_product) & "; CORRECT = " & to_string(data_out_matrix_product_model)
           severity error;
 
@@ -2299,13 +2552,15 @@ begin
       end if;
 
       if (ready_matrix_vector_product = '1' and data_out_enable_matrix_vector_product = '1') then
-        assert data_out_matrix_vector_product = data_out_matrix_vector_product_model
+        -- Compare the matrix vector product result against the reference.
+        a_matrix_vector_product_calculated : assert data_out_matrix_vector_product = data_out_matrix_vector_product_model
           report "MATRIX VECTOR PRODUCT: CALCULATED = " & to_string(data_out_matrix_vector_product) & "; CORRECT = " & to_string(data_out_matrix_vector_product_model)
           severity error;
 
         i := 0;
       elsif (data_out_enable_matrix_vector_product = '1' and not data_out_matrix_vector_product = EMPTY) then
-        assert data_out_matrix_vector_product = data_out_matrix_vector_product_model
+        -- Compare the matrix vector product result against the reference.
+        a_matrix_vector_product_calculated_case_2 : assert data_out_matrix_vector_product = data_out_matrix_vector_product_model
           report "MATRIX VECTOR PRODUCT: CALCULATED = " & to_string(data_out_matrix_vector_product) & "; CORRECT = " & to_string(data_out_matrix_vector_product_model)
           severity error;
 
@@ -2313,21 +2568,24 @@ begin
       end if;
 
       if (ready_matrix_summation = '1' and data_out_i_enable_matrix_summation = '1' and data_out_j_enable_matrix_summation = '1') then
-        assert data_out_matrix_summation = data_out_matrix_summation_model
+        -- Compare the matrix summation result against the reference.
+        a_matrix_summation_calculated : assert data_out_matrix_summation = data_out_matrix_summation_model
           report "MATRIX SUMMATION: CALCULATED = " & to_string(data_out_matrix_summation) & "; CORRECT = " & to_string(data_out_matrix_summation_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_summation = '1' and data_out_j_enable_matrix_summation = '1' and not data_out_matrix_summation = EMPTY) then
-        assert data_out_matrix_summation = data_out_matrix_summation_model
+        -- Compare the matrix summation result against the reference.
+        a_matrix_summation_calculated_case_2 : assert data_out_matrix_summation = data_out_matrix_summation_model
           report "MATRIX SUMMATION: CALCULATED = " & to_string(data_out_matrix_summation) & "; CORRECT = " & to_string(data_out_matrix_summation_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_matrix_summation = '1' and not data_out_matrix_summation = EMPTY) then
-        assert data_out_matrix_summation = data_out_matrix_summation_model
+        -- Compare the matrix summation result against the reference.
+        a_matrix_summation_calculated_case_3 : assert data_out_matrix_summation = data_out_matrix_summation_model
           report "MATRIX SUMMATION: CALCULATED = " & to_string(data_out_matrix_summation) & "; CORRECT = " & to_string(data_out_matrix_summation_model)
           severity error;
 
@@ -2335,40 +2593,47 @@ begin
       end if;
 
       if (ready_matrix_transpose = '1' and data_out_i_enable_matrix_transpose = '1' and data_out_j_enable_matrix_transpose = '1') then
-        assert data_out_matrix_transpose = data_out_matrix_transpose_model
+        -- Compare the matrix transpose result against the reference.
+        a_matrix_transpose_calculated : assert data_out_matrix_transpose = data_out_matrix_transpose_model
           report "MATRIX TRANSPOSE: CALCULATED = " & to_string(data_out_matrix_transpose) & "; CORRECT = " & to_string(data_out_matrix_transpose_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_matrix_transpose = '1' and data_out_j_enable_matrix_transpose = '1' and not data_out_matrix_transpose = EMPTY) then
-        assert data_out_matrix_transpose = data_out_matrix_transpose_model
+        -- Compare the matrix transpose result against the reference.
+        a_matrix_transpose_calculated_case_2 : assert data_out_matrix_transpose = data_out_matrix_transpose_model
           report "MATRIX TRANSPOSE: CALCULATED = " & to_string(data_out_matrix_transpose) & "; CORRECT = " & to_string(data_out_matrix_transpose_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_matrix_transpose = '1' and not data_out_matrix_transpose = EMPTY) then
-        assert data_out_matrix_transpose = data_out_matrix_transpose_model
+        -- Compare the matrix transpose result against the reference.
+        a_matrix_transpose_calculated_case_3 : assert data_out_matrix_transpose = data_out_matrix_transpose_model
           report "MATRIX TRANSPOSE: CALCULATED = " & to_string(data_out_matrix_transpose) & "; CORRECT = " & to_string(data_out_matrix_transpose_model)
           severity error;
 
         j := j + 1;
       end if;
     end if;
-  end process matrix_assertion;
+
+  end process p_matrix_assertion;
 
   -- TENSOR CONVOLUTION
-  accelerator_tensor_convolution_test : if (ENABLE_ACCELERATOR_TENSOR_CONVOLUTION_TEST) generate
-    tensor_convolution : accelerator_tensor_convolution
+
+  gen_accelerator_tensor_convolution_test : if (ENABLE_ACCELERATOR_TENSOR_CONVOLUTION_TEST) generate
+
+    -- Connect the tensor convolution to the test signals.
+    u_tensor_convolution : accelerator_tensor_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_convolution,
@@ -2399,17 +2664,18 @@ begin
         DATA_A_IN   => data_a_in_tensor_convolution,
         DATA_B_IN   => data_b_in_tensor_convolution,
         DATA_OUT    => data_out_tensor_convolution
-        );
+      );
 
-    tensor_convolution_model : model_tensor_convolution
+    -- Connect the tensor convolution model to the test signals.
+    u_tensor_convolution_model : model_tensor_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_convolution,
@@ -2440,20 +2706,24 @@ begin
         DATA_A_IN   => data_a_in_tensor_convolution,
         DATA_B_IN   => data_b_in_tensor_convolution,
         DATA_OUT    => data_out_tensor_convolution_model
-        );
-  end generate accelerator_tensor_convolution_test;
+      );
+
+  end generate gen_accelerator_tensor_convolution_test;
 
   -- TENSOR MATRIX CONVOLUTION
-  accelerator_tensor_matrix_convolution_test : if (ENABLE_ACCELERATOR_TENSOR_MATRIX_CONVOLUTION_TEST) generate
-    tensor_matrix_convolution : accelerator_tensor_matrix_convolution
+
+  gen_accelerator_tensor_matrix_convolution_test : if (ENABLE_ACCELERATOR_TENSOR_MATRIX_CONVOLUTION_TEST) generate
+
+    -- Connect the tensor matrix convolution to the test signals.
+    u_tensor_matrix_convolution : accelerator_tensor_matrix_convolution
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_matrix_convolution,
@@ -2481,20 +2751,24 @@ begin
         DATA_A_IN   => data_a_in_tensor_matrix_convolution,
         DATA_B_IN   => data_b_in_tensor_matrix_convolution,
         DATA_OUT    => data_out_tensor_matrix_convolution
-        );
-  end generate accelerator_tensor_matrix_convolution_test;
+      );
+
+  end generate gen_accelerator_tensor_matrix_convolution_test;
 
   -- TENSOR INVERSE
-  accelerator_tensor_inverse_test : if (ENABLE_ACCELERATOR_TENSOR_INVERSE_TEST) generate
-    tensor_inverse : accelerator_tensor_inverse
+
+  gen_accelerator_tensor_inverse_test : if (ENABLE_ACCELERATOR_TENSOR_INVERSE_TEST) generate
+
+    -- Connect the tensor inverse to the test signals.
+    u_tensor_inverse : accelerator_tensor_inverse
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_inverse,
@@ -2518,17 +2792,18 @@ begin
         SIZE_K_IN => size_k_in_tensor_inverse,
         DATA_IN   => data_in_tensor_inverse,
         DATA_OUT  => data_out_tensor_inverse
-        );
+      );
 
-    tensor_inverse_model : model_tensor_inverse
+    -- Connect the tensor inverse model to the test signals.
+    u_tensor_inverse_model : model_tensor_inverse
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_inverse,
@@ -2552,20 +2827,24 @@ begin
         SIZE_K_IN => size_k_in_tensor_inverse,
         DATA_IN   => data_in_tensor_inverse,
         DATA_OUT  => data_out_tensor_inverse_model
-        );
-  end generate accelerator_tensor_inverse_test;
+      );
+
+  end generate gen_accelerator_tensor_inverse_test;
 
   -- TENSOR PRODUCT
-  accelerator_tensor_product_test : if (ENABLE_ACCELERATOR_TENSOR_PRODUCT_TEST) generate
-    tensor_product : accelerator_tensor_product
+
+  gen_accelerator_tensor_product_test : if (ENABLE_ACCELERATOR_TENSOR_PRODUCT_TEST) generate
+
+    -- Connect the tensor product to the test signals.
+    u_tensor_product : accelerator_tensor_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_product,
@@ -2596,17 +2875,18 @@ begin
         DATA_A_IN   => data_a_in_tensor_product,
         DATA_B_IN   => data_b_in_tensor_product,
         DATA_OUT    => data_out_tensor_product
-        );
+      );
 
-    tensor_product_model : model_tensor_product
+    -- Connect the tensor product model to the test signals.
+    u_tensor_product_model : model_tensor_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_product,
@@ -2637,20 +2917,24 @@ begin
         DATA_A_IN   => data_a_in_tensor_product,
         DATA_B_IN   => data_b_in_tensor_product,
         DATA_OUT    => data_out_tensor_product_model
-        );
-  end generate accelerator_tensor_product_test;
+      );
+
+  end generate gen_accelerator_tensor_product_test;
 
   -- TENSOR MATRIX PRODUCT
-  accelerator_tensor_matrix_product_test : if (ENABLE_ACCELERATOR_TENSOR_MATRIX_PRODUCT_TEST) generate
-    tensor_matrix_product : accelerator_tensor_matrix_product
+
+  gen_accelerator_tensor_matrix_product_test : if (ENABLE_ACCELERATOR_TENSOR_MATRIX_PRODUCT_TEST) generate
+
+    -- Connect the tensor matrix product to the test signals.
+    u_tensor_matrix_product : accelerator_tensor_matrix_product
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_matrix_product,
@@ -2678,20 +2962,24 @@ begin
         DATA_A_IN   => data_a_in_tensor_matrix_product,
         DATA_B_IN   => data_b_in_tensor_matrix_product,
         DATA_OUT    => data_out_tensor_matrix_product
-        );
-  end generate accelerator_tensor_matrix_product_test;
+      );
+
+  end generate gen_accelerator_tensor_matrix_product_test;
 
   -- TENSOR TRANSPOSE
-  accelerator_tensor_transpose_test : if (ENABLE_ACCELERATOR_TENSOR_TRANSPOSE_TEST) generate
-    tensor_transpose : accelerator_tensor_transpose
+
+  gen_accelerator_tensor_transpose_test : if (ENABLE_ACCELERATOR_TENSOR_TRANSPOSE_TEST) generate
+
+    -- Connect the tensor transpose to the test signals.
+    u_tensor_transpose : accelerator_tensor_transpose
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_transpose,
@@ -2715,17 +3003,18 @@ begin
         SIZE_K_IN => size_k_in_tensor_transpose,
         DATA_IN   => data_in_tensor_transpose,
         DATA_OUT  => data_out_tensor_transpose
-        );
+      );
 
-    tensor_transpose_model : model_tensor_transpose
+    -- Connect the tensor transpose model to the test signals.
+    u_tensor_transpose_model : model_tensor_transpose
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_tensor_transpose,
@@ -2749,17 +3038,24 @@ begin
         SIZE_K_IN => size_k_in_tensor_transpose,
         DATA_IN   => data_in_tensor_transpose,
         DATA_OUT  => data_out_tensor_transpose_model
-        );
-  end generate accelerator_tensor_transpose_test;
+      );
 
-  tensor_assertion : process (CLK, RST)
+  end generate gen_accelerator_tensor_transpose_test;
+
+  -- Check tensor outputs against the reference data.
+  p_tensor_assertion : process (clk, rst)
+
+    -- Local indices used to traverse the sample data.
     variable i : integer := 0;
     variable j : integer := 0;
     variable k : integer := 0;
+
   begin
-    if rising_edge(CLK) then
+
+    if rising_edge(clk) then
       if (ready_tensor_convolution = '1' and data_out_i_enable_tensor_convolution = '1' and data_out_j_enable_tensor_convolution = '1' and data_out_k_enable_tensor_convolution = '1') then
-        assert data_out_tensor_convolution = data_out_tensor_convolution_model
+        -- Compare the tensor convolution result against the reference.
+        a_tensor_convolution_calculated : assert data_out_tensor_convolution = data_out_tensor_convolution_model
           report "TENSOR CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_convolution) & "; CORRECT = " & to_string(data_out_tensor_convolution_model)
           severity error;
 
@@ -2767,7 +3063,8 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_i_enable_tensor_convolution = '1' and data_out_j_enable_tensor_convolution = '1' and data_out_k_enable_tensor_convolution = '1' and not data_out_tensor_convolution = EMPTY) then
-        assert data_out_tensor_convolution = data_out_tensor_convolution_model
+        -- Compare the tensor convolution result against the reference.
+        a_tensor_convolution_calculated_case_2 : assert data_out_tensor_convolution = data_out_tensor_convolution_model
           report "TENSOR CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_convolution) & "; CORRECT = " & to_string(data_out_tensor_convolution_model)
           severity error;
 
@@ -2775,14 +3072,16 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_j_enable_tensor_convolution = '1' and data_out_k_enable_tensor_convolution = '1' and not data_out_tensor_convolution = EMPTY) then
-        assert data_out_tensor_convolution = data_out_tensor_convolution_model
+        -- Compare the tensor convolution result against the reference.
+        a_tensor_convolution_calculated_case_3 : assert data_out_tensor_convolution = data_out_tensor_convolution_model
           report "TENSOR CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_convolution) & "; CORRECT = " & to_string(data_out_tensor_convolution_model)
           severity error;
 
         j := j + 1;
         k := 0;
       elsif (data_out_k_enable_tensor_convolution = '1' and not data_out_tensor_convolution = EMPTY) then
-        assert data_out_tensor_convolution = data_out_tensor_convolution_model
+        -- Compare the tensor convolution result against the reference.
+        a_tensor_convolution_calculated_case_4 : assert data_out_tensor_convolution = data_out_tensor_convolution_model
           report "TENSOR CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_convolution) & "; CORRECT = " & to_string(data_out_tensor_convolution_model)
           severity error;
 
@@ -2790,21 +3089,24 @@ begin
       end if;
 
       if (ready_tensor_matrix_convolution = '1' and data_out_i_enable_tensor_matrix_convolution = '1' and data_out_j_enable_tensor_matrix_convolution = '1') then
-        assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
+        -- Compare the tensor matrix convolution result against the reference.
+        a_tensor_matrix_convolution_calculated : assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
           report "TENSOR MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_matrix_convolution) & "; CORRECT = " & to_string(data_out_tensor_matrix_convolution_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_tensor_matrix_convolution = '1' and data_out_j_enable_tensor_matrix_convolution = '1' and not data_out_tensor_matrix_convolution = EMPTY) then
-        assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
+        -- Compare the tensor matrix convolution result against the reference.
+        a_tensor_matrix_convolution_calculated_case_2 : assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
           report "TENSOR MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_matrix_convolution) & "; CORRECT = " & to_string(data_out_tensor_matrix_convolution_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_tensor_matrix_convolution = '1' and not data_out_tensor_matrix_convolution = EMPTY) then
-        assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
+        -- Compare the tensor matrix convolution result against the reference.
+        a_tensor_matrix_convolution_calculated_case_3 : assert data_out_tensor_matrix_convolution = data_out_tensor_matrix_convolution_model
           report "TENSOR MATRIX CONVOLUTION: CALCULATED = " & to_string(data_out_tensor_matrix_convolution) & "; CORRECT = " & to_string(data_out_tensor_matrix_convolution_model)
           severity error;
 
@@ -2812,7 +3114,8 @@ begin
       end if;
 
       if (ready_tensor_inverse = '1' and data_out_i_enable_tensor_inverse = '1' and data_out_j_enable_tensor_inverse = '1' and data_out_k_enable_tensor_inverse = '1') then
-        assert data_out_tensor_inverse = data_out_tensor_inverse_model
+        -- Compare the tensor inverse result against the reference.
+        a_tensor_inverse_calculated : assert data_out_tensor_inverse = data_out_tensor_inverse_model
           report "TENSOR INVERSE: CALCULATED = " & to_string(data_out_tensor_inverse) & "; CORRECT = " & to_string(data_out_tensor_inverse_model)
           severity error;
 
@@ -2820,7 +3123,8 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_i_enable_tensor_inverse = '1' and data_out_j_enable_tensor_inverse = '1' and data_out_k_enable_tensor_inverse = '1' and not data_out_tensor_inverse = EMPTY) then
-        assert data_out_tensor_inverse = data_out_tensor_inverse_model
+        -- Compare the tensor inverse result against the reference.
+        a_tensor_inverse_calculated_case_2 : assert data_out_tensor_inverse = data_out_tensor_inverse_model
           report "TENSOR INVERSE: CALCULATED = " & to_string(data_out_tensor_inverse) & "; CORRECT = " & to_string(data_out_tensor_inverse_model)
           severity error;
 
@@ -2828,14 +3132,16 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_j_enable_tensor_inverse = '1' and data_out_k_enable_tensor_inverse = '1' and not data_out_tensor_inverse = EMPTY) then
-        assert data_out_tensor_inverse = data_out_tensor_inverse_model
+        -- Compare the tensor inverse result against the reference.
+        a_tensor_inverse_calculated_case_3 : assert data_out_tensor_inverse = data_out_tensor_inverse_model
           report "TENSOR INVERSE: CALCULATED = " & to_string(data_out_tensor_inverse) & "; CORRECT = " & to_string(data_out_tensor_inverse_model)
           severity error;
 
         j := j + 1;
         k := 0;
       elsif (data_out_k_enable_tensor_inverse = '1' and not data_out_tensor_inverse = EMPTY) then
-        assert data_out_tensor_inverse = data_out_tensor_inverse_model
+        -- Compare the tensor inverse result against the reference.
+        a_tensor_inverse_calculated_case_4 : assert data_out_tensor_inverse = data_out_tensor_inverse_model
           report "TENSOR INVERSE: CALCULATED = " & to_string(data_out_tensor_inverse) & "; CORRECT = " & to_string(data_out_tensor_inverse_model)
           severity error;
 
@@ -2843,7 +3149,8 @@ begin
       end if;
 
       if (ready_tensor_product = '1' and data_out_i_enable_tensor_product = '1' and data_out_j_enable_tensor_product = '1' and data_out_k_enable_tensor_product = '1') then
-        assert data_out_tensor_product = data_out_tensor_product_model
+        -- Compare the tensor product result against the reference.
+        a_tensor_product_calculated : assert data_out_tensor_product = data_out_tensor_product_model
           report "TENSOR PRODUCT: CALCULATED = " & to_string(data_out_tensor_product) & "; CORRECT = " & to_string(data_out_tensor_product_model)
           severity error;
 
@@ -2851,7 +3158,8 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_i_enable_tensor_product = '1' and data_out_j_enable_tensor_product = '1' and data_out_k_enable_tensor_product = '1' and not data_out_tensor_product = EMPTY) then
-        assert data_out_tensor_product = data_out_tensor_product_model
+        -- Compare the tensor product result against the reference.
+        a_tensor_product_calculated_case_2 : assert data_out_tensor_product = data_out_tensor_product_model
           report "TENSOR PRODUCT: CALCULATED = " & to_string(data_out_tensor_product) & "; CORRECT = " & to_string(data_out_tensor_product_model)
           severity error;
 
@@ -2859,14 +3167,16 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_j_enable_tensor_product = '1' and data_out_k_enable_tensor_product = '1' and not data_out_tensor_product = EMPTY) then
-        assert data_out_tensor_product = data_out_tensor_product_model
+        -- Compare the tensor product result against the reference.
+        a_tensor_product_calculated_case_3 : assert data_out_tensor_product = data_out_tensor_product_model
           report "TENSOR PRODUCT: CALCULATED = " & to_string(data_out_tensor_product) & "; CORRECT = " & to_string(data_out_tensor_product_model)
           severity error;
 
         j := j + 1;
         k := 0;
       elsif (data_out_k_enable_tensor_product = '1' and not data_out_tensor_product = EMPTY) then
-        assert data_out_tensor_product = data_out_tensor_product_model
+        -- Compare the tensor product result against the reference.
+        a_tensor_product_calculated_case_4 : assert data_out_tensor_product = data_out_tensor_product_model
           report "TENSOR PRODUCT: CALCULATED = " & to_string(data_out_tensor_product) & "; CORRECT = " & to_string(data_out_tensor_product_model)
           severity error;
 
@@ -2874,21 +3184,24 @@ begin
       end if;
 
       if (ready_tensor_matrix_product = '1' and data_out_i_enable_tensor_matrix_product = '1' and data_out_j_enable_tensor_matrix_product = '1') then
-        assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
+        -- Compare the tensor matrix product result against the reference.
+        a_tensor_matrix_product_calculated : assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
           report "TENSOR MATRIX PRODUCT: CALCULATED = " & to_string(data_out_tensor_matrix_product) & "; CORRECT = " & to_string(data_out_tensor_matrix_product_model)
           severity error;
 
         i := 0;
         j := 0;
       elsif (data_out_i_enable_tensor_matrix_product = '1' and data_out_j_enable_tensor_matrix_product = '1' and not data_out_tensor_matrix_product = EMPTY) then
-        assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
+        -- Compare the tensor matrix product result against the reference.
+        a_tensor_matrix_product_calculated_case_2 : assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
           report "TENSOR MATRIX PRODUCT: CALCULATED = " & to_string(data_out_tensor_matrix_product) & "; CORRECT = " & to_string(data_out_tensor_matrix_product_model)
           severity error;
 
         i := i + 1;
         j := 0;
       elsif (data_out_j_enable_tensor_matrix_product = '1' and not data_out_tensor_matrix_product = EMPTY) then
-        assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
+        -- Compare the tensor matrix product result against the reference.
+        a_tensor_matrix_product_calculated_case_3 : assert data_out_tensor_matrix_product = data_out_tensor_matrix_product_model
           report "TENSOR MATRIX PRODUCT: CALCULATED = " & to_string(data_out_tensor_matrix_product) & "; CORRECT = " & to_string(data_out_tensor_matrix_product_model)
           severity error;
 
@@ -2896,7 +3209,8 @@ begin
       end if;
 
       if (ready_tensor_transpose = '1' and data_out_i_enable_tensor_transpose = '1' and data_out_j_enable_tensor_transpose = '1' and data_out_k_enable_tensor_transpose = '1') then
-        assert data_out_tensor_transpose = data_out_tensor_transpose_model
+        -- Compare the tensor transpose result against the reference.
+        a_tensor_transpose_calculated : assert data_out_tensor_transpose = data_out_tensor_transpose_model
           report "TENSOR TRANSPOSE: CALCULATED = " & to_string(data_out_tensor_transpose) & "; CORRECT = " & to_string(data_out_tensor_transpose_model)
           severity error;
 
@@ -2904,7 +3218,8 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_i_enable_tensor_transpose = '1' and data_out_j_enable_tensor_transpose = '1' and data_out_k_enable_tensor_transpose = '1' and not data_out_tensor_transpose = EMPTY) then
-        assert data_out_tensor_transpose = data_out_tensor_transpose_model
+        -- Compare the tensor transpose result against the reference.
+        a_tensor_transpose_calculated_case_2 : assert data_out_tensor_transpose = data_out_tensor_transpose_model
           report "TENSOR TRANSPOSE: CALCULATED = " & to_string(data_out_tensor_transpose) & "; CORRECT = " & to_string(data_out_tensor_transpose_model)
           severity error;
 
@@ -2912,20 +3227,23 @@ begin
         j := 0;
         k := 0;
       elsif (data_out_j_enable_tensor_transpose = '1' and data_out_k_enable_tensor_transpose = '1' and not data_out_tensor_transpose = EMPTY) then
-        assert data_out_tensor_transpose = data_out_tensor_transpose_model
+        -- Compare the tensor transpose result against the reference.
+        a_tensor_transpose_calculated_case_3 : assert data_out_tensor_transpose = data_out_tensor_transpose_model
           report "TENSOR TRANSPOSE: CALCULATED = " & to_string(data_out_tensor_transpose) & "; CORRECT = " & to_string(data_out_tensor_transpose_model)
           severity error;
 
         j := j + 1;
         k := 0;
       elsif (data_out_k_enable_tensor_transpose = '1' and not data_out_tensor_transpose = EMPTY) then
-        assert data_out_tensor_transpose = data_out_tensor_transpose_model
+        -- Compare the tensor transpose result against the reference.
+        a_tensor_transpose_calculated_case_4 : assert data_out_tensor_transpose = data_out_tensor_transpose_model
           report "TENSOR TRANSPOSE: CALCULATED = " & to_string(data_out_tensor_transpose) & "; CORRECT = " & to_string(data_out_tensor_transpose_model)
           severity error;
 
         k := k + 1;
       end if;
     end if;
-  end process tensor_assertion;
+
+  end process p_tensor_assertion;
 
 end accelerator_algebra_testbench_architecture;

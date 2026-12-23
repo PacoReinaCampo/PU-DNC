@@ -39,154 +39,161 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+-- Compute the memory retention vector from the supplied data streams.
 
 entity accelerator_memory_retention_vector is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    F_IN_ENABLE : in std_logic;         -- for i in 0 to R-1
+    f_in_enable : in    std_logic; -- for i in 0 to R-1
 
-    F_OUT_ENABLE : out std_logic;       -- for i in 0 to R-1
+    f_out_enable : out   std_logic; -- for i in 0 to R-1
 
-    W_IN_I_ENABLE : in std_logic;       -- for i in 0 to R-1
-    W_IN_J_ENABLE : in std_logic;       -- for j in 0 to N-1
+    w_in_i_enable : in    std_logic; -- for i in 0 to R-1
+    w_in_j_enable : in    std_logic; -- for j in 0 to N-1
 
-    W_OUT_I_ENABLE : out std_logic;     -- for i in 0 to R-1
-    W_OUT_J_ENABLE : out std_logic;     -- for j in 0 to N-1
+    w_out_i_enable : out   std_logic; -- for i in 0 to R-1
+    w_out_j_enable : out   std_logic; -- for j in 0 to N-1
 
-    PSI_OUT_ENABLE : out std_logic;     -- for j in 0 to N-1
+    psi_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    F_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with F.
+    f_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    PSI_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- PSI result stream.
+    psi_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_memory_retention_vector;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_memory_retention_vector_architecture of accelerator_memory_retention_vector is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- psi[j] = product over i of (1-f[i]*w[i,j]).
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    RETENTION_START_STATE,
-    RETENTION_PRODUCT_STATE,
-    RETENTION_OUTPUT_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_RETENTION_START,
+    STATE_RETENTION_PRODUCT,
+    STATE_RETENTION_OUTPUT
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_r : natural range 0 to MAX_DIM;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal idx_i : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal count_f : natural range 0 to MAX_DIM;
-  signal count_w : natural range 0 to MAX_DIM*MAX_DIM;
-  signal pos_w_1 : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_r         : natural range 0 to MAX_DIM;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal idx_i         : natural range 0 to MAX_DIM;
+  signal idx_j         : natural range 0 to MAX_DIM;
+  signal count_f       : natural range 0 to MAX_DIM;
+  signal count_w       : natural range 0 to MAX_DIM * MAX_DIM;
+  signal pos_w_1       : natural range 0 to MAX_DIM;
 
+  -- Retention factors and source buffers.
   signal retention : dnc_word;
-  signal f_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal w_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
+  signal f_buf     : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal w_buf     : dnc_buffer_t(0 to MAX_DIM * MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the memory retention vector datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      F_OUT_ENABLE <= '0';
-      W_OUT_I_ENABLE <= '0';
-      W_OUT_J_ENABLE <= '0';
-      PSI_OUT_ENABLE <= '0';
-      PSI_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_j <= 0;
-      len_r <= 0;
-      len_n <= 0;
-      count_f <= 0;
-      count_w <= 0;
-      pos_w_1 <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      F_OUT_ENABLE <= '0';
-      W_OUT_I_ENABLE <= '0';
-      W_OUT_J_ENABLE <= '0';
-      PSI_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_r <= to_integer(unsigned(SIZE_R_IN));
-            len_n <= to_integer(unsigned(SIZE_N_IN));
+    if (rst = '0') then
+      current_state  <= STATE_STARTER;
+      ready          <= '0';
+      f_out_enable   <= '0';
+      w_out_i_enable <= '0';
+      w_out_j_enable <= '0';
+      psi_out_enable <= '0';
+      psi_out        <= ZERO_DATA;
+      idx_i          <= 0;
+      idx_j          <= 0;
+      len_r          <= 0;
+      len_n          <= 0;
+      count_f        <= 0;
+      count_w        <= 0;
+      pos_w_1        <= 0;
+    elsif rising_edge(clk) then
+      ready          <= '0';
+      f_out_enable   <= '0';
+      w_out_i_enable <= '0';
+      w_out_j_enable <= '0';
+      psi_out_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_r <= to_integer(unsigned(size_r_in));
+            len_n <= to_integer(unsigned(size_n_in));
             idx_i <= 0;
             idx_j <= 0;
-            if (to_integer(unsigned(SIZE_R_IN)) = 0 or to_integer(unsigned(SIZE_N_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_r_in)) = 0 or to_integer(unsigned(size_n_in)) = 0) then
+              ready <= '1';
             else
-              count_f <= 0;
-              F_OUT_ENABLE <= '1';
-              count_w <= 0;
-              pos_w_1 <= 0;
-              W_OUT_I_ENABLE <= '1';
-              W_OUT_J_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_f        <= 0;
+              f_out_enable   <= '1';
+              count_w        <= 0;
+              pos_w_1        <= 0;
+              w_out_i_enable <= '1';
+              w_out_j_enable <= '1';
+              current_state  <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_f < len_r and F_IN_ENABLE = '1') then
-            f_buf(count_f) <= F_IN;
-            count_f <= count_f + 1;
+        when STATE_INPUT =>
+
+          if (count_f < len_r and f_in_enable = '1') then
+            f_buf(count_f) <= f_in;
+            count_f        <= count_f + 1;
             if (count_f + 1 < len_r) then
-              F_OUT_ENABLE <= '1';
+              f_out_enable <= '1';
             end if;
           end if;
-          if (count_w < len_r*len_n and W_IN_J_ENABLE = '1' and (W_IN_I_ENABLE = '1' or pos_w_1 /= 0)) then
-            w_buf(count_w) <= W_IN;
-            count_w <= count_w + 1;
-            if (count_w + 1 < len_r*len_n) then
+          if (count_w < len_r * len_n and w_in_j_enable = '1' and (w_in_i_enable = '1' or pos_w_1 /= 0)) then
+            w_buf(count_w) <= w_in;
+            count_w        <= count_w + 1;
+            if (count_w + 1 < len_r * len_n) then
               if (pos_w_1 + 1 = len_n) then
-                W_OUT_I_ENABLE <= '1';
+                w_out_i_enable <= '1';
               end if;
-              W_OUT_J_ENABLE <= '1';
+              w_out_j_enable <= '1';
             end if;
             if (pos_w_1 + 1 = len_n) then
               pos_w_1 <= 0;
@@ -194,38 +201,44 @@ begin
               pos_w_1 <= pos_w_1 + 1;
             end if;
           end if;
-          if (count_f = len_r and count_w = len_r*len_n) then
-            state <= RETENTION_START_STATE;
+          if (count_f = len_r and count_w = len_r * len_n) then
+            current_state <= STATE_RETENTION_START;
           end if;
 
-        when RETENTION_START_STATE =>
-          retention <= ONE_DATA;
-          state <= RETENTION_PRODUCT_STATE;
+        when STATE_RETENTION_START =>
 
-        when RETENTION_PRODUCT_STATE =>
-          retention <= fp_mul(retention, fp_sub(ONE_DATA, fp_mul(f_buf(idx_i), w_buf((idx_i*len_n + idx_j)))));
+          retention     <= ONE_DATA;
+          current_state <= STATE_RETENTION_PRODUCT;
+
+        when STATE_RETENTION_PRODUCT =>
+
+          retention <= fp_mul(retention, fp_sub(ONE_DATA, fp_mul(f_buf(idx_i), w_buf((idx_i * len_n + idx_j)))));
           if (idx_i + 1 = len_r) then
-            idx_i <= 0;
-            state <= RETENTION_OUTPUT_STATE;
+            idx_i         <= 0;
+            current_state <= STATE_RETENTION_OUTPUT;
           else
             idx_i <= idx_i + 1;
           end if;
 
-        when RETENTION_OUTPUT_STATE =>
-          PSI_OUT <= retention;
-          PSI_OUT_ENABLE <= '1';
+        when STATE_RETENTION_OUTPUT =>
+
+          psi_out        <= retention;
+          psi_out_enable <= '1';
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
-            idx_j <= idx_j + 1;
-            state <= RETENTION_START_STATE;
+            idx_j         <= idx_j + 1;
+            current_state <= STATE_RETENTION_START;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture accelerator_memory_retention_vector_architecture;

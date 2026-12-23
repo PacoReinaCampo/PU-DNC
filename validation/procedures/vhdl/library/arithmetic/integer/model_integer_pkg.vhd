@@ -39,11 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-
+-- Share integer stimulus declarations with the test driver.
 package model_integer_pkg is
 
   ------------------------------------------------------------------------------
@@ -53,46 +53,46 @@ package model_integer_pkg is
   -- SYSTEM-SIZE
 
   ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  signal MONITOR_TEST : string(70 downto 1) := "                                                                      ";
-  signal MONITOR_CASE : string(70 downto 1) := "                                                                      ";
-
-  ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
 
   -- SYSTEM-SIZE
-  constant X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-  constant Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-  constant N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-  constant W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-  constant L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-  constant R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+  constant X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+  constant Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+  constant N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+  constant W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+  constant L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+  constant R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
-  -- Seeds
+  -- Seeds for the tensor sample a sequence.
   constant TENSOR_SAMPLE_A_SEED1 : integer := 1;
   constant TENSOR_SAMPLE_A_SEED2 : integer := 2;
 
+  -- Seeds for the tensor sample b sequence.
   constant TENSOR_SAMPLE_B_SEED1 : integer := 3;
   constant TENSOR_SAMPLE_B_SEED2 : integer := 4;
 
+  -- Seeds for the matrix sample a sequence.
   constant MATRIX_SAMPLE_A_SEED1 : integer := 5;
   constant MATRIX_SAMPLE_A_SEED2 : integer := 6;
 
+  -- Seeds for the matrix sample b sequence.
   constant MATRIX_SAMPLE_B_SEED1 : integer := 7;
   constant MATRIX_SAMPLE_B_SEED2 : integer := 8;
 
+  -- Seeds for the vector sample a sequence.
   constant VECTOR_SAMPLE_A_SEED1 : integer := 9;
   constant VECTOR_SAMPLE_A_SEED2 : integer := 10;
 
+  -- Seeds for the vector sample b sequence.
   constant VECTOR_SAMPLE_B_SEED1 : integer := 11;
   constant VECTOR_SAMPLE_B_SEED2 : integer := 12;
 
+  -- Seeds for the scalar sample a sequence.
   constant SCALAR_SAMPLE_A_SEED1 : integer := 13;
   constant SCALAR_SAMPLE_A_SEED2 : integer := 14;
 
+  -- Seeds for the scalar sample b sequence.
   constant SCALAR_SAMPLE_B_SEED1 : integer := 15;
   constant SCALAR_SAMPLE_B_SEED2 : integer := 16;
 
@@ -100,66 +100,85 @@ package model_integer_pkg is
   constant TENSOR_SAMPLE_A : tensor_buffer := tensor_randomness_generation(CONTROL_SIZE, CONTROL_SIZE, CONTROL_SIZE, TENSOR_SAMPLE_A_SEED1, TENSOR_SAMPLE_A_SEED2);
   constant TENSOR_SAMPLE_B : tensor_buffer := tensor_randomness_generation(CONTROL_SIZE, CONTROL_SIZE, CONTROL_SIZE, TENSOR_SAMPLE_A_SEED1, TENSOR_SAMPLE_A_SEED2);
 
+  -- Test operands for matrix operations.
   constant MATRIX_SAMPLE_A : matrix_buffer := matrix_randomness_generation(CONTROL_SIZE, CONTROL_SIZE, MATRIX_SAMPLE_A_SEED1, MATRIX_SAMPLE_A_SEED2);
   constant MATRIX_SAMPLE_B : matrix_buffer := matrix_randomness_generation(CONTROL_SIZE, CONTROL_SIZE, MATRIX_SAMPLE_A_SEED1, MATRIX_SAMPLE_A_SEED2);
 
+  -- Test operands for vector operations.
   constant VECTOR_SAMPLE_A : vector_buffer := vector_randomness_generation(CONTROL_SIZE, VECTOR_SAMPLE_A_SEED1, VECTOR_SAMPLE_A_SEED2);
   constant VECTOR_SAMPLE_B : vector_buffer := vector_randomness_generation(CONTROL_SIZE, VECTOR_SAMPLE_B_SEED1, VECTOR_SAMPLE_B_SEED2);
 
-  constant SCALAR_SAMPLE_A : std_logic_vector(DATA_SIZE-1 downto 0) := scalar_randomness_generation(SCALAR_SAMPLE_A_SEED1, SCALAR_SAMPLE_A_SEED2);
-  constant SCALAR_SAMPLE_B : std_logic_vector(DATA_SIZE-1 downto 0) := scalar_randomness_generation(SCALAR_SAMPLE_B_SEED1, SCALAR_SAMPLE_B_SEED2);
+  -- Test operands for scalar operations.
+  constant SCALAR_SAMPLE_A : std_logic_vector(DATA_SIZE - 1 downto 0) := scalar_randomness_generation(SCALAR_SAMPLE_A_SEED1, SCALAR_SAMPLE_A_SEED2);
+  constant SCALAR_SAMPLE_B : std_logic_vector(DATA_SIZE - 1 downto 0) := scalar_randomness_generation(SCALAR_SAMPLE_B_SEED1, SCALAR_SAMPLE_B_SEED2);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
+
+  -- Expose the current test and case names in waveforms.
+  signal monitor_test : string(70 downto 1) := "                                                                      ";
+  signal monitor_case : string(70 downto 1) := "                                                                      ";
 
   -- SCALAR-FUNCTIONALITY
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_ADDER_TEST      : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_MULTIPLIER_TEST : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_DIVIDER_TEST    : boolean := false;
+  signal stimulus_accelerator_scalar_integer_adder_test      : boolean := false;
+  signal stimulus_accelerator_scalar_integer_multiplier_test : boolean := false;
+  signal stimulus_accelerator_scalar_integer_divider_test    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_ADDER_CASE_0      : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_MULTIPLIER_CASE_0 : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_DIVIDER_CASE_0    : boolean := false;
+  -- Selection flags for the case 0 stimulus group.
+  signal stimulus_accelerator_scalar_integer_adder_case_0      : boolean := false;
+  signal stimulus_accelerator_scalar_integer_multiplier_case_0 : boolean := false;
+  signal stimulus_accelerator_scalar_integer_divider_case_0    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_ADDER_CASE_1      : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_MULTIPLIER_CASE_1 : boolean := false;
-  signal STIMULUS_ACCELERATOR_SCALAR_INTEGER_DIVIDER_CASE_1    : boolean := false;
+  -- Selection flags for the case 1 stimulus group.
+  signal stimulus_accelerator_scalar_integer_adder_case_1      : boolean := false;
+  signal stimulus_accelerator_scalar_integer_multiplier_case_1 : boolean := false;
+  signal stimulus_accelerator_scalar_integer_divider_case_1    : boolean := false;
 
   -- VECTOR-FUNCTIONALITY
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_ADDER_TEST      : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_MULTIPLIER_TEST : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_DIVIDER_TEST    : boolean := false;
+  signal stimulus_accelerator_vector_integer_adder_test      : boolean := false;
+  signal stimulus_accelerator_vector_integer_multiplier_test : boolean := false;
+  signal stimulus_accelerator_vector_integer_divider_test    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_ADDER_CASE_0      : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_MULTIPLIER_CASE_0 : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_DIVIDER_CASE_0    : boolean := false;
+  -- Selection flags for the case 0 stimulus group.
+  signal stimulus_accelerator_vector_integer_adder_case_0      : boolean := false;
+  signal stimulus_accelerator_vector_integer_multiplier_case_0 : boolean := false;
+  signal stimulus_accelerator_vector_integer_divider_case_0    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_ADDER_CASE_1      : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_MULTIPLIER_CASE_1 : boolean := false;
-  signal STIMULUS_ACCELERATOR_VECTOR_INTEGER_DIVIDER_CASE_1    : boolean := false;
+  -- Selection flags for the case 1 stimulus group.
+  signal stimulus_accelerator_vector_integer_adder_case_1      : boolean := false;
+  signal stimulus_accelerator_vector_integer_multiplier_case_1 : boolean := false;
+  signal stimulus_accelerator_vector_integer_divider_case_1    : boolean := false;
 
   -- MATRIX-FUNCTIONALITY
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_ADDER_TEST      : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_MULTIPLIER_TEST : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_DIVIDER_TEST    : boolean := false;
+  signal stimulus_accelerator_matrix_integer_adder_test      : boolean := false;
+  signal stimulus_accelerator_matrix_integer_multiplier_test : boolean := false;
+  signal stimulus_accelerator_matrix_integer_divider_test    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_ADDER_CASE_0      : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_MULTIPLIER_CASE_0 : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_DIVIDER_CASE_0    : boolean := false;
+  -- Selection flags for the case 0 stimulus group.
+  signal stimulus_accelerator_matrix_integer_adder_case_0      : boolean := false;
+  signal stimulus_accelerator_matrix_integer_multiplier_case_0 : boolean := false;
+  signal stimulus_accelerator_matrix_integer_divider_case_0    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_ADDER_CASE_1      : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_MULTIPLIER_CASE_1 : boolean := false;
-  signal STIMULUS_ACCELERATOR_MATRIX_INTEGER_DIVIDER_CASE_1    : boolean := false;
+  -- Selection flags for the case 1 stimulus group.
+  signal stimulus_accelerator_matrix_integer_adder_case_1      : boolean := false;
+  signal stimulus_accelerator_matrix_integer_multiplier_case_1 : boolean := false;
+  signal stimulus_accelerator_matrix_integer_divider_case_1    : boolean := false;
 
   -- TENSOR-FUNCTIONALITY
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_ADDER_TEST      : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_MULTIPLIER_TEST : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_DIVIDER_TEST    : boolean := false;
+  signal stimulus_accelerator_tensor_integer_adder_test      : boolean := false;
+  signal stimulus_accelerator_tensor_integer_multiplier_test : boolean := false;
+  signal stimulus_accelerator_tensor_integer_divider_test    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_ADDER_CASE_0      : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_MULTIPLIER_CASE_0 : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_DIVIDER_CASE_0    : boolean := false;
+  -- Selection flags for the case 0 stimulus group.
+  signal stimulus_accelerator_tensor_integer_adder_case_0      : boolean := false;
+  signal stimulus_accelerator_tensor_integer_multiplier_case_0 : boolean := false;
+  signal stimulus_accelerator_tensor_integer_divider_case_0    : boolean := false;
 
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_ADDER_CASE_1      : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_MULTIPLIER_CASE_1 : boolean := false;
-  signal STIMULUS_ACCELERATOR_TENSOR_INTEGER_DIVIDER_CASE_1    : boolean := false;
+  -- Selection flags for the case 1 stimulus group.
+  signal stimulus_accelerator_tensor_integer_adder_case_1      : boolean := false;
+  signal stimulus_accelerator_tensor_integer_multiplier_case_1 : boolean := false;
+  signal stimulus_accelerator_tensor_integer_divider_case_1    : boolean := false;
 
   ------------------------------------------------------------------------------
   -- Components
@@ -171,280 +190,314 @@ package model_integer_pkg is
       DATA_SIZE    : integer := 128;
       CONTROL_SIZE : integer := 4;
 
-      X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-      Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-      N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-      W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-      L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-      R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-      );
+      X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+      Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+      N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+      W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+      L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+      R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
+    );
     port (
-      -- GLOBAL
-      CLK : out std_logic;
-      RST : out std_logic;
+      -- Clock the fixture and synchronize request and response sampling.
+      clk : out   std_logic;
+      rst : out   std_logic;
 
       ------------------------------------------------------------------------------
       -- STIMULUS INTEGER SCALAR
       ------------------------------------------------------------------------------
 
       -- SCALAR ADDER
-      -- CONTROL
-      SCALAR_INTEGER_ADDER_START : out std_logic;
-      SCALAR_INTEGER_ADDER_READY : in  std_logic;
+      -- Launch and completion handshake for scalar integer adder.
+      scalar_integer_adder_start : out   std_logic;
+      scalar_integer_adder_ready : in    std_logic;
 
-      SCALAR_INTEGER_ADDER_OPERATION : out std_logic;
+      -- Select the operation applied to the operands.
+      scalar_integer_adder_operation : out   std_logic;
 
-      -- DATA
-      SCALAR_INTEGER_ADDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_ADDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the scalar integer adder datapath.
+      scalar_integer_adder_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_adder_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      SCALAR_INTEGER_ADDER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_ADDER_OVERFLOW_OUT : in std_logic;
+      -- Sample words for the scalar integer adder datapath.
+      scalar_integer_adder_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_adder_overflow_out : in    std_logic;
 
       -- SCALAR MULTIPLIER
-      -- CONTROL
-      SCALAR_INTEGER_MULTIPLIER_START : out std_logic;
-      SCALAR_INTEGER_MULTIPLIER_READY : in  std_logic;
+      -- Launch and completion handshake for scalar integer multiplier.
+      scalar_integer_multiplier_start : out   std_logic;
+      scalar_integer_multiplier_ready : in    std_logic;
 
-      -- DATA
-      SCALAR_INTEGER_MULTIPLIER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_MULTIPLIER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the scalar integer multiplier datapath.
+      scalar_integer_multiplier_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_multiplier_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      SCALAR_INTEGER_MULTIPLIER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_MULTIPLIER_OVERFLOW_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the scalar integer multiplier datapath.
+      scalar_integer_multiplier_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_multiplier_overflow_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       -- SCALAR DIVIDER
-      -- CONTROL
-      SCALAR_INTEGER_DIVIDER_START : out std_logic;
-      SCALAR_INTEGER_DIVIDER_READY : in  std_logic;
+      -- Launch and completion handshake for scalar integer divider.
+      scalar_integer_divider_start : out   std_logic;
+      scalar_integer_divider_ready : in    std_logic;
 
-      -- DATA
-      SCALAR_INTEGER_DIVIDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_DIVIDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the scalar integer divider datapath.
+      scalar_integer_divider_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_divider_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      SCALAR_INTEGER_DIVIDER_DATA_OUT      : in std_logic_vector(DATA_SIZE-1 downto 0);
-      SCALAR_INTEGER_DIVIDER_REMAINDER_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the scalar integer divider datapath.
+      scalar_integer_divider_data_out      : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      scalar_integer_divider_remainder_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       ------------------------------------------------------------------------------
       -- STIMULUS INTEGER VECTOR
       ------------------------------------------------------------------------------
 
       -- VECTOR ADDER
-      -- CONTROL
-      VECTOR_INTEGER_ADDER_START : out std_logic;
-      VECTOR_INTEGER_ADDER_READY : in  std_logic;
+      -- Launch and completion handshake for vector integer adder.
+      vector_integer_adder_start : out   std_logic;
+      vector_integer_adder_ready : in    std_logic;
 
-      VECTOR_INTEGER_ADDER_OPERATION : out std_logic;
+      -- Select the operation applied to the operands.
+      vector_integer_adder_operation : out   std_logic;
 
-      VECTOR_INTEGER_ADDER_DATA_A_IN_ENABLE : out std_logic;
-      VECTOR_INTEGER_ADDER_DATA_B_IN_ENABLE : out std_logic;
+      -- Qualify input transfers for the vector integer adder path.
+      vector_integer_adder_data_a_in_enable : out   std_logic;
+      vector_integer_adder_data_b_in_enable : out   std_logic;
 
-      VECTOR_INTEGER_ADDER_DATA_OUT_ENABLE : in std_logic;
+      -- Qualify output transfers for the vector integer adder path.
+      vector_integer_adder_data_out_enable : in    std_logic;
 
-      -- DATA
-      VECTOR_INTEGER_ADDER_SIZE_IN   : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      VECTOR_INTEGER_ADDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_ADDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for vector integer adder.
+      vector_integer_adder_size_in   : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      vector_integer_adder_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_adder_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      VECTOR_INTEGER_ADDER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_ADDER_OVERFLOW_OUT : in std_logic;
+      -- Sample words for the vector integer adder datapath.
+      vector_integer_adder_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_adder_overflow_out : in    std_logic;
 
       -- VECTOR MULTIPLIER
-      -- CONTROL
-      VECTOR_INTEGER_MULTIPLIER_START : out std_logic;
-      VECTOR_INTEGER_MULTIPLIER_READY : in  std_logic;
+      -- Launch and completion handshake for vector integer multiplier.
+      vector_integer_multiplier_start : out   std_logic;
+      vector_integer_multiplier_ready : in    std_logic;
 
-      VECTOR_INTEGER_MULTIPLIER_DATA_A_IN_ENABLE : out std_logic;
-      VECTOR_INTEGER_MULTIPLIER_DATA_B_IN_ENABLE : out std_logic;
+      -- Qualify input transfers for the vector integer multiplier path.
+      vector_integer_multiplier_data_a_in_enable : out   std_logic;
+      vector_integer_multiplier_data_b_in_enable : out   std_logic;
 
-      VECTOR_INTEGER_MULTIPLIER_DATA_OUT_ENABLE : in std_logic;
+      -- Qualify output transfers for the vector integer multiplier path.
+      vector_integer_multiplier_data_out_enable : in    std_logic;
 
-      -- DATA
-      VECTOR_INTEGER_MULTIPLIER_SIZE_IN   : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      VECTOR_INTEGER_MULTIPLIER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_MULTIPLIER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for vector integer multiplier.
+      vector_integer_multiplier_size_in   : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      vector_integer_multiplier_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_multiplier_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      VECTOR_INTEGER_MULTIPLIER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_MULTIPLIER_OVERFLOW_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the vector integer multiplier datapath.
+      vector_integer_multiplier_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_multiplier_overflow_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       -- VECTOR DIVIDER
-      -- CONTROL
-      VECTOR_INTEGER_DIVIDER_START : out std_logic;
-      VECTOR_INTEGER_DIVIDER_READY : in  std_logic;
+      -- Launch and completion handshake for vector integer divider.
+      vector_integer_divider_start : out   std_logic;
+      vector_integer_divider_ready : in    std_logic;
 
-      VECTOR_INTEGER_DIVIDER_DATA_A_IN_ENABLE : out std_logic;
-      VECTOR_INTEGER_DIVIDER_DATA_B_IN_ENABLE : out std_logic;
+      -- Qualify input transfers for the vector integer divider path.
+      vector_integer_divider_data_a_in_enable : out   std_logic;
+      vector_integer_divider_data_b_in_enable : out   std_logic;
 
-      VECTOR_INTEGER_DIVIDER_DATA_OUT_ENABLE : in std_logic;
+      -- Qualify output transfers for the vector integer divider path.
+      vector_integer_divider_data_out_enable : in    std_logic;
 
-      -- DATA
-      VECTOR_INTEGER_DIVIDER_SIZE_IN   : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      VECTOR_INTEGER_DIVIDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_DIVIDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for vector integer divider.
+      vector_integer_divider_size_in   : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      vector_integer_divider_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_divider_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      VECTOR_INTEGER_DIVIDER_DATA_OUT      : in std_logic_vector(DATA_SIZE-1 downto 0);
-      VECTOR_INTEGER_DIVIDER_REMAINDER_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the vector integer divider datapath.
+      vector_integer_divider_data_out      : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      vector_integer_divider_remainder_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       ------------------------------------------------------------------------------
       -- STIMULUS INTEGER MATRIX
       ------------------------------------------------------------------------------
 
       -- MATRIX ADDER
-      -- CONTROL
-      MATRIX_INTEGER_ADDER_START : out std_logic;
-      MATRIX_INTEGER_ADDER_READY : in  std_logic;
+      -- Launch and completion handshake for matrix integer adder.
+      matrix_integer_adder_start : out   std_logic;
+      matrix_integer_adder_ready : in    std_logic;
 
-      MATRIX_INTEGER_ADDER_OPERATION : out std_logic;
+      -- Select the operation applied to the operands.
+      matrix_integer_adder_operation : out   std_logic;
 
-      MATRIX_INTEGER_ADDER_DATA_A_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_ADDER_DATA_A_IN_J_ENABLE : out std_logic;
-      MATRIX_INTEGER_ADDER_DATA_B_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_ADDER_DATA_B_IN_J_ENABLE : out std_logic;
+      -- Qualify input transfers for the matrix integer adder path.
+      matrix_integer_adder_data_a_in_i_enable : out   std_logic;
+      matrix_integer_adder_data_a_in_j_enable : out   std_logic;
+      matrix_integer_adder_data_b_in_i_enable : out   std_logic;
+      matrix_integer_adder_data_b_in_j_enable : out   std_logic;
 
-      MATRIX_INTEGER_ADDER_DATA_OUT_I_ENABLE : in std_logic;
-      MATRIX_INTEGER_ADDER_DATA_OUT_J_ENABLE : in std_logic;
+      -- Qualify output transfers for the matrix integer adder path.
+      matrix_integer_adder_data_out_i_enable : in    std_logic;
+      matrix_integer_adder_data_out_j_enable : in    std_logic;
 
-      -- DATA
-      MATRIX_INTEGER_ADDER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_ADDER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_ADDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_ADDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for matrix integer adder.
+      matrix_integer_adder_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_adder_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_adder_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_adder_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      MATRIX_INTEGER_ADDER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_ADDER_OVERFLOW_OUT : in std_logic;
+      -- Sample words for the matrix integer adder datapath.
+      matrix_integer_adder_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_adder_overflow_out : in    std_logic;
 
       -- MATRIX MULTIPLIER
-      -- CONTROL
-      MATRIX_INTEGER_MULTIPLIER_START : out std_logic;
-      MATRIX_INTEGER_MULTIPLIER_READY : in  std_logic;
+      -- Launch and completion handshake for matrix integer multiplier.
+      matrix_integer_multiplier_start : out   std_logic;
+      matrix_integer_multiplier_ready : in    std_logic;
 
-      MATRIX_INTEGER_MULTIPLIER_DATA_A_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_MULTIPLIER_DATA_A_IN_J_ENABLE : out std_logic;
-      MATRIX_INTEGER_MULTIPLIER_DATA_B_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_MULTIPLIER_DATA_B_IN_J_ENABLE : out std_logic;
+      -- Qualify input transfers for the matrix integer multiplier path.
+      matrix_integer_multiplier_data_a_in_i_enable : out   std_logic;
+      matrix_integer_multiplier_data_a_in_j_enable : out   std_logic;
+      matrix_integer_multiplier_data_b_in_i_enable : out   std_logic;
+      matrix_integer_multiplier_data_b_in_j_enable : out   std_logic;
 
-      MATRIX_INTEGER_MULTIPLIER_DATA_OUT_I_ENABLE : in std_logic;
-      MATRIX_INTEGER_MULTIPLIER_DATA_OUT_J_ENABLE : in std_logic;
+      -- Qualify output transfers for the matrix integer multiplier path.
+      matrix_integer_multiplier_data_out_i_enable : in    std_logic;
+      matrix_integer_multiplier_data_out_j_enable : in    std_logic;
 
-      -- DATA
-      MATRIX_INTEGER_MULTIPLIER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_MULTIPLIER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_MULTIPLIER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_MULTIPLIER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for matrix integer multiplier.
+      matrix_integer_multiplier_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_multiplier_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_multiplier_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_multiplier_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      MATRIX_INTEGER_MULTIPLIER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_MULTIPLIER_OVERFLOW_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the matrix integer multiplier datapath.
+      matrix_integer_multiplier_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_multiplier_overflow_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       -- MATRIX DIVIDER
-      -- CONTROL
-      MATRIX_INTEGER_DIVIDER_START : out std_logic;
-      MATRIX_INTEGER_DIVIDER_READY : in  std_logic;
+      -- Launch and completion handshake for matrix integer divider.
+      matrix_integer_divider_start : out   std_logic;
+      matrix_integer_divider_ready : in    std_logic;
 
-      MATRIX_INTEGER_DIVIDER_DATA_A_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_DIVIDER_DATA_A_IN_J_ENABLE : out std_logic;
-      MATRIX_INTEGER_DIVIDER_DATA_B_IN_I_ENABLE : out std_logic;
-      MATRIX_INTEGER_DIVIDER_DATA_B_IN_J_ENABLE : out std_logic;
+      -- Qualify input transfers for the matrix integer divider path.
+      matrix_integer_divider_data_a_in_i_enable : out   std_logic;
+      matrix_integer_divider_data_a_in_j_enable : out   std_logic;
+      matrix_integer_divider_data_b_in_i_enable : out   std_logic;
+      matrix_integer_divider_data_b_in_j_enable : out   std_logic;
 
-      MATRIX_INTEGER_DIVIDER_DATA_OUT_I_ENABLE : in std_logic;
-      MATRIX_INTEGER_DIVIDER_DATA_OUT_J_ENABLE : in std_logic;
+      -- Qualify output transfers for the matrix integer divider path.
+      matrix_integer_divider_data_out_i_enable : in    std_logic;
+      matrix_integer_divider_data_out_j_enable : in    std_logic;
 
-      -- DATA
-      MATRIX_INTEGER_DIVIDER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_DIVIDER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      MATRIX_INTEGER_DIVIDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_DIVIDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for matrix integer divider.
+      matrix_integer_divider_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_divider_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      matrix_integer_divider_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_divider_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      MATRIX_INTEGER_DIVIDER_DATA_OUT      : in std_logic_vector(DATA_SIZE-1 downto 0);
-      MATRIX_INTEGER_DIVIDER_REMAINDER_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the matrix integer divider datapath.
+      matrix_integer_divider_data_out      : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      matrix_integer_divider_remainder_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       ------------------------------------------------------------------------------
       -- STIMULUS INTEGER TENSOR
       ------------------------------------------------------------------------------
 
       -- TENSOR ADDER
-      -- CONTROL
-      TENSOR_INTEGER_ADDER_START : out std_logic;
-      TENSOR_INTEGER_ADDER_READY : in  std_logic;
+      -- Launch and completion handshake for tensor integer adder.
+      tensor_integer_adder_start : out   std_logic;
+      tensor_integer_adder_ready : in    std_logic;
 
-      TENSOR_INTEGER_ADDER_OPERATION : out std_logic;
+      -- Select the operation applied to the operands.
+      tensor_integer_adder_operation : out   std_logic;
 
-      TENSOR_INTEGER_ADDER_DATA_A_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_ADDER_DATA_A_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_ADDER_DATA_A_IN_K_ENABLE : out std_logic;
-      TENSOR_INTEGER_ADDER_DATA_B_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_ADDER_DATA_B_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_ADDER_DATA_B_IN_K_ENABLE : out std_logic;
+      -- Qualify input transfers for the tensor integer adder path.
+      tensor_integer_adder_data_a_in_i_enable : out   std_logic;
+      tensor_integer_adder_data_a_in_j_enable : out   std_logic;
+      tensor_integer_adder_data_a_in_k_enable : out   std_logic;
+      tensor_integer_adder_data_b_in_i_enable : out   std_logic;
+      tensor_integer_adder_data_b_in_j_enable : out   std_logic;
+      tensor_integer_adder_data_b_in_k_enable : out   std_logic;
 
-      TENSOR_INTEGER_ADDER_DATA_OUT_I_ENABLE : in std_logic;
-      TENSOR_INTEGER_ADDER_DATA_OUT_J_ENABLE : in std_logic;
-      TENSOR_INTEGER_ADDER_DATA_OUT_K_ENABLE : in std_logic;
+      -- Qualify output transfers for the tensor integer adder path.
+      tensor_integer_adder_data_out_i_enable : in    std_logic;
+      tensor_integer_adder_data_out_j_enable : in    std_logic;
+      tensor_integer_adder_data_out_k_enable : in    std_logic;
 
-      -- DATA
-      TENSOR_INTEGER_ADDER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_ADDER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_ADDER_SIZE_K_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_ADDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_ADDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for tensor integer adder.
+      tensor_integer_adder_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_adder_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_adder_size_k_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_adder_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_adder_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      TENSOR_INTEGER_ADDER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_ADDER_OVERFLOW_OUT : in std_logic;
+      -- Sample words for the tensor integer adder datapath.
+      tensor_integer_adder_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_adder_overflow_out : in    std_logic;
 
       -- TENSOR MULTIPLIER
-      -- CONTROL
-      TENSOR_INTEGER_MULTIPLIER_START : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_READY : in  std_logic;
+      -- Launch and completion handshake for tensor integer multiplier.
+      tensor_integer_multiplier_start : out   std_logic;
+      tensor_integer_multiplier_ready : in    std_logic;
 
-      TENSOR_INTEGER_MULTIPLIER_DATA_A_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_A_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_A_IN_K_ENABLE : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_B_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_B_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_B_IN_K_ENABLE : out std_logic;
+      -- Qualify input transfers for the tensor integer multiplier path.
+      tensor_integer_multiplier_data_a_in_i_enable : out   std_logic;
+      tensor_integer_multiplier_data_a_in_j_enable : out   std_logic;
+      tensor_integer_multiplier_data_a_in_k_enable : out   std_logic;
+      tensor_integer_multiplier_data_b_in_i_enable : out   std_logic;
+      tensor_integer_multiplier_data_b_in_j_enable : out   std_logic;
+      tensor_integer_multiplier_data_b_in_k_enable : out   std_logic;
 
-      TENSOR_INTEGER_MULTIPLIER_DATA_OUT_I_ENABLE : in std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_OUT_J_ENABLE : in std_logic;
-      TENSOR_INTEGER_MULTIPLIER_DATA_OUT_K_ENABLE : in std_logic;
+      -- Qualify output transfers for the tensor integer multiplier path.
+      tensor_integer_multiplier_data_out_i_enable : in    std_logic;
+      tensor_integer_multiplier_data_out_j_enable : in    std_logic;
+      tensor_integer_multiplier_data_out_k_enable : in    std_logic;
 
-      -- DATA
-      TENSOR_INTEGER_MULTIPLIER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_MULTIPLIER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_MULTIPLIER_SIZE_K_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_MULTIPLIER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_MULTIPLIER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for tensor integer multiplier.
+      tensor_integer_multiplier_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_multiplier_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_multiplier_size_k_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_multiplier_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_multiplier_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      TENSOR_INTEGER_MULTIPLIER_DATA_OUT     : in std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_MULTIPLIER_OVERFLOW_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Sample words for the tensor integer multiplier datapath.
+      tensor_integer_multiplier_data_out     : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_multiplier_overflow_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
       -- TENSOR DIVIDER
-      -- CONTROL
-      TENSOR_INTEGER_DIVIDER_START : out std_logic;
-      TENSOR_INTEGER_DIVIDER_READY : in  std_logic;
+      -- Launch and completion handshake for tensor integer divider.
+      tensor_integer_divider_start : out   std_logic;
+      tensor_integer_divider_ready : in    std_logic;
 
-      TENSOR_INTEGER_DIVIDER_DATA_A_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_A_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_A_IN_K_ENABLE : out std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_B_IN_I_ENABLE : out std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_B_IN_J_ENABLE : out std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_B_IN_K_ENABLE : out std_logic;
+      -- Qualify input transfers for the tensor integer divider path.
+      tensor_integer_divider_data_a_in_i_enable : out   std_logic;
+      tensor_integer_divider_data_a_in_j_enable : out   std_logic;
+      tensor_integer_divider_data_a_in_k_enable : out   std_logic;
+      tensor_integer_divider_data_b_in_i_enable : out   std_logic;
+      tensor_integer_divider_data_b_in_j_enable : out   std_logic;
+      tensor_integer_divider_data_b_in_k_enable : out   std_logic;
 
-      TENSOR_INTEGER_DIVIDER_DATA_OUT_I_ENABLE : in std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_OUT_J_ENABLE : in std_logic;
-      TENSOR_INTEGER_DIVIDER_DATA_OUT_K_ENABLE : in std_logic;
+      -- Qualify output transfers for the tensor integer divider path.
+      tensor_integer_divider_data_out_i_enable : in    std_logic;
+      tensor_integer_divider_data_out_j_enable : in    std_logic;
+      tensor_integer_divider_data_out_k_enable : in    std_logic;
 
-      -- DATA
-      TENSOR_INTEGER_DIVIDER_SIZE_I_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_DIVIDER_SIZE_J_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_DIVIDER_SIZE_K_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-      TENSOR_INTEGER_DIVIDER_DATA_A_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_DIVIDER_DATA_B_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Operand dimensions and sample words for tensor integer divider.
+      tensor_integer_divider_size_i_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_divider_size_j_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_divider_size_k_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      tensor_integer_divider_data_a_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_divider_data_b_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      TENSOR_INTEGER_DIVIDER_DATA_OUT      : in std_logic_vector(DATA_SIZE-1 downto 0);
-      TENSOR_INTEGER_DIVIDER_REMAINDER_OUT : in std_logic_vector(DATA_SIZE-1 downto 0)
-      );
+      -- Sample words for the tensor integer divider datapath.
+      tensor_integer_divider_data_out      : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      tensor_integer_divider_remainder_out : in    std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
   end component;
 
-  ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
+------------------------------------------------------------------------------
+-- Functions
+------------------------------------------------------------------------------
 
 end model_integer_pkg;

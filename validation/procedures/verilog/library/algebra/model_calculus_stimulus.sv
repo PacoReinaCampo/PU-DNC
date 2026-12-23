@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence calculus inputs under the selected test controls.
 module model_calculus_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -74,8 +76,9 @@ module model_calculus_stimulus #(
   parameter STIMULUS_ACCELERATOR_TENSOR_DIFFERENTIATION_CASE_1 = 0
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS VECTOR
@@ -83,35 +86,43 @@ module model_calculus_stimulus #(
 
   // VECTOR DIFFERENTIATION
   // CONTROL
-  output VECTOR_DIFFERENTIATION_START,
-  input  VECTOR_DIFFERENTIATION_READY,
+  // Start and completion handshake for vector differentiation.
+  output vector_differentiation_start,
+  input  vector_differentiation_ready,
 
-  output VECTOR_DIFFERENTIATION_DATA_IN_VECTOR_ENABLE,
-  output VECTOR_DIFFERENTIATION_DATA_IN_TENSOR_ENABLE,
+  // Qualify input samples for vector differentiation.
+  output vector_differentiation_data_in_vector_enable,
+  output vector_differentiation_data_in_tensor_enable,
 
-  input VECTOR_DIFFERENTIATION_DATA_OUT_VECTOR_ENABLE,
-  input VECTOR_DIFFERENTIATION_DATA_OUT_TENSOR_ENABLE,
+  // Qualify output samples for vector differentiation.
+  input vector_differentiation_data_out_vector_enable,
+  input vector_differentiation_data_out_tensor_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_DIFFERENTIATION_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_DIFFERENTIATION_DATA_IN,
-  input  [DATA_SIZE-1:0] VECTOR_DIFFERENTIATION_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_differentiation_size_in,
+  output [DATA_SIZE-1:0] vector_differentiation_data_in,
+  input  [DATA_SIZE-1:0] vector_differentiation_data_out,
 
   // VECTOR INTEGRATION
   // CONTROL
-  output VECTOR_INTEGRATION_START,
-  input  VECTOR_INTEGRATION_READY,
+  // Start and completion handshake for vector integration.
+  output vector_integration_start,
+  input  vector_integration_ready,
 
-  output VECTOR_INTEGRATION_DATA_IN_VECTOR_ENABLE,
-  output VECTOR_INTEGRATION_DATA_IN_TENSOR_ENABLE,
+  // Qualify input samples for vector integration.
+  output vector_integration_data_in_vector_enable,
+  output vector_integration_data_in_tensor_enable,
 
-  input VECTOR_INTEGRATION_DATA_OUT_VECTOR_ENABLE,
-  input VECTOR_INTEGRATION_DATA_OUT_TENSOR_ENABLE,
+  // Qualify output samples for vector integration.
+  input vector_integration_data_out_vector_enable,
+  input vector_integration_data_out_tensor_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_INTEGRATION_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_INTEGRATION_DATA_IN,
-  input  [DATA_SIZE-1:0] VECTOR_INTEGRATION_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_integration_size_in,
+  output [DATA_SIZE-1:0] vector_integration_data_in,
+  input  [DATA_SIZE-1:0] vector_integration_data_out,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS MATRIX
@@ -119,41 +130,49 @@ module model_calculus_stimulus #(
 
   // MATRIX DIFFERENTIATION
   // CONTROL
-  output MATRIX_DIFFERENTIATION_START,
-  input  MATRIX_DIFFERENTIATION_READY,
+  // Start and completion handshake for matrix differentiation.
+  output matrix_differentiation_start,
+  input  matrix_differentiation_ready,
 
-  output MATRIX_DIFFERENTIATION_DATA_IN_MATRIX_ENABLE,
-  output MATRIX_DIFFERENTIATION_DATA_IN_VECTOR_ENABLE,
-  output MATRIX_DIFFERENTIATION_DATA_IN_TENSOR_ENABLE,
+  // Qualify input samples for matrix differentiation.
+  output matrix_differentiation_data_in_matrix_enable,
+  output matrix_differentiation_data_in_vector_enable,
+  output matrix_differentiation_data_in_tensor_enable,
 
-  input MATRIX_DIFFERENTIATION_DATA_OUT_MATRIX_ENABLE,
-  input MATRIX_DIFFERENTIATION_DATA_OUT_VECTOR_ENABLE,
-  input MATRIX_DIFFERENTIATION_DATA_OUT_TENSOR_ENABLE,
+  // Qualify output samples for matrix differentiation.
+  input matrix_differentiation_data_out_matrix_enable,
+  input matrix_differentiation_data_out_vector_enable,
+  input matrix_differentiation_data_out_tensor_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_DIFFERENTIATION_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_DIFFERENTIATION_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_DIFFERENTIATION_DATA_IN,
-  input  [DATA_SIZE-1:0] MATRIX_DIFFERENTIATION_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_differentiation_size_i_in,
+  output [DATA_SIZE-1:0] matrix_differentiation_size_j_in,
+  output [DATA_SIZE-1:0] matrix_differentiation_data_in,
+  input  [DATA_SIZE-1:0] matrix_differentiation_data_out,
 
   // MATRIX INTEGRATION
   // CONTROL
-  output MATRIX_INTEGRATION_START,
-  input  MATRIX_INTEGRATION_READY,
+  // Start and completion handshake for matrix integration.
+  output matrix_integration_start,
+  input  matrix_integration_ready,
 
-  output MATRIX_INTEGRATION_DATA_IN_MATRIX_ENABLE,
-  output MATRIX_INTEGRATION_DATA_IN_VECTOR_ENABLE,
-  output MATRIX_INTEGRATION_DATA_IN_TENSOR_ENABLE,
+  // Qualify input samples for matrix integration.
+  output matrix_integration_data_in_matrix_enable,
+  output matrix_integration_data_in_vector_enable,
+  output matrix_integration_data_in_tensor_enable,
 
-  input MATRIX_INTEGRATION_DATA_OUT_MATRIX_ENABLE,
-  input MATRIX_INTEGRATION_DATA_OUT_VECTOR_ENABLE,
-  input MATRIX_INTEGRATION_DATA_OUT_TENSOR_ENABLE,
+  // Qualify output samples for matrix integration.
+  input matrix_integration_data_out_matrix_enable,
+  input matrix_integration_data_out_vector_enable,
+  input matrix_integration_data_out_tensor_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_INTEGRATION_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGRATION_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_INTEGRATION_DATA_IN,
-  input  [DATA_SIZE-1:0] MATRIX_INTEGRATION_DATA_OUT
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_integration_size_i_in,
+  output [DATA_SIZE-1:0] matrix_integration_size_j_in,
+  output [DATA_SIZE-1:0] matrix_integration_data_in,
+  input  [DATA_SIZE-1:0] matrix_integration_data_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -168,4 +187,4 @@ module model_calculus_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : model_calculus_stimulus

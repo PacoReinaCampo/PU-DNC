@@ -39,158 +39,170 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Compute the write weighting from the supplied data streams.
 
 entity model_write_weighting is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    A_IN_ENABLE : in std_logic;         -- for j in 0 to N-1
-    C_IN_ENABLE : in std_logic;         -- for j in 0 to N-1
+    a_in_enable : in    std_logic; -- for j in 0 to N-1
+    c_in_enable : in    std_logic; -- for j in 0 to N-1
 
-    A_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
-    C_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    a_out_enable : out   std_logic; -- for j in 0 to N-1
+    c_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    W_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    w_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    C_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with A.
+    a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    c_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    GA_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-    GW_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input streams starting with GA.
+    ga_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    gw_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Weight and bias results from the controller update.
+    w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_write_weighting;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture model_write_weighting_architecture of model_write_weighting is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- Interpolate allocation and content with the allocation and write gates.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal count_a : natural range 0 to MAX_DIM;
-  signal count_c : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal idx_j         : natural range 0 to MAX_DIM;
+  signal count_a       : natural range 0 to MAX_DIM;
+  signal count_c       : natural range 0 to MAX_DIM;
 
+  -- Buffered ga values.
   signal ga_buf : dnc_word;
   signal gw_buf : dnc_word;
-  signal a_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal c_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal a_buf  : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal c_buf  : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the write weighting datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      A_OUT_ENABLE <= '0';
-      C_OUT_ENABLE <= '0';
-      W_OUT_ENABLE <= '0';
-      W_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      len_n <= 0;
-      count_a <= 0;
-      count_c <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      A_OUT_ENABLE <= '0';
-      C_OUT_ENABLE <= '0';
-      W_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_n <= to_integer(unsigned(SIZE_N_IN));
+    if (rst = '0') then
+      current_state <= STATE_STARTER;
+      ready         <= '0';
+      a_out_enable  <= '0';
+      c_out_enable  <= '0';
+      w_out_enable  <= '0';
+      w_out         <= ZERO_DATA;
+      idx_j         <= 0;
+      len_n         <= 0;
+      count_a       <= 0;
+      count_c       <= 0;
+    elsif rising_edge(clk) then
+      ready        <= '0';
+      a_out_enable <= '0';
+      c_out_enable <= '0';
+      w_out_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_n <= to_integer(unsigned(size_n_in));
             idx_j <= 0;
-            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_n_in)) = 0) then
+              ready <= '1';
             else
-              count_a <= 0;
-              A_OUT_ENABLE <= '1';
-              count_c <= 0;
-              C_OUT_ENABLE <= '1';
-              ga_buf <= GA_IN;
-              gw_buf <= GW_IN;
-              state <= INPUT_STATE;
+              count_a       <= 0;
+              a_out_enable  <= '1';
+              count_c       <= 0;
+              c_out_enable  <= '1';
+              ga_buf        <= ga_in;
+              gw_buf        <= gw_in;
+              current_state <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_a < len_n and A_IN_ENABLE = '1') then
-            a_buf(count_a) <= A_IN;
-            count_a <= count_a + 1;
+        when STATE_INPUT =>
+
+          if (count_a < len_n and a_in_enable = '1') then
+            a_buf(count_a) <= a_in;
+            count_a        <= count_a + 1;
             if (count_a + 1 < len_n) then
-              A_OUT_ENABLE <= '1';
+              a_out_enable <= '1';
             end if;
           end if;
-          if (count_c < len_n and C_IN_ENABLE = '1') then
-            c_buf(count_c) <= C_IN;
-            count_c <= count_c + 1;
+          if (count_c < len_n and c_in_enable = '1') then
+            c_buf(count_c) <= c_in;
+            count_c        <= count_c + 1;
             if (count_c + 1 < len_n) then
-              C_OUT_ENABLE <= '1';
+              c_out_enable <= '1';
             end if;
           end if;
           if (count_a = len_n and count_c = len_n) then
-            state <= OUTPUT_STATE;
+            current_state <= STATE_OUTPUT;
           end if;
 
-        when OUTPUT_STATE =>
-          W_OUT <= fp_mul(gw_buf, fp_add(fp_mul(ga_buf, a_buf(idx_j)), fp_mul(fp_sub(ONE_DATA, ga_buf), c_buf(idx_j))));
-          W_OUT_ENABLE <= '1';
+        when STATE_OUTPUT =>
+
+          w_out        <= fp_mul(gw_buf, fp_add(fp_mul(ga_buf, a_buf(idx_j)), fp_mul(fp_sub(ONE_DATA, ga_buf), c_buf(idx_j))));
+          w_out_enable <= '1';
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
             idx_j <= idx_j + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture model_write_weighting_architecture;

@@ -37,22 +37,26 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Represent a randomized pair of operands and the sampled sum.
 class accelerator_uvm_sequence_item extends uvm_sequence_item;
   // Data Signals
-  rand bit [7:0] ip1;
-  rand bit [7:0] ip2;
+  rand bit [7:0] ip1;  // Operands used to exercise the adder.
+  rand bit [7:0] ip2;  // Randomized second input operand.
 
-  bit      [8:0] out;
+  // Result returned by the adder.
+  bit [8:0] out;
 
   // Constructor
-  function new(string name = "accelerator_uvm_sequence_item");
+  function new(
+  // UVM instance name and component context.
+               string name = "accelerator_uvm_sequence_item");
     super.new(name);
   endfunction
 
   // Utility and Field declarations
   `uvm_object_utils_begin(accelerator_uvm_sequence_item)
-  `uvm_field_int(ip1, UVM_ALL_ON)
-  `uvm_field_int(ip2, UVM_ALL_ON)
+    `uvm_field_int(ip1, UVM_ALL_ON)
+    `uvm_field_int(ip2, UVM_ALL_ON)
   `uvm_object_utils_end
 
   // Constraints
@@ -60,4 +64,4 @@ class accelerator_uvm_sequence_item extends uvm_sequence_item;
     ip1 < 100;
     ip2 < 100;
   }
-endclass
+endclass : accelerator_uvm_sequence_item

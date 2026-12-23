@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence top inputs under the selected test controls.
 module accelerator_top_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 64,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -49,60 +51,75 @@ module accelerator_top_stimulus #(
   parameter L = 64,
   parameter R = 64,
 
+  // Select the operations to exercise in this test.
   parameter STIMULUS_ACCELERATOR_TOP_TEST   = 0,
   parameter STIMULUS_ACCELERATOR_TOP_CASE_0 = 0,
   parameter STIMULUS_ACCELERATOR_TOP_CASE_1 = 0
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   // CONTROL
-  output ACCELERATOR_TOP_START,
-  input  ACCELERATOR_TOP_READY,
+  // Start and completion handshake for accelerator top.
+  output accelerator_top_start,
+  input  accelerator_top_ready,
 
-  output ACCELERATOR_TOP_W_IN_L_ENABLE,
-  output ACCELERATOR_TOP_W_IN_X_ENABLE,
+  // Qualify input samples on the W stream for accelerator top.
+  output accelerator_top_w_in_l_enable,
+  output accelerator_top_w_in_x_enable,
 
-  input ACCELERATOR_TOP_W_OUT_L_ENABLE,
-  input ACCELERATOR_TOP_W_OUT_X_ENABLE,
+  // Qualify output samples on the W stream for accelerator top.
+  input accelerator_top_w_out_l_enable,
+  input accelerator_top_w_out_x_enable,
 
-  output ACCELERATOR_TOP_K_IN_I_ENABLE,
-  output ACCELERATOR_TOP_K_IN_L_ENABLE,
-  output ACCELERATOR_TOP_K_IN_K_ENABLE,
+  // Qualify input samples on the K stream for accelerator top.
+  output accelerator_top_k_in_i_enable,
+  output accelerator_top_k_in_l_enable,
+  output accelerator_top_k_in_k_enable,
 
-  input ACCELERATOR_TOP_K_OUT_I_ENABLE,
-  input ACCELERATOR_TOP_K_OUT_L_ENABLE,
-  input ACCELERATOR_TOP_K_OUT_K_ENABLE,
+  // Qualify output samples on the K stream for accelerator top.
+  input accelerator_top_k_out_i_enable,
+  input accelerator_top_k_out_l_enable,
+  input accelerator_top_k_out_k_enable,
 
-  output ACCELERATOR_TOP_U_IN_L_ENABLE,
-  output ACCELERATOR_TOP_U_IN_P_ENABLE,
+  // Qualify input samples on the U stream for accelerator top.
+  output accelerator_top_u_in_l_enable,
+  output accelerator_top_u_in_p_enable,
 
-  input ACCELERATOR_TOP_U_OUT_L_ENABLE,
-  input ACCELERATOR_TOP_U_OUT_P_ENABLE,
+  // Qualify output samples on the U stream for accelerator top.
+  input accelerator_top_u_out_l_enable,
+  input accelerator_top_u_out_p_enable,
 
-  output ACCELERATOR_TOP_B_IN_ENABLE,
+  // Qualify input samples on the B stream for accelerator top.
+  output accelerator_top_b_in_enable,
 
-  input ACCELERATOR_TOP_B_OUT_ENABLE,
+  // Qualify output samples on the B stream for accelerator top.
+  input accelerator_top_b_out_enable,
 
-  output ACCELERATOR_TOP_X_IN_ENABLE,
-  input  ACCELERATOR_TOP_Y_OUT_ENABLE,
+  // Qualify input samples on the X stream for accelerator top.
+  output accelerator_top_x_in_enable,
+  input  accelerator_top_y_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_X_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_Y_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_N_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_L_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_SIZE_R_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_top_size_x_in,
+  output [DATA_SIZE-1:0] accelerator_top_size_y_in,
+  output [DATA_SIZE-1:0] accelerator_top_size_n_in,
+  output [DATA_SIZE-1:0] accelerator_top_size_w_in,
+  output [DATA_SIZE-1:0] accelerator_top_size_l_in,
+  output [DATA_SIZE-1:0] accelerator_top_size_r_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_W_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_K_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_U_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_B_IN,
+  // Input samples on the W stream for accelerator top.
+  output [DATA_SIZE-1:0] accelerator_top_w_in,
+  output [DATA_SIZE-1:0] accelerator_top_k_in,
+  output [DATA_SIZE-1:0] accelerator_top_u_in,
+  output [DATA_SIZE-1:0] accelerator_top_b_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_TOP_X_IN,
-  input  [DATA_SIZE-1:0] ACCELERATOR_TOP_Y_OUT
+  // Input samples on the X stream for accelerator top.
+  output [DATA_SIZE-1:0] accelerator_top_x_in,
+  input  [DATA_SIZE-1:0] accelerator_top_y_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -117,4 +134,4 @@ module accelerator_top_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_top_stimulus

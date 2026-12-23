@@ -37,52 +37,131 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use ieee.std_logic_textio.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
+  use ieee.std_logic_textio.all;
 
+-- Accumulate a frequency histogram and print the first twenty random samples for each test.
 package accelerator_model_pkg is
-  type integer_array is array (integer range <>) of integer;
 
-  procedure TestInit (TestName        : string; variable Results : inout integer_array);
-  procedure TestInit (TestName        : string; variable Results : inout integer_array; variable Count : inout natural);
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array);
-  procedure PrintResults (Results     : integer_array);
+  -- Histogram bin counts indexed by sample value.
+
+  type integer_array_t is array(integer range <>) of integer;
+
+  -- Initialize counters and identify the test distribution.
+
+  procedure test_init (
+    -- Identify the distribution and initialize its counters.
+    test_name : string;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t
+  );
+
+  -- Initialize counters and identify the test distribution.
+
+  procedure test_init (
+    -- Identify the distribution and initialize its counters.
+    test_name : string;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t;
+    variable count   : inout natural
+  );
+
+  -- Add one generated sample to the histogram.
+
+  procedure accumulate_results (
+    -- Sample and trial index used to update the histogram.
+    sample_value : integer;
+    sample_index : integer;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t
+  );
+
+  -- Write the distribution of collected samples.
+
+  procedure print_results (
+    -- Sample counts indexed by value.
+    results : integer_array_t
+  );
 
 end accelerator_model_pkg;
 
+-- Implement the shared routines declared by the package.
+
 package body accelerator_model_pkg is
-  procedure TestInit (TestName : string; variable Results : inout integer_array) is
-  begin
-    write(OUTPUT, LF&LF & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
 
-  procedure TestInit (TestName : string; variable Results : inout integer_array; variable Count : inout natural) is
-  begin
-    Count   := Count + 1;
-    write(OUTPUT, LF&LF & "Test " & integer'image(Count) & ": " & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
+  -- Initialize counters and identify the test distribution.
 
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array) is
+  procedure test_init (
+    -- Identify the distribution and initialize its counters.
+    test_name : string;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t
+  ) is
   begin
-    Results(IntVal) := Results(IntVal) + 1;
-    if Num < 20 then
-      write(OUTPUT, integer'image(IntVal) & " ");
+
+    write(OUTPUT, LF&LF & test_name & LF);
+    results := (results'range => 0);
+    write(OUTPUT, "1st 20 values = ");
+
+  end procedure test_init;
+
+  -- Initialize counters and identify the test distribution.
+
+  procedure test_init (
+    -- Identify the distribution and initialize its counters.
+    test_name : string;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t;
+    variable count   : inout natural
+  ) is
+  begin
+
+    count   := count + 1;
+    write(OUTPUT, LF&LF & "Test " & integer'image(count) & ": " & test_name & LF);
+    results := (results'range => 0);
+    write(OUTPUT, "1st 20 values = ");
+
+  end procedure test_init;
+
+  -- Add one generated sample to the histogram.
+
+  procedure accumulate_results (
+    -- Sample and trial index used to update the histogram.
+    sample_value : integer;
+    sample_index : integer;
+    -- Accumulate the number of occurrences of each sample.
+    variable results : inout integer_array_t
+  ) is
+  begin
+
+    results(sample_value) := results(sample_value) + 1;
+
+    if sample_index < 20 then
+      write(OUTPUT, integer'image(sample_value) & " ");
     end if;
-  end;
 
-  procedure PrintResults (Results : integer_array) is
+  end procedure accumulate_results;
+
+  -- Write the distribution of collected samples.
+
+  procedure print_results (
+    -- Sample counts indexed by value.
+    results : integer_array_t
+  ) is
   begin
+
     write(OUTPUT, LF & "Accumulated Results.  Expecting approximately 1000 of each per weight." & LF);
-    for i in Results'range loop
-      if Results(i) > 0 then
+
+    for i in results'range loop
+
+      if results(i) > 0 then
         write(OUTPUT, "**  ");
-        write(OUTPUT, integer'image(i) & " : " & integer'image(Results(i)) & LF);
+        write(OUTPUT, integer'image(i) & " : " & integer'image(results(i)) & LF);
       end if;
+
     end loop;
-  end;
+
+  end procedure print_results;
+
 end accelerator_model_pkg;

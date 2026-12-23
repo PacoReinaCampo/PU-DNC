@@ -37,348 +37,420 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_math_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_math_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
-
+-- Define shared PNN controller declarations for the behavioral model.
 package model_pnn_controller_vhdl_pkg is
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
 
-  type trainer_output is record
+  -- Types
+
+  -- Bundle the updated weights and biases.
+
+  type trainer_output_t is record
+    -- Weight and bias arrays returned by the trainer.
     matrix_w_output : matrix_buffer;
     vector_b_output : vector_buffer;
-  end record trainer_output;
+  end record trainer_output_t;
 
-  ------------------------------------------------------------------------------
   -- Components
-  ------------------------------------------------------------------------------
 
   component model_controller is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      H_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- H result stream.
+      h_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_controller;
 
   component model_trainer is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for x in 0 to X-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_t_enable : in    std_logic; -- for x in 0 to X-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      X_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      H_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      H_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      H_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      B_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_trainer;
 
   component model_trainer_vector_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      X_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      x_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      Y_OUT_T_ENABLE : out std_logic;   -- for l in 0 to T-1
-      Y_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      y_out_t_enable : out   std_logic; -- for l in 0 to T-1
+      y_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      LENGTH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_trainer_vector_differentiation;
 
   component model_trainer_matrix_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      X_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      x_in_i_enable : in    std_logic; -- for i in 0 to R-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      X_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1
-      X_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      x_out_i_enable : out   std_logic; -- for i in 0 to R-1
+      x_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      Y_OUT_T_ENABLE : out std_logic;   -- for l in 0 to T-1
-      Y_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1
-      Y_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      y_out_t_enable : out   std_logic; -- for l in 0 to T-1
+      y_out_i_enable : out   std_logic; -- for i in 0 to R-1
+      y_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      LENGTH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_trainer_matrix_differentiation;
 
-  ------------------------------------------------------------------------------
   -- Functions
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the trainer vector differentiation operation.
 
   function function_trainer_vector_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Vector operand.
     vector_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Evaluate the trainer matrix differentiation operation.
 
   function function_trainer_matrix_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Matrix operand.
     matrix_input : tensor_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
 
-  ------------------------------------------------------------------------------
-  -- Controller
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- CONVOLUTIONAL
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the pnn convolutional controller operation.
 
   function function_model_pnn_convolutional_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     vector_b_input : vector_buffer;
 
+    -- Input vector X.
     vector_x_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
 
-  ------------------------------------------------------------------------------
   -- STANDARD
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the pnn standard controller operation.
 
   function function_model_pnn_standard_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     vector_b_input : vector_buffer;
 
+    -- Input vector X.
     vector_x_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
 
-  ------------------------------------------------------------------------------
   -- Trainer
-  ------------------------------------------------------------------------------
+
+  -- Compute training updates for the pnn w path.
 
   function function_model_pnn_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_x_input : matrix_buffer;
     vector_h_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the pnn b path.
 
   function function_model_pnn_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Compute training updates for the pnn path.
 
   function function_model_pnn_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_w_x_input : matrix_buffer;
     vector_w_h_input : matrix_buffer;
 
+    -- Input vector B.
     vector_b_h_input : matrix_buffer
-    ) return trainer_output;
+  ) return trainer_output_t;
 
-end model_pnn_controller_vhdl_pkg;
+end package model_pnn_controller_vhdl_pkg;
 
 package body model_pnn_controller_vhdl_pkg is
 
-  ------------------------------------------------------------------------------
   -- Functions
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the trainer vector differentiation operation.
 
   function function_trainer_vector_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Vector operand.
     vector_input : matrix_buffer
-    ) return matrix_buffer is
+  ) return matrix_buffer is
+
+    -- Local result storage.
     variable result : matrix_buffer := (others => (others => ZERO_DATA));
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t-1, l)), LENGTH_IN);
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t - 1, l)), length_in);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_trainer_vector_differentiation;
 
+  -- Evaluate the trainer matrix differentiation operation.
+
   function function_trainer_matrix_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Matrix operand.
     matrix_input : tensor_buffer
-    ) return tensor_buffer is
+  ) return tensor_buffer is
+
+    -- Local result storage.
     variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-        for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t-1, i, l)), LENGTH_IN);
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+        for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t - 1, i, l)), length_in);
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_trainer_matrix_differentiation;
 
-  ------------------------------------------------------------------------------
-  -- Controller
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- CONVOLUTIONAL
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the pnn convolutional controller operation.
 
   function function_model_pnn_convolutional_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     vector_b_input : vector_buffer;
 
+    -- Input vector X.
     vector_x_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Intermediate matrix arithmetic result.
     variable matrix_operation_int : matrix_buffer;
 
+    -- Intermediate vector arithmetic result.
     variable vector_one_operation_int : vector_buffer;
     variable vector_two_operation_int : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -387,51 +459,57 @@ package body model_pnn_controller_vhdl_pkg is
 
     -- W(l;x)*x(t;x)
     vector_one_operation_int := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                                    size_a_i_in => size_l_in,
+                                                                    size_a_j_in => size_x_in,
+                                                                    size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                                    matrix_a_input => matrix_w_input,
+                                                                    vector_b_input => vector_x_input
+                                                                  );
 
     -- b(l)
     vector_two_operation_int := function_vector_float_adder (
-      OPERATION => '0',
+                                                             operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                             size_in => size_l_in,
 
-      vector_a_input => vector_one_operation_int,
-      vector_b_input => vector_b_input
-      );
+                                                             vector_a_input => vector_one_operation_int,
+                                                             vector_b_input => vector_b_input
+                                                           );
 
     -- logistic(h(t;l))
     vector_h_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_two_operation_int
-      );
+                                                 vector_input => vector_two_operation_int
+                                               );
 
     return vector_h_output;
+
   end function function_model_pnn_convolutional_controller;
 
-  ------------------------------------------------------------------------------
   -- STANDARD
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the pnn standard controller operation.
 
   function function_model_pnn_standard_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     vector_b_input : vector_buffer;
 
+    -- Input vector X.
     vector_x_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Intermediate vector arithmetic result.
     variable vector_one_operation_int : vector_buffer;
     variable vector_two_operation_int : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -440,118 +518,158 @@ package body model_pnn_controller_vhdl_pkg is
 
     -- W(l;x)·x(t;x)
     vector_one_operation_int := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                                size_a_i_in => size_l_in,
+                                                                size_a_j_in => size_x_in,
+                                                                size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                                matrix_a_input => matrix_w_input,
+                                                                vector_b_input => vector_x_input
+                                                              );
 
     -- b(l)
     vector_two_operation_int := function_vector_float_adder (
-      OPERATION => '0',
+                                                             operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                             size_in => size_l_in,
 
-      vector_a_input => vector_one_operation_int,
-      vector_b_input => vector_b_input
-      );
+                                                             vector_a_input => vector_one_operation_int,
+                                                             vector_b_input => vector_b_input
+                                                           );
 
     -- logistic(h(t;l))
     vector_h_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_two_operation_int
-      );
+                                                 vector_input => vector_two_operation_int
+                                               );
 
     return vector_h_output;
+
   end function function_model_pnn_standard_controller;
 
-  ------------------------------------------------------------------------------
   -- Trainer
-  ------------------------------------------------------------------------------
+
+  -- Compute training updates for the pnn w path.
 
   function function_model_pnn_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_x_input : matrix_buffer;
     vector_h_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_x_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
-        for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
+
+        for x in 0 to to_integer(unsigned(size_x_in)) - 1 loop
+
           result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_pnn_w_trainer;
 
-  function function_model_pnn_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the pnn b path.
 
+  function function_model_pnn_b_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer
-    ) return vector_buffer is
-    variable result : vector_buffer := (others => ZERO_DATA);
+  ) return vector_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : vector_buffer := (others => ZERO_DATA);
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t   := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         result(l) := fp_add(result(l), delta_t);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_pnn_b_trainer;
 
-  function function_model_pnn_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the pnn path.
 
+  function function_model_pnn_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_w_x_input : matrix_buffer;
     vector_w_h_input : matrix_buffer;
 
+    -- Input vector B.
     vector_b_h_input : matrix_buffer
-    ) return trainer_output is
+  ) return trainer_output_t is
 
     -- Trainer Variable
     variable matrix_w_output : matrix_buffer;
     variable vector_b_output : vector_buffer;
 
-    variable trainer_pnn_output : trainer_output;
+    -- Collect the PNN update before returning it.
+    variable trainer_pnn_output : trainer_output_t;
 
   begin
 
     -- TRAINER_STATE
 
     matrix_w_output := function_model_pnn_w_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                     size_t_in => size_t_in,
+                                                     size_x_in => size_x_in,
+                                                     size_l_in => size_l_in,
 
-      vector_x_input => vector_w_x_input,
-      vector_h_input => vector_w_h_input
-      );
+                                                     vector_x_input => vector_w_x_input,
+                                                     vector_h_input => vector_w_h_input
+                                                   );
 
     vector_b_output := function_model_pnn_b_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                     size_t_in => size_t_in,
+                                                     size_l_in => size_l_in,
 
-      vector_h_input => vector_b_h_input
-      );
+                                                     vector_h_input => vector_b_h_input
+                                                   );
 
     trainer_pnn_output.matrix_w_output := matrix_w_output;
     trainer_pnn_output.vector_b_output := vector_b_output;
@@ -560,4 +678,4 @@ package body model_pnn_controller_vhdl_pkg is
 
   end function function_model_pnn_trainer;
 
-end model_pnn_controller_vhdl_pkg;
+end package body model_pnn_controller_vhdl_pkg;

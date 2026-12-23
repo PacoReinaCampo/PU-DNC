@@ -46,6 +46,6 @@
 call ../../../../../../../../../settings64_vivado.bat
 
 xvlog -prj system.prj
-xelab accelerator_testbench
-xsim -R accelerator_testbench
+xelab switch_tb
+xsim -R switch_tb
 pause

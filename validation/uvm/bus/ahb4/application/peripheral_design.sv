@@ -1,4 +1,6 @@
+// Respond to memory transfers for the bus verification environment.
 module peripheral_design (
+  // Clock for the driver and monitor.
   input  wire        ubus_clock,
   input  wire        ubus_reset,
   input  wire [15:0] ubus_addr,
@@ -13,11 +15,12 @@ module peripheral_design (
   input  wire        ubus_error
 );
 
+  // Current state of the peripheral transfer.
   bit [2:0] st;
 
   // Basic arbiter, supports two masters, 0 has priority over 1
 
-  always @(posedge ubus_clock or posedge ubus_reset) begin
+  always @(posedge ubus_clock or posedge ubus_reset) begin : p_update_ubus_start
     if (ubus_reset) begin
       ubus_start <= 1'b0;
       st         <= 3'h0;
@@ -52,7 +55,8 @@ module peripheral_design (
     end
   end
 
-  always @(posedge ubus_clock or posedge ubus_reset) begin
+  // Drive the peripheral read control.
+  always @(posedge ubus_clock or posedge ubus_reset) begin : p_update_ubus_read
     if (ubus_reset) begin
       ubus_read  <= 1'bZ;
       ubus_write <= 1'bZ;
@@ -65,4 +69,4 @@ module peripheral_design (
     end
   end
 
-endmodule
+endmodule : peripheral_design

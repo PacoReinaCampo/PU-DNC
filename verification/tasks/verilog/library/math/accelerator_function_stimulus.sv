@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence function inputs under the selected test controls.
 module accelerator_function_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -74,8 +76,9 @@ module accelerator_function_stimulus #(
   parameter STIMULUS_ACCELERATOR_MATRIX_ONEPLUS_CASE_1  = 0
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS SCALAR
@@ -83,21 +86,25 @@ module accelerator_function_stimulus #(
 
   // SCALAR LOGISTIC
   // CONTROL
-  output SCALAR_LOGISTIC_START,
-  input  SCALAR_LOGISTIC_READY,
+  // Start and completion handshake for scalar logistic.
+  output scalar_logistic_start,
+  input  scalar_logistic_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] SCALAR_LOGISTIC_DATA_IN,
-  input  [DATA_SIZE-1:0] SCALAR_LOGISTIC_DATA_OUT,
+  // Input samples on the DATA stream for scalar logistic.
+  output [DATA_SIZE-1:0] scalar_logistic_data_in,
+  input  [DATA_SIZE-1:0] scalar_logistic_data_out,
 
   // SCALAR ONEPLUS
   // CONTROL
-  output SCALAR_ONEPLUS_START,
-  input  SCALAR_ONEPLUS_READY,
+  // Start and completion handshake for scalar oneplus.
+  output scalar_oneplus_start,
+  input  scalar_oneplus_ready,
 
   // DATA
-  output [DATA_SIZE-1:0] SCALAR_ONEPLUS_DATA_IN,
-  input  [DATA_SIZE-1:0] SCALAR_ONEPLUS_DATA_OUT,
+  // Input samples on the DATA stream for scalar oneplus.
+  output [DATA_SIZE-1:0] scalar_oneplus_data_in,
+  input  [DATA_SIZE-1:0] scalar_oneplus_data_out,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS VECTOR
@@ -105,29 +112,35 @@ module accelerator_function_stimulus #(
 
   // VECTOR LOGISTIC
   // CONTROL
-  output VECTOR_LOGISTIC_START,
-  input  VECTOR_LOGISTIC_READY,
+  // Start and completion handshake for vector logistic.
+  output vector_logistic_start,
+  input  vector_logistic_ready,
 
-  output VECTOR_LOGISTIC_DATA_IN_ENABLE,
-  input  VECTOR_LOGISTIC_DATA_OUT_ENABLE,
+  // Qualify input samples for vector logistic.
+  output vector_logistic_data_in_enable,
+  input  vector_logistic_data_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_LOGISTIC_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_LOGISTIC_DATA_IN,
-  input  [DATA_SIZE-1:0] VECTOR_LOGISTIC_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_logistic_size_in,
+  output [DATA_SIZE-1:0] vector_logistic_data_in,
+  input  [DATA_SIZE-1:0] vector_logistic_data_out,
 
   // VECTOR ONEPLUS
   // CONTROL
-  output VECTOR_ONEPLUS_START,
-  input  VECTOR_ONEPLUS_READY,
+  // Start and completion handshake for vector oneplus.
+  output vector_oneplus_start,
+  input  vector_oneplus_ready,
 
-  output VECTOR_ONEPLUS_DATA_IN_ENABLE,
-  input  VECTOR_ONEPLUS_DATA_OUT_ENABLE,
+  // Qualify input samples for vector oneplus.
+  output vector_oneplus_data_in_enable,
+  input  vector_oneplus_data_out_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] VECTOR_ONEPLUS_SIZE_IN,
-  output [DATA_SIZE-1:0] VECTOR_ONEPLUS_DATA_IN,
-  input  [DATA_SIZE-1:0] VECTOR_ONEPLUS_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] vector_oneplus_size_in,
+  output [DATA_SIZE-1:0] vector_oneplus_data_in,
+  input  [DATA_SIZE-1:0] vector_oneplus_data_out,
 
   //////////////////////////////////////////////////////////////////////////////
   // STIMULUS MATRIX
@@ -135,35 +148,41 @@ module accelerator_function_stimulus #(
 
   // MATRIX LOGISTIC
   // CONTROL
-  output MATRIX_LOGISTIC_START,
-  input  MATRIX_LOGISTIC_READY,
+  // Start and completion handshake for matrix logistic.
+  output matrix_logistic_start,
+  input  matrix_logistic_ready,
 
-  output MATRIX_LOGISTIC_DATA_IN_I_ENABLE,
-  output MATRIX_LOGISTIC_DATA_IN_J_ENABLE,
-  input  MATRIX_LOGISTIC_DATA_OUT_I_ENABLE,
-  input  MATRIX_LOGISTIC_DATA_OUT_J_ENABLE,
+  // Qualify input samples for matrix logistic.
+  output matrix_logistic_data_in_i_enable,
+  output matrix_logistic_data_in_j_enable,
+  input  matrix_logistic_data_out_i_enable,
+  input  matrix_logistic_data_out_j_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_LOGISTIC_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_LOGISTIC_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_LOGISTIC_DATA_IN,
-  input  [DATA_SIZE-1:0] MATRIX_LOGISTIC_DATA_OUT,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_logistic_size_i_in,
+  output [DATA_SIZE-1:0] matrix_logistic_size_j_in,
+  output [DATA_SIZE-1:0] matrix_logistic_data_in,
+  input  [DATA_SIZE-1:0] matrix_logistic_data_out,
 
   // MATRIX ONEPLUS
   // CONTROL
-  output MATRIX_ONEPLUS_START,
-  input  MATRIX_ONEPLUS_READY,
+  // Start and completion handshake for matrix oneplus.
+  output matrix_oneplus_start,
+  input  matrix_oneplus_ready,
 
-  output MATRIX_ONEPLUS_DATA_IN_I_ENABLE,
-  output MATRIX_ONEPLUS_DATA_IN_J_ENABLE,
-  input  MATRIX_ONEPLUS_DATA_OUT_I_ENABLE,
-  input  MATRIX_ONEPLUS_DATA_OUT_J_ENABLE,
+  // Qualify input samples for matrix oneplus.
+  output matrix_oneplus_data_in_i_enable,
+  output matrix_oneplus_data_in_j_enable,
+  input  matrix_oneplus_data_out_i_enable,
+  input  matrix_oneplus_data_out_j_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] MATRIX_ONEPLUS_SIZE_I_IN,
-  output [DATA_SIZE-1:0] MATRIX_ONEPLUS_SIZE_J_IN,
-  output [DATA_SIZE-1:0] MATRIX_ONEPLUS_DATA_IN,
-  input  [DATA_SIZE-1:0] MATRIX_ONEPLUS_DATA_OUT
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] matrix_oneplus_size_i_in,
+  output [DATA_SIZE-1:0] matrix_oneplus_size_j_in,
+  output [DATA_SIZE-1:0] matrix_oneplus_data_in,
+  input  [DATA_SIZE-1:0] matrix_oneplus_data_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -178,4 +197,4 @@ module accelerator_function_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_function_stimulus

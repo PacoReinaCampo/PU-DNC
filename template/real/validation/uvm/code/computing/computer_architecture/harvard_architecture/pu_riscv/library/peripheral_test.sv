@@ -1,3 +1,4 @@
+// Configure the virtual interface and reference pattern, apply reset and run the detector sequence.
 `include "peripheral_sequence_item.sv"
 `include "peripheral_sequence.sv"
 `include "peripheral_driver.sv"
@@ -10,24 +11,25 @@ class peripheral_test extends uvm_test;
   // Utility declaration
   `uvm_component_utils(peripheral_test)
 
+  // Environment method instantiation
+  peripheral_environment environment;
+
+  // Reference bit pattern supplied to the checker.
+  bit [3:0] pattern = 4'b1011;
+
+  // Sequence method instantiation
+  peripheral_sequence seq;
+
+  // Virtual Interface
+  virtual design_if vif;
+
   // Constructor
-  function new(string name = "peripheral_test", uvm_component parent = null);
+  function new(input string name = "peripheral_test",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);
     super.new(name, parent);
   endfunction
 
-  // Environment method instantiation
-  peripheral_environment               environment;
-
-  bit                            [3:0] pattern     = 4'b1011;
-
-  // Sequence method instantiation
-  peripheral_sequence                  seq;
-
-  // Virtual Interface
-  virtual design_if                    vif;
-
-  // Build phase
-  virtual function void build_phase(uvm_phase phase);
+  virtual function void build_phase(  /* Set up pattern and sequence. */ uvm_phase phase);
     super.build_phase(phase);
 
     // Create environment method
@@ -61,10 +63,10 @@ class peripheral_test extends uvm_test;
   endtask
 
   virtual task apply_reset();
-    vif.rst <= 0;
-    vif.in  <= 0;
+    vif.rst_n <= 0;
+    vif.in    <= 0;
     repeat (5) @(posedge vif.clk);
-    vif.rst <= 1;
+    vif.rst_n <= 1;
     repeat (10) @(posedge vif.clk);
   endtask
-endclass
+endclass : peripheral_test

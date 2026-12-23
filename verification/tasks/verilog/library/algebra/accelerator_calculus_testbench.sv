@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the calculus stimulus source and selected test instances.
 module accelerator_calculus_testbench;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ module accelerator_calculus_testbench;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 4;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -87,8 +89,9 @@ module accelerator_calculus_testbench;
   //////////////////////////////////////////////////////////////////////////////
 
   // GLOBAL
-  wire                 CLK;
-  wire                 RST;
+  // Clock for the driver and monitor.
+  wire clk;
+  wire rst;
 
   //////////////////////////////////////////////////////////////////////////////
   // VECTOR
@@ -96,15 +99,18 @@ module accelerator_calculus_testbench;
 
   // VECTOR DIFFERENTIATION
   // CONTROL
-  wire                 start_vector_differentiation;
-  wire                 ready_vector_differentiation;
+  // Start and completion handshake for vector differentiation.
+  wire start_vector_differentiation;
+  wire ready_vector_differentiation;
 
-  wire                 data_in_vector_enable_vector_differentiation;
-  wire                 data_in_scalar_enable_vector_differentiation;
-  wire                 data_out_vector_enable_vector_differentiation;
-  wire                 data_out_scalar_enable_vector_differentiation;
+  // Qualify input samples for vector differentiation.
+  wire data_in_vector_enable_vector_differentiation;
+  wire data_in_scalar_enable_vector_differentiation;
+  wire data_out_vector_enable_vector_differentiation;
+  wire data_out_scalar_enable_vector_differentiation;
 
   // DATA
+  // Input samples for period.
   wire [DATA_SIZE-1:0] period_in_vector_differentiation;
   wire [DATA_SIZE-1:0] length_in_vector_differentiation;
   wire [DATA_SIZE-1:0] size_in_vector_differentiation;
@@ -117,17 +123,20 @@ module accelerator_calculus_testbench;
 
   // MATRIX DIFFERENTIATION
   // CONTROL
-  wire                 start_matrix_differentiation;
-  wire                 ready_matrix_differentiation;
+  // Start and completion handshake for matrix differentiation.
+  wire start_matrix_differentiation;
+  wire ready_matrix_differentiation;
 
-  wire                 data_in_matrix_enable_matrix_differentiation;
-  wire                 data_in_vector_enable_matrix_differentiation;
-  wire                 data_in_scalar_enable_matrix_differentiation;
-  wire                 data_out_matrix_enable_matrix_differentiation;
-  wire                 data_out_vector_enable_matrix_differentiation;
-  wire                 data_out_scalar_enable_matrix_differentiation;
+  // Qualify input samples for matrix differentiation.
+  wire data_in_matrix_enable_matrix_differentiation;
+  wire data_in_vector_enable_matrix_differentiation;
+  wire data_in_scalar_enable_matrix_differentiation;
+  wire data_out_matrix_enable_matrix_differentiation;
+  wire data_out_vector_enable_matrix_differentiation;
+  wire data_out_scalar_enable_matrix_differentiation;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_i_in_matrix_differentiation;
   wire [DATA_SIZE-1:0] size_j_in_matrix_differentiation;
   wire [DATA_SIZE-1:0] period_in_matrix_differentiation;
@@ -139,6 +148,7 @@ module accelerator_calculus_testbench;
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Supply test vectors and handshake controls for function.
   accelerator_calculus_stimulus #(
     // SYSTEM-SIZE
     .DATA_SIZE   (DATA_SIZE),
@@ -174,10 +184,10 @@ module accelerator_calculus_testbench;
     .STIMULUS_ACCELERATOR_TENSOR_INTEGRATION_CASE_0    (STIMULUS_ACCELERATOR_TENSOR_INTEGRATION_CASE_0),
     .STIMULUS_ACCELERATOR_TENSOR_DIFFERENTIATION_CASE_1(STIMULUS_ACCELERATOR_TENSOR_DIFFERENTIATION_CASE_1),
     .STIMULUS_ACCELERATOR_TENSOR_INTEGRATION_CASE_1    (STIMULUS_ACCELERATOR_TENSOR_INTEGRATION_CASE_1)
-  ) function_stimulus (
+  ) u_function_stimulus (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     //////////////////////////////////////////////////////////////////////////////
     // STIMULUS VECTOR
@@ -185,39 +195,39 @@ module accelerator_calculus_testbench;
 
     // VECTOR DIFFERENTIATION
     // CONTROL
-    .VECTOR_DIFFERENTIATION_START(start_vector_differentiation),
-    .VECTOR_DIFFERENTIATION_READY(ready_vector_differentiation),
+    .vector_differentiation_start(start_vector_differentiation),
+    .vector_differentiation_ready(ready_vector_differentiation),
 
-    .VECTOR_DIFFERENTIATION_DATA_IN_VECTOR_ENABLE(data_in_vector_enable_vector_differentiation),
-    .VECTOR_DIFFERENTIATION_DATA_IN_TENSOR_ENABLE(data_in_scalar_enable_vector_differentiation),
+    .vector_differentiation_data_in_vector_enable(data_in_vector_enable_vector_differentiation),
+    .vector_differentiation_data_in_tensor_enable(data_in_scalar_enable_vector_differentiation),
 
-    .VECTOR_DIFFERENTIATION_DATA_OUT_VECTOR_ENABLE(data_out_vector_enable_vector_differentiation),
-    .VECTOR_DIFFERENTIATION_DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_vector_differentiation),
+    .vector_differentiation_data_out_vector_enable(data_out_vector_enable_vector_differentiation),
+    .vector_differentiation_data_out_tensor_enable(data_out_scalar_enable_vector_differentiation),
 
     // DATA
-    .VECTOR_DIFFERENTIATION_SIZE_IN  (size_in_vector_differentiation),
+    .vector_differentiation_size_in  (size_in_vector_differentiation),
     .VECTOR_DIFFERENTIATION_PERIOD_IN(period_in_vector_differentiation),
     .VECTOR_DIFFERENTIATION_LENGTH_IN(length_in_vector_differentiation),
-    .VECTOR_DIFFERENTIATION_DATA_IN  (data_in_vector_differentiation),
-    .VECTOR_DIFFERENTIATION_DATA_OUT (data_out_vector_differentiation),
+    .vector_differentiation_data_in  (data_in_vector_differentiation),
+    .vector_differentiation_data_out (data_out_vector_differentiation),
 
     // VECTOR INTEGRATION
     // CONTROL
-    .VECTOR_INTEGRATION_START(start_vector_integration),
-    .VECTOR_INTEGRATION_READY(ready_vector_integration),
+    .vector_integration_start(start_vector_integration),
+    .vector_integration_ready(ready_vector_integration),
 
-    .VECTOR_INTEGRATION_DATA_IN_VECTOR_ENABLE(data_in_vector_enable_vector_integration),
-    .VECTOR_INTEGRATION_DATA_IN_TENSOR_ENABLE(data_in_scalar_enable_vector_integration),
+    .vector_integration_data_in_vector_enable(data_in_vector_enable_vector_integration),
+    .vector_integration_data_in_tensor_enable(data_in_scalar_enable_vector_integration),
 
-    .VECTOR_INTEGRATION_DATA_OUT_VECTOR_ENABLE(data_out_vector_enable_vector_integration),
-    .VECTOR_INTEGRATION_DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_vector_integration),
+    .vector_integration_data_out_vector_enable(data_out_vector_enable_vector_integration),
+    .vector_integration_data_out_tensor_enable(data_out_scalar_enable_vector_integration),
 
     // DATA
-    .VECTOR_INTEGRATION_SIZE_IN  (size_in_vector_integration),
+    .vector_integration_size_in  (size_in_vector_integration),
     .VECTOR_INTEGRATION_PERIOD_IN(period_in_vector_integration),
     .VECTOR_INTEGRATION_LENGTH_IN(length_in_vector_integration),
-    .VECTOR_INTEGRATION_DATA_IN  (data_in_vector_integration),
-    .VECTOR_INTEGRATION_DATA_OUT (data_out_vector_integration),
+    .vector_integration_data_in  (data_in_vector_integration),
+    .vector_integration_data_out (data_out_vector_integration),
 
     //////////////////////////////////////////////////////////////////////////////
     // STIMULUS MATRIX
@@ -225,45 +235,45 @@ module accelerator_calculus_testbench;
 
     // MATRIX DIFFERENTIATION
     // CONTROL
-    .MATRIX_DIFFERENTIATION_START(start_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_READY(ready_matrix_differentiation),
+    .matrix_differentiation_start(start_matrix_differentiation),
+    .matrix_differentiation_ready(ready_matrix_differentiation),
 
-    .MATRIX_DIFFERENTIATION_DATA_IN_MATRIX_ENABLE(data_in_matrix_enable_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_IN_VECTOR_ENABLE(data_in_vector_enable_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_IN_TENSOR_ENABLE(data_in_scalar_enable_matrix_differentiation),
+    .matrix_differentiation_data_in_matrix_enable(data_in_matrix_enable_matrix_differentiation),
+    .matrix_differentiation_data_in_vector_enable(data_in_vector_enable_matrix_differentiation),
+    .matrix_differentiation_data_in_tensor_enable(data_in_scalar_enable_matrix_differentiation),
 
-    .MATRIX_DIFFERENTIATION_DATA_OUT_MATRIX_ENABLE(data_out_matrix_enable_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_OUT_VECTOR_ENABLE(data_out_vector_enable_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_matrix_differentiation),
+    .matrix_differentiation_data_out_matrix_enable(data_out_matrix_enable_matrix_differentiation),
+    .matrix_differentiation_data_out_vector_enable(data_out_vector_enable_matrix_differentiation),
+    .matrix_differentiation_data_out_tensor_enable(data_out_scalar_enable_matrix_differentiation),
 
     // DATA
-    .MATRIX_DIFFERENTIATION_SIZE_I_IN(size_i_in_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_SIZE_J_IN(size_j_in_matrix_differentiation),
+    .matrix_differentiation_size_i_in(size_i_in_matrix_differentiation),
+    .matrix_differentiation_size_j_in(size_j_in_matrix_differentiation),
     .MATRIX_DIFFERENTIATION_PERIOD_IN(period_in_matrix_differentiation),
     .MATRIX_DIFFERENTIATION_LENGTH_IN(length_in_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_IN  (data_in_matrix_differentiation),
-    .MATRIX_DIFFERENTIATION_DATA_OUT (data_out_matrix_differentiation),
+    .matrix_differentiation_data_in  (data_in_matrix_differentiation),
+    .matrix_differentiation_data_out (data_out_matrix_differentiation),
 
     // MATRIX INTEGRATION
     // CONTROL
-    .MATRIX_INTEGRATION_START(start_matrix_integration),
-    .MATRIX_INTEGRATION_READY(ready_matrix_integration),
+    .matrix_integration_start(start_matrix_integration),
+    .matrix_integration_ready(ready_matrix_integration),
 
-    .MATRIX_INTEGRATION_DATA_IN_MATRIX_ENABLE(data_in_matrix_enable_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_IN_VECTOR_ENABLE(data_in_vector_enable_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_IN_TENSOR_ENABLE(data_in_scalar_enable_matrix_integration),
+    .matrix_integration_data_in_matrix_enable(data_in_matrix_enable_matrix_integration),
+    .matrix_integration_data_in_vector_enable(data_in_vector_enable_matrix_integration),
+    .matrix_integration_data_in_tensor_enable(data_in_scalar_enable_matrix_integration),
 
-    .MATRIX_INTEGRATION_DATA_OUT_MATRIX_ENABLE(data_out_matrix_enable_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_OUT_VECTOR_ENABLE(data_out_vector_enable_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_matrix_integration),
+    .matrix_integration_data_out_matrix_enable(data_out_matrix_enable_matrix_integration),
+    .matrix_integration_data_out_vector_enable(data_out_vector_enable_matrix_integration),
+    .matrix_integration_data_out_tensor_enable(data_out_scalar_enable_matrix_integration),
 
     // DATA
-    .MATRIX_INTEGRATION_SIZE_I_IN(size_i_in_matrix_integration),
-    .MATRIX_INTEGRATION_SIZE_J_IN(size_j_in_matrix_integration),
+    .matrix_integration_size_i_in(size_i_in_matrix_integration),
+    .matrix_integration_size_j_in(size_j_in_matrix_integration),
     .MATRIX_INTEGRATION_PERIOD_IN(period_in_matrix_integration),
     .MATRIX_INTEGRATION_LENGTH_IN(length_in_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_IN  (data_in_matrix_integration),
-    .MATRIX_INTEGRATION_DATA_OUT (data_out_matrix_integration)
+    .matrix_integration_data_in  (data_in_matrix_integration),
+    .matrix_integration_data_out (data_out_matrix_integration)
   );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -274,14 +284,14 @@ module accelerator_calculus_testbench;
   accelerator_vector_differentiation #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_differentiation (
+  ) u_vector_differentiation (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_vector_differentiation),
-    .READY(ready_vector_differentiation),
+    .start(start_vector_differentiation),
+    .ready(ready_vector_differentiation),
 
     .DATA_IN_VECTOR_ENABLE (data_in_vector_enable_vector_differentiation),
     .DATA_IN_TENSOR_ENABLE (data_in_scalar_enable_vector_differentiation),
@@ -289,25 +299,25 @@ module accelerator_calculus_testbench;
     .DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_vector_differentiation),
 
     // DATA
-    .SIZE_IN  (size_in_vector_differentiation),
+    .size_in  (size_in_vector_differentiation),
     .PERIOD_IN(period_in_vector_differentiation),
-    .LENGTH_IN(length_in_vector_differentiation),
-    .DATA_IN  (data_in_vector_differentiation),
-    .DATA_OUT (data_out_vector_differentiation)
+    .length_in(length_in_vector_differentiation),
+    .data_in  (data_in_vector_differentiation),
+    .data_out (data_out_vector_differentiation)
   );
 
   // VECTOR INTEGRATION
   accelerator_vector_integration #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_integration (
+  ) u_vector_integration (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_vector_integration),
-    .READY(ready_vector_integration),
+    .start(start_vector_integration),
+    .ready(ready_vector_integration),
 
     .DATA_IN_VECTOR_ENABLE (data_in_vector_enable_vector_integration),
     .DATA_IN_TENSOR_ENABLE (data_in_scalar_enable_vector_integration),
@@ -315,11 +325,11 @@ module accelerator_calculus_testbench;
     .DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_vector_integration),
 
     // DATA
-    .SIZE_IN  (size_in_vector_integration),
+    .size_in  (size_in_vector_integration),
     .PERIOD_IN(period_in_vector_integration),
-    .LENGTH_IN(length_in_vector_integration),
-    .DATA_IN  (data_in_vector_integration),
-    .DATA_OUT (data_out_vector_integration)
+    .length_in(length_in_vector_integration),
+    .data_in  (data_in_vector_integration),
+    .data_out (data_out_vector_integration)
   );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -330,14 +340,14 @@ module accelerator_calculus_testbench;
   accelerator_matrix_differentiation #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) matrix_differentiation (
+  ) u_matrix_differentiation (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_matrix_differentiation),
-    .READY(ready_matrix_differentiation),
+    .start(start_matrix_differentiation),
+    .ready(ready_matrix_differentiation),
 
     .DATA_IN_MATRIX_ENABLE (data_in_matrix_enable_matrix_differentiation),
     .DATA_IN_VECTOR_ENABLE (data_in_vector_enable_matrix_differentiation),
@@ -347,26 +357,26 @@ module accelerator_calculus_testbench;
     .DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_matrix_differentiation),
 
     // DATA
-    .SIZE_I_IN(size_i_in_matrix_differentiation),
-    .SIZE_J_IN(size_j_in_matrix_differentiation),
+    .size_i_in(size_i_in_matrix_differentiation),
+    .size_j_in(size_j_in_matrix_differentiation),
     .PERIOD_IN(period_in_matrix_differentiation),
     .LENGTH_IN(length_in_matrix_differentiation),
-    .DATA_IN  (data_in_matrix_differentiation),
-    .DATA_OUT (data_out_matrix_differentiation)
+    .data_in  (data_in_matrix_differentiation),
+    .data_out (data_out_matrix_differentiation)
   );
 
   // MATRIX INTEGRATION
   accelerator_matrix_integration #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) matrix_integration (
+  ) u_matrix_integration (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // CONTROL
-    .START(start_matrix_integration),
-    .READY(ready_matrix_integration),
+    .start(start_matrix_integration),
+    .ready(ready_matrix_integration),
 
     .DATA_IN_MATRIX_ENABLE (data_in_matrix_enable_matrix_integration),
     .DATA_IN_VECTOR_ENABLE (data_in_vector_enable_matrix_integration),
@@ -376,12 +386,12 @@ module accelerator_calculus_testbench;
     .DATA_OUT_TENSOR_ENABLE(data_out_scalar_enable_matrix_integration),
 
     // DATA
-    .SIZE_I_IN(size_i_in_matrix_integration),
-    .SIZE_J_IN(size_j_in_matrix_integration),
+    .size_i_in(size_i_in_matrix_integration),
+    .size_j_in(size_j_in_matrix_integration),
     .PERIOD_IN(period_in_matrix_integration),
-    .LENGTH_IN(length_in_matrix_integration),
-    .DATA_IN  (data_in_matrix_integration),
-    .DATA_OUT (data_out_matrix_integration)
+    .length_in(length_in_matrix_integration),
+    .data_in  (data_in_matrix_integration),
+    .data_out (data_out_matrix_integration)
   );
 
-endmodule
+endmodule : accelerator_calculus_testbench

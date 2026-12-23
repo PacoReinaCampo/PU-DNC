@@ -37,12 +37,13 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_math_pkg.all;
+  use work.accelerator_core_pkg.all;
+  use work.accelerator_memory_pkg.all;
 
-use work.accelerator_math_pkg.all;
-use work.accelerator_core_pkg.all;
-use work.accelerator_memory_pkg.all;
+-- Connect the memory stimulus source to the selected test configurations.
 
 entity accelerator_memory_testbench is
   generic (
@@ -50,14 +51,15 @@ entity accelerator_memory_testbench is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- i in 0 to R-1
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- i in 0 to R-1
 
     -- FUNCTIONALITY
+    -- Select which operations participate in this test.
     ENABLE_ACCELERATOR_MEMORY_ALLOCATION_WEIGHTING_TEST    : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_BACKWARD_WEIGHTING_TEST      : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_FORWARD_WEIGHTING_TEST       : boolean := false;
@@ -74,6 +76,7 @@ entity accelerator_memory_testbench is
     ENABLE_ACCELERATOR_MEMORY_WRITE_WEIGHTING_TEST         : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_ADDRESSING_TEST              : boolean := false;
 
+    -- Select case 0 for the enabled operations.
     ENABLE_ACCELERATOR_MEMORY_ALLOCATION_WEIGHTING_CASE_0    : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_BACKWARD_WEIGHTING_CASE_0      : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_FORWARD_WEIGHTING_CASE_0       : boolean := false;
@@ -90,6 +93,7 @@ entity accelerator_memory_testbench is
     ENABLE_ACCELERATOR_MEMORY_WRITE_WEIGHTING_CASE_0         : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_ADDRESSING_CASE_0              : boolean := false;
 
+    -- Select case 1 for the enabled operations.
     ENABLE_ACCELERATOR_MEMORY_ALLOCATION_WEIGHTING_CASE_1    : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_BACKWARD_WEIGHTING_CASE_1      : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_FORWARD_WEIGHTING_CASE_1       : boolean := false;
@@ -105,8 +109,10 @@ entity accelerator_memory_testbench is
     ENABLE_ACCELERATOR_MEMORY_WRITE_CONTENT_WEIGHTING_CASE_1 : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_WRITE_WEIGHTING_CASE_1         : boolean := false;
     ENABLE_ACCELERATOR_MEMORY_ADDRESSING_CASE_1              : boolean := false
-    );
+  );
 end accelerator_memory_testbench;
+
+-- Connect the test fixture and check the observed responses.
 
 architecture accelerator_memory_testbench_architecture of accelerator_memory_testbench is
 
@@ -114,434 +120,539 @@ architecture accelerator_memory_testbench_architecture of accelerator_memory_tes
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- GLOBAL
-  signal CLK : std_logic;
-  signal RST : std_logic;
+  -- Clock and reset for the test fixture.
+  signal clk : std_logic;
+  signal rst : std_logic;
 
   -- ALLOCATION WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for allocation weighting.
   signal start_allocation_weighting : std_logic;
   signal ready_allocation_weighting : std_logic;
 
+  -- Qualify input transfers for the u allocation weighting path.
   signal u_in_enable_allocation_weighting : std_logic;
 
+  -- Qualify output transfers for the u allocation weighting path.
   signal u_out_enable_allocation_weighting : std_logic;
 
+  -- Qualify output transfers for the allocation weighting path.
   signal a_out_enable_allocation_weighting : std_logic;
 
-  -- DATA
-  signal size_n_in_allocation_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n allocation weighting.
+  signal size_n_in_allocation_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal u_in_allocation_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for allocation weighting transfers.
+  signal u_in_allocation_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal a_out_allocation_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for allocation weighting transfers.
+  signal a_out_allocation_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- BACKWARD WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for backward weighting.
   signal start_backward_weighting : std_logic;
   signal ready_backward_weighting : std_logic;
 
+  -- Qualify input transfers for the g backward weighting path.
   signal l_in_g_enable_backward_weighting : std_logic;
   signal l_in_j_enable_backward_weighting : std_logic;
 
+  -- Qualify output transfers for the g backward weighting path.
   signal l_out_g_enable_backward_weighting : std_logic;
   signal l_out_j_enable_backward_weighting : std_logic;
 
+  -- Qualify input transfers for the w backward weighting path.
   signal w_in_i_enable_backward_weighting : std_logic;
   signal w_in_j_enable_backward_weighting : std_logic;
 
+  -- Qualify output transfers for the w backward weighting path.
   signal w_out_i_enable_backward_weighting : std_logic;
   signal w_out_j_enable_backward_weighting : std_logic;
 
+  -- Qualify output transfers for the backward weighting path.
   signal b_out_i_enable_backward_weighting : std_logic;
   signal b_out_j_enable_backward_weighting : std_logic;
 
-  -- DATA
-  signal size_r_in_backward_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_backward_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r backward weighting.
+  signal size_r_in_backward_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_backward_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal l_in_backward_weighting  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal w_in_backward_weighting  : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal b_out_backward_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for backward weighting transfers.
+  signal l_in_backward_weighting  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal w_in_backward_weighting  : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal b_out_backward_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- FORWARD WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for forward weighting.
   signal start_forward_weighting : std_logic;
   signal ready_forward_weighting : std_logic;
 
+  -- Qualify input transfers for the g forward weighting path.
   signal l_in_g_enable_forward_weighting : std_logic;
   signal l_in_j_enable_forward_weighting : std_logic;
 
+  -- Qualify output transfers for the g forward weighting path.
   signal l_out_g_enable_forward_weighting : std_logic;
   signal l_out_j_enable_forward_weighting : std_logic;
 
+  -- Qualify input transfers for the w forward weighting path.
   signal w_in_i_enable_forward_weighting : std_logic;
   signal w_in_j_enable_forward_weighting : std_logic;
 
+  -- Qualify output transfers for the w forward weighting path.
   signal w_out_i_enable_forward_weighting : std_logic;
   signal w_out_j_enable_forward_weighting : std_logic;
 
+  -- Qualify output transfers for the f forward weighting path.
   signal f_out_i_enable_forward_weighting : std_logic;
   signal f_out_j_enable_forward_weighting : std_logic;
 
-  -- DATA
-  signal size_r_in_forward_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_forward_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r forward weighting.
+  signal size_r_in_forward_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_forward_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal l_in_forward_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for forward weighting transfers.
+  signal l_in_forward_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal w_in_forward_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for forward weighting transfers.
+  signal w_in_forward_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal f_out_forward_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for forward weighting transfers.
+  signal f_out_forward_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MEMORY MATRIX
-  -- CONTROL
+  -- Launch and completion handshake for memory matrix.
   signal start_memory_matrix : std_logic;
   signal ready_memory_matrix : std_logic;
 
+  -- Qualify input transfers for the m memory matrix path.
   signal m_in_j_enable_memory_matrix : std_logic;
   signal m_in_k_enable_memory_matrix : std_logic;
 
+  -- Qualify input transfers for the w memory matrix path.
   signal w_in_j_enable_memory_matrix : std_logic;
   signal v_in_k_enable_memory_matrix : std_logic;
   signal e_in_k_enable_memory_matrix : std_logic;
 
+  -- Qualify output transfers for the w memory matrix path.
   signal w_out_j_enable_memory_matrix : std_logic;
   signal v_out_k_enable_memory_matrix : std_logic;
   signal e_out_k_enable_memory_matrix : std_logic;
 
+  -- Qualify output transfers for the m memory matrix path.
   signal m_out_j_enable_memory_matrix : std_logic;
   signal m_out_k_enable_memory_matrix : std_logic;
 
-  -- DATA
-  signal size_n_in_memory_matrix : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_memory_matrix : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n memory matrix.
+  signal size_n_in_memory_matrix : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_memory_matrix : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal m_in_memory_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for memory matrix transfers.
+  signal m_in_memory_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal w_in_memory_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_in_memory_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal e_in_memory_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for memory matrix transfers.
+  signal w_in_memory_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal v_in_memory_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal e_in_memory_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal m_out_memory_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for memory matrix transfers.
+  signal m_out_memory_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- MEMORY RETENTION VECTOR
-  -- CONTROL
+  -- Launch and completion handshake for memory retention vector.
   signal start_memory_retention_vector : std_logic;
   signal ready_memory_retention_vector : std_logic;
 
+  -- Qualify input transfers for the f memory retention vector path.
   signal f_in_enable_memory_retention_vector : std_logic;
 
+  -- Qualify output transfers for the f memory retention vector path.
   signal f_out_enable_memory_retention_vector : std_logic;
 
+  -- Qualify input transfers for the w memory retention vector path.
   signal w_in_i_enable_memory_retention_vector : std_logic;
   signal w_in_j_enable_memory_retention_vector : std_logic;
 
+  -- Qualify output transfers for the w memory retention vector path.
   signal w_out_i_enable_memory_retention_vector : std_logic;
   signal w_out_j_enable_memory_retention_vector : std_logic;
 
+  -- Qualify output transfers for the psi memory retention vector path.
   signal psi_out_enable_memory_retention_vector : std_logic;
 
-  -- DATA
-  signal size_r_in_memory_retention_vector : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_memory_retention_vector : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r memory retention vector.
+  signal size_r_in_memory_retention_vector : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_memory_retention_vector : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal f_in_memory_retention_vector : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal w_in_memory_retention_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for memory retention vector transfers.
+  signal f_in_memory_retention_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal w_in_memory_retention_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal psi_out_memory_retention_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for memory retention vector transfers.
+  signal psi_out_memory_retention_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- PRECEDENCE WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for precedence weighting.
   signal start_precedence_weighting : std_logic;
   signal ready_precedence_weighting : std_logic;
 
+  -- Qualify input transfers for the w precedence weighting path.
   signal w_in_enable_precedence_weighting : std_logic;
   signal p_in_enable_precedence_weighting : std_logic;
 
+  -- Qualify output transfers for the w precedence weighting path.
   signal w_out_enable_precedence_weighting : std_logic;
   signal p_out_enable_precedence_weighting : std_logic;
 
-  -- DATA
-  signal size_n_in_precedence_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n precedence weighting.
+  signal size_n_in_precedence_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal w_in_precedence_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal p_in_precedence_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for precedence weighting transfers.
+  signal w_in_precedence_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal p_in_precedence_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal p_out_precedence_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for precedence weighting transfers.
+  signal p_out_precedence_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- READ CONTENT WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for read content weighting.
   signal start_read_content_weighting : std_logic;
   signal ready_read_content_weighting : std_logic;
 
+  -- Qualify input transfers for the read content weighting path.
   signal k_in_enable_read_content_weighting : std_logic;
 
+  -- Qualify output transfers for the read content weighting path.
   signal k_out_enable_read_content_weighting : std_logic;
 
+  -- Qualify input transfers for the m read content weighting path.
   signal m_in_j_enable_read_content_weighting : std_logic;
   signal m_in_k_enable_read_content_weighting : std_logic;
 
+  -- Qualify output transfers for the m read content weighting path.
   signal m_out_j_enable_read_content_weighting : std_logic;
   signal m_out_k_enable_read_content_weighting : std_logic;
 
+  -- Qualify output transfers for the c read content weighting path.
   signal c_out_enable_read_content_weighting : std_logic;
 
-  -- DATA
-  signal size_n_in_read_content_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_read_content_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n read content weighting.
+  signal size_n_in_read_content_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_read_content_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal k_in_read_content_weighting    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal m_in_read_content_weighting    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_in_read_content_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for read content weighting transfers.
+  signal k_in_read_content_weighting    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal m_in_read_content_weighting    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal beta_in_read_content_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal c_out_read_content_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for read content weighting transfers.
+  signal c_out_read_content_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- READ VECTORS
-  -- CONTROL
+  -- Launch and completion handshake for read vectors.
   signal start_read_vectors : std_logic;
   signal ready_read_vectors : std_logic;
 
+  -- Qualify input transfers for the m read vectors path.
   signal m_in_j_enable_read_vectors : std_logic;
   signal m_in_k_enable_read_vectors : std_logic;
 
+  -- Qualify output transfers for the m read vectors path.
   signal m_out_j_enable_read_vectors : std_logic;
   signal m_out_k_enable_read_vectors : std_logic;
 
+  -- Qualify input transfers for the w read vectors path.
   signal w_in_i_enable_read_vectors : std_logic;
   signal w_in_j_enable_read_vectors : std_logic;
 
+  -- Qualify output transfers for the w read vectors path.
   signal w_out_i_enable_read_vectors : std_logic;
   signal w_out_j_enable_read_vectors : std_logic;
 
+  -- Qualify output transfers for the r read vectors path.
   signal r_out_i_enable_read_vectors : std_logic;
   signal r_out_k_enable_read_vectors : std_logic;
 
-  -- DATA
-  signal size_r_in_read_vectors : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_read_vectors : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_read_vectors : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r read vectors.
+  signal size_r_in_read_vectors : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_read_vectors : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_read_vectors : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal m_in_read_vectors : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal w_in_read_vectors : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for read vectors transfers.
+  signal m_in_read_vectors : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal w_in_read_vectors : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal r_out_read_vectors : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for read vectors transfers.
+  signal r_out_read_vectors : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- READ WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for read weighting.
   signal start_read_weighting : std_logic;
   signal ready_read_weighting : std_logic;
 
+  -- Qualify input transfers for the pi read weighting path.
   signal pi_in_i_enable_read_weighting : std_logic;
   signal pi_in_p_enable_read_weighting : std_logic;
 
+  -- Qualify output transfers for the pi read weighting path.
   signal pi_out_i_enable_read_weighting : std_logic;
   signal pi_out_p_enable_read_weighting : std_logic;
 
+  -- Qualify input transfers for the read weighting path.
   signal b_in_i_enable_read_weighting : std_logic;
   signal b_in_j_enable_read_weighting : std_logic;
 
+  -- Qualify output transfers for the read weighting path.
   signal b_out_i_enable_read_weighting : std_logic;
   signal b_out_j_enable_read_weighting : std_logic;
 
+  -- Qualify input transfers for the c read weighting path.
   signal c_in_i_enable_read_weighting : std_logic;
   signal c_in_j_enable_read_weighting : std_logic;
 
+  -- Qualify output transfers for the c read weighting path.
   signal c_out_i_enable_read_weighting : std_logic;
   signal c_out_j_enable_read_weighting : std_logic;
 
+  -- Qualify input transfers for the f read weighting path.
   signal f_in_i_enable_read_weighting : std_logic;
   signal f_in_j_enable_read_weighting : std_logic;
 
+  -- Qualify output transfers for the f read weighting path.
   signal f_out_i_enable_read_weighting : std_logic;
   signal f_out_j_enable_read_weighting : std_logic;
 
+  -- Qualify output transfers for the w read weighting path.
   signal w_out_i_enable_read_weighting : std_logic;
   signal w_out_j_enable_read_weighting : std_logic;
 
-  -- DATA
-  signal size_r_in_read_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_read_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r read weighting.
+  signal size_r_in_read_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_read_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal pi_in_read_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for read weighting transfers.
+  signal pi_in_read_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal b_in_read_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal c_in_read_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal f_in_read_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for read weighting transfers.
+  signal b_in_read_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal c_in_read_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal f_in_read_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal w_out_read_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for read weighting transfers.
+  signal w_out_read_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- SORT VECTOR
-  -- CONTROL
+  -- Launch and completion handshake for sort vector.
   signal start_sort_vector : std_logic;
   signal ready_sort_vector : std_logic;
 
+  -- Qualify input transfers for the u sort vector path.
   signal u_in_enable_sort_vector : std_logic;
 
+  -- Qualify output transfers for the u sort vector path.
   signal u_out_enable_sort_vector : std_logic;
 
+  -- Qualify output transfers for the phi sort vector path.
   signal phi_out_enable_sort_vector : std_logic;
 
-  -- DATA
-  signal size_n_in_sort_vector : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n sort vector.
+  signal size_n_in_sort_vector : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal u_in_sort_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for sort vector transfers.
+  signal u_in_sort_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal phi_out_sort_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for sort vector transfers.
+  signal phi_out_sort_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- TEMPORAL LINK MATRIX
-  -- CONTROL
+  -- Launch and completion handshake for temporal link matrix.
   signal start_temporal_link_matrix : std_logic;
   signal ready_temporal_link_matrix : std_logic;
 
+  -- Qualify input transfers for the g temporal link matrix path.
   signal l_in_g_enable_temporal_link_matrix : std_logic;
   signal l_in_j_enable_temporal_link_matrix : std_logic;
 
+  -- Qualify output transfers for the g temporal link matrix path.
   signal l_out_g_enable_temporal_link_matrix : std_logic;
   signal l_out_j_enable_temporal_link_matrix : std_logic;
 
+  -- Qualify input transfers for the w temporal link matrix path.
   signal w_in_enable_temporal_link_matrix : std_logic;
   signal p_in_enable_temporal_link_matrix : std_logic;
 
+  -- Qualify output transfers for the w temporal link matrix path.
   signal w_out_enable_temporal_link_matrix : std_logic;
   signal p_out_enable_temporal_link_matrix : std_logic;
 
-  -- DATA
-  signal size_n_in_temporal_link_matrix : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n temporal link matrix.
+  signal size_n_in_temporal_link_matrix : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal l_in_temporal_link_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal w_in_temporal_link_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal p_in_temporal_link_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for temporal link matrix transfers.
+  signal l_in_temporal_link_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal w_in_temporal_link_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal p_in_temporal_link_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal l_out_temporal_link_matrix : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for temporal link matrix transfers.
+  signal l_out_temporal_link_matrix : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- USAGE VECTOR
-  -- CONTROL
+  -- Launch and completion handshake for usage vector.
   signal start_usage_vector : std_logic;
   signal ready_usage_vector : std_logic;
 
+  -- Qualify input transfers for the u usage vector path.
   signal u_in_enable_usage_vector   : std_logic;
   signal w_in_enable_usage_vector   : std_logic;
   signal psi_in_enable_usage_vector : std_logic;
 
+  -- Qualify output transfers for the u usage vector path.
   signal u_out_enable_usage_vector   : std_logic;
   signal w_out_enable_usage_vector   : std_logic;
   signal psi_out_enable_usage_vector : std_logic;
 
-  -- DATA
-  signal size_n_in_usage_vector : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n usage vector.
+  signal size_n_in_usage_vector : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal u_in_usage_vector   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal w_in_usage_vector   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal psi_in_usage_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for usage vector transfers.
+  signal u_in_usage_vector   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal w_in_usage_vector   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal psi_in_usage_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal u_out_usage_vector : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for usage vector transfers.
+  signal u_out_usage_vector : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- WRITE CONTENT WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for write content weighting.
   signal start_write_content_weighting : std_logic;
   signal ready_write_content_weighting : std_logic;
 
+  -- Qualify input transfers for the write content weighting path.
   signal k_in_enable_write_content_weighting : std_logic;
 
+  -- Qualify output transfers for the write content weighting path.
   signal k_out_enable_write_content_weighting : std_logic;
 
+  -- Qualify input transfers for the m write content weighting path.
   signal m_in_j_enable_write_content_weighting : std_logic;
   signal m_in_k_enable_write_content_weighting : std_logic;
 
+  -- Qualify output transfers for the m write content weighting path.
   signal m_out_j_enable_write_content_weighting : std_logic;
   signal m_out_k_enable_write_content_weighting : std_logic;
 
+  -- Qualify output transfers for the c write content weighting path.
   signal c_out_enable_write_content_weighting : std_logic;
 
-  -- DATA
-  signal size_n_in_write_content_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_write_content_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n write content weighting.
+  signal size_n_in_write_content_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_write_content_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal k_in_write_content_weighting    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal m_in_write_content_weighting    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_in_write_content_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for write content weighting transfers.
+  signal k_in_write_content_weighting    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal m_in_write_content_weighting    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal beta_in_write_content_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal c_out_content_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for content weighting transfers.
+  signal c_out_content_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- WRITE WEIGHTING
-  -- CONTROL
+  -- Launch and completion handshake for write weighting.
   signal start_write_weighting : std_logic;
   signal ready_write_weighting : std_logic;
 
+  -- Qualify input transfers for the write weighting path.
   signal a_in_enable_write_weighting : std_logic;
   signal c_in_enable_write_weighting : std_logic;
 
+  -- Qualify output transfers for the write weighting path.
   signal a_out_enable_write_weighting : std_logic;
   signal c_out_enable_write_weighting : std_logic;
 
+  -- Qualify output transfers for the w write weighting path.
   signal w_out_enable_write_weighting : std_logic;
 
-  -- DATA
-  signal size_n_in_write_weighting : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for n write weighting.
+  signal size_n_in_write_weighting : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal a_in_write_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal c_in_write_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for write weighting transfers.
+  signal a_in_write_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal c_in_write_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal ga_in_write_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal gw_in_write_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for write weighting transfers.
+  signal ga_in_write_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal gw_in_write_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal w_out_write_weighting : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for write weighting transfers.
+  signal w_out_write_weighting : std_logic_vector(DATA_SIZE - 1 downto 0);
 
   -- ADDRESSING
-  -- CONTROL
+  -- Launch and completion handshake for addressing.
   signal start_addressing : std_logic;
   signal ready_addressing : std_logic;
 
+  -- Qualify input transfers for the read addressing path.
   signal k_read_in_i_enable_addressing : std_logic;
   signal k_read_in_k_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the read addressing path.
   signal k_read_out_i_enable_addressing : std_logic;
   signal k_read_out_k_enable_addressing : std_logic;
 
+  -- Qualify input transfers for the beta read addressing path.
   signal beta_read_in_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the beta read addressing path.
   signal beta_read_out_enable_addressing : std_logic;
 
+  -- Qualify input transfers for the f read addressing path.
   signal f_read_in_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the f read addressing path.
   signal f_read_out_enable_addressing : std_logic;
 
+  -- Qualify input transfers for the pi read addressing path.
   signal pi_read_in_i_enable_addressing : std_logic;
   signal pi_read_in_p_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the pi read addressing path.
   signal pi_read_out_i_enable_addressing : std_logic;
   signal pi_read_out_p_enable_addressing : std_logic;
 
+  -- Qualify input transfers for the write addressing path.
   signal k_write_in_k_enable_addressing : std_logic;
   signal e_write_in_k_enable_addressing : std_logic;
   signal v_write_in_k_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the write addressing path.
   signal k_write_out_k_enable_addressing : std_logic;
   signal e_write_out_k_enable_addressing : std_logic;
   signal v_write_out_k_enable_addressing : std_logic;
 
+  -- Qualify output transfers for the r addressing path.
   signal r_out_i_enable_addressing : std_logic;
   signal r_out_k_enable_addressing : std_logic;
 
-  -- DATA
-  signal size_r_in_addressing : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_n_in_addressing : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_w_in_addressing : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Operand dimensions and sample words for r addressing.
+  signal size_r_in_addressing : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_n_in_addressing : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal size_w_in_addressing : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  signal k_read_in_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_read_in_addressing : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal f_read_in_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal pi_read_in_addressing   : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for addressing transfers.
+  signal k_read_in_addressing    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal beta_read_in_addressing : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal f_read_in_addressing    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal pi_read_in_addressing   : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal k_write_in_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_write_in_addressing : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal e_write_in_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal v_write_in_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal ga_write_in_addressing   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal gw_write_in_addressing   : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Input words for addressing transfers.
+  signal k_write_in_addressing    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal beta_write_in_addressing : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal e_write_in_addressing    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal v_write_in_addressing    : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal ga_write_in_addressing   : std_logic_vector(DATA_SIZE - 1 downto 0);
+  signal gw_write_in_addressing   : std_logic_vector(DATA_SIZE - 1 downto 0);
 
-  signal r_out_addressing : std_logic_vector(DATA_SIZE-1 downto 0);
+  -- Output words for addressing transfers.
+  signal r_out_addressing : std_logic_vector(DATA_SIZE - 1 downto 0);
 
 begin
 
@@ -550,7 +661,8 @@ begin
   ------------------------------------------------------------------------------
 
   -- STIMULUS
-  memory_stimulus : accelerator_memory_stimulus
+  -- Drive the memory stimulus and observe completion.
+  u_memory_stimulus : accelerator_memory_stimulus
     generic map (
       -- SYSTEM-SIZE
       DATA_SIZE    => DATA_SIZE,
@@ -562,11 +674,11 @@ begin
       W => W,
       L => L,
       R => R
-      )
+    )
     port map (
       -- GLOBAL
-      CLK => CLK,
-      RST => RST,
+      clk => clk,
+      rst => rst,
 
       -- FORWARD WEIGHTING
       -- CONTROL
@@ -670,19 +782,22 @@ begin
       ACCELERATOR_MEMORY_GW_WRITE_IN   => gw_write_in_addressing,
 
       ACCELERATOR_MEMORY_R_OUT => r_out_addressing
-      );
+    );
 
   -- ALLOCATION WEIGHTING
-  accelerator_allocation_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_ALLOCATION_WEIGHTING_TEST) generate
-    allocation_weighting : accelerator_allocation_weighting
+
+  gen_accelerator_allocation_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_ALLOCATION_WEIGHTING_TEST) generate
+
+    -- Connect the allocation weighting to the test signals.
+    u_allocation_weighting : accelerator_allocation_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_allocation_weighting,
@@ -700,20 +815,24 @@ begin
         U_IN => u_in_allocation_weighting,
 
         A_OUT => a_out_allocation_weighting
-        );
-  end generate accelerator_allocation_weighting_test;
+      );
+
+  end generate gen_accelerator_allocation_weighting_test;
 
   -- BACKWARD WEIGHTING
-  accelerator_backward_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_BACKWARD_WEIGHTING_TEST) generate
-    backward_weighting : accelerator_backward_weighting
+
+  gen_accelerator_backward_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_BACKWARD_WEIGHTING_TEST) generate
+
+    -- Connect the backward weighting to the test signals.
+    u_backward_weighting : accelerator_backward_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_backward_weighting,
@@ -743,20 +862,24 @@ begin
         W_IN => w_in_backward_weighting,
 
         B_OUT => b_out_backward_weighting
-        );
-  end generate accelerator_backward_weighting_test;
+      );
+
+  end generate gen_accelerator_backward_weighting_test;
 
   -- FORWARD WEIGHTING
-  accelerator_forward_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_FORWARD_WEIGHTING_TEST) generate
-    forward_weighting : accelerator_forward_weighting
+
+  gen_accelerator_forward_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_FORWARD_WEIGHTING_TEST) generate
+
+    -- Connect the forward weighting to the test signals.
+    u_forward_weighting : accelerator_forward_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_forward_weighting,
@@ -786,20 +909,24 @@ begin
         W_IN => w_in_forward_weighting,
 
         F_OUT => f_out_forward_weighting
-        );
-  end generate accelerator_forward_weighting_test;
+      );
+
+  end generate gen_accelerator_forward_weighting_test;
 
   -- MEMORY MATRIX
-  accelerator_memory_matrix_test : if (ENABLE_ACCELERATOR_MEMORY_MATRIX_TEST) generate
-    memory_matrix : accelerator_memory_matrix
+
+  gen_accelerator_memory_matrix_test : if (ENABLE_ACCELERATOR_MEMORY_MATRIX_TEST) generate
+
+    -- Connect the memory matrix to the test signals.
+    u_memory_matrix : accelerator_memory_matrix
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_memory_matrix,
@@ -830,20 +957,24 @@ begin
         E_IN => e_in_memory_matrix,
 
         M_OUT => m_out_memory_matrix
-        );
-  end generate accelerator_memory_matrix_test;
+      );
+
+  end generate gen_accelerator_memory_matrix_test;
 
   -- MEMORY RETENTION VECTOR
-  accelerator_memory_retention_vector_test : if (ENABLE_ACCELERATOR_MEMORY_RETENTION_VECTOR_TEST) generate
-    memory_retention_vector : accelerator_memory_retention_vector
+
+  gen_accelerator_memory_retention_vector_test : if (ENABLE_ACCELERATOR_MEMORY_RETENTION_VECTOR_TEST) generate
+
+    -- Connect the memory retention vector to the test signals.
+    u_memory_retention_vector : accelerator_memory_retention_vector
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_memory_retention_vector,
@@ -869,20 +1000,24 @@ begin
         W_IN => w_in_memory_retention_vector,
 
         PSI_OUT => psi_out_memory_retention_vector
-        );
-  end generate accelerator_memory_retention_vector_test;
+      );
+
+  end generate gen_accelerator_memory_retention_vector_test;
 
   -- PRECEDENCE WEIGHTING
-  accelerator_precedence_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_PRECEDENCE_WEIGHTING_TEST) generate
-    precedence_weighting : accelerator_precedence_weighting
+
+  gen_accelerator_precedence_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_PRECEDENCE_WEIGHTING_TEST) generate
+
+    -- Connect the precedence weighting to the test signals.
+    u_precedence_weighting : accelerator_precedence_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_precedence_weighting,
@@ -901,20 +1036,24 @@ begin
         P_IN => p_in_precedence_weighting,
 
         P_OUT => p_out_precedence_weighting
-        );
-  end generate accelerator_precedence_weighting_test;
+      );
+
+  end generate gen_accelerator_precedence_weighting_test;
 
   -- READ CONTENT WEIGHTING
-  accelerator_read_content_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_READ_CONTENT_WEIGHTING_TEST) generate
-    read_content_weighting : accelerator_read_content_weighting
+
+  gen_accelerator_read_content_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_READ_CONTENT_WEIGHTING_TEST) generate
+
+    -- Connect the read content weighting to the test signals.
+    u_read_content_weighting : accelerator_read_content_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_read_content_weighting,
@@ -941,20 +1080,24 @@ begin
         BETA_IN => beta_in_read_content_weighting,
 
         C_OUT => c_out_read_content_weighting
-        );
-  end generate accelerator_read_content_weighting_test;
+      );
+
+  end generate gen_accelerator_read_content_weighting_test;
 
   -- READ VECTORS
-  accelerator_read_vectors_test : if (ENABLE_ACCELERATOR_MEMORY_READ_VECTORS_TEST) generate
-    read_vectors : accelerator_read_vectors
+
+  gen_accelerator_read_vectors_test : if (ENABLE_ACCELERATOR_MEMORY_READ_VECTORS_TEST) generate
+
+    -- Connect the read vectors to the test signals.
+    u_read_vectors : accelerator_read_vectors
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_read_vectors,
@@ -984,20 +1127,24 @@ begin
         W_IN => w_in_read_vectors,
 
         R_OUT => r_out_read_vectors
-        );
-  end generate accelerator_read_vectors_test;
+      );
+
+  end generate gen_accelerator_read_vectors_test;
 
   -- READ WEIGHTING
-  accelerator_read_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_READ_WEIGHTING_TEST) generate
-    read_weighting : accelerator_read_weighting
+
+  gen_accelerator_read_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_READ_WEIGHTING_TEST) generate
+
+    -- Connect the read weighting to the test signals.
+    u_read_weighting : accelerator_read_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_read_weighting,
@@ -1041,20 +1188,24 @@ begin
         F_IN => f_in_read_weighting,
 
         W_OUT => w_out_read_weighting
-        );
-  end generate accelerator_read_weighting_test;
+      );
+
+  end generate gen_accelerator_read_weighting_test;
 
   -- SORT VECTOR
-  accelerator_sort_vector_test : if (ENABLE_ACCELERATOR_MEMORY_SORT_VECTOR_TEST) generate
-    sort_vector : accelerator_sort_vector
+
+  gen_accelerator_sort_vector_test : if (ENABLE_ACCELERATOR_MEMORY_SORT_VECTOR_TEST) generate
+
+    -- Connect the sort vector to the test signals.
+    u_sort_vector : accelerator_sort_vector
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_sort_vector,
@@ -1072,20 +1223,24 @@ begin
         U_IN => u_in_sort_vector,
 
         PHI_OUT => phi_out_sort_vector
-        );
-  end generate accelerator_sort_vector_test;
+      );
+
+  end generate gen_accelerator_sort_vector_test;
 
   -- TEMPORAL LINK MATRIX
-  accelerator_temporal_link_matrix_test : if (ENABLE_ACCELERATOR_MEMORY_TEMPORAL_LINK_MATRIX_TEST) generate
-    temporal_link_matrix : accelerator_temporal_link_matrix
+
+  gen_accelerator_temporal_link_matrix_test : if (ENABLE_ACCELERATOR_MEMORY_TEMPORAL_LINK_MATRIX_TEST) generate
+
+    -- Connect the temporal link matrix to the test signals.
+    u_temporal_link_matrix : accelerator_temporal_link_matrix
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_temporal_link_matrix,
@@ -1111,20 +1266,24 @@ begin
         P_IN => p_in_temporal_link_matrix,
 
         L_OUT => l_out_temporal_link_matrix
-        );
-  end generate accelerator_temporal_link_matrix_test;
+      );
+
+  end generate gen_accelerator_temporal_link_matrix_test;
 
   -- USAGE VECTOR
-  accelerator_usage_vector_test : if (ENABLE_ACCELERATOR_MEMORY_USAGE_VECTOR_TEST) generate
-    usage_vector : accelerator_usage_vector
+
+  gen_accelerator_usage_vector_test : if (ENABLE_ACCELERATOR_MEMORY_USAGE_VECTOR_TEST) generate
+
+    -- Connect the usage vector to the test signals.
+    u_usage_vector : accelerator_usage_vector
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_usage_vector,
@@ -1146,20 +1305,24 @@ begin
         PSI_IN => psi_in_usage_vector,
 
         U_OUT => u_out_usage_vector
-        );
-  end generate accelerator_usage_vector_test;
+      );
+
+  end generate gen_accelerator_usage_vector_test;
 
   -- WRITE CONTENT WEIGHTING
-  accelerator_write_content_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_WRITE_CONTENT_WEIGHTING_TEST) generate
-    write_content_weighting : accelerator_write_content_weighting
+
+  gen_accelerator_write_content_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_WRITE_CONTENT_WEIGHTING_TEST) generate
+
+    -- Connect the write content weighting to the test signals.
+    u_write_content_weighting : accelerator_write_content_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_write_content_weighting,
@@ -1184,20 +1347,24 @@ begin
         BETA_IN => beta_in_write_content_weighting,
 
         C_OUT => c_out_content_weighting
-        );
-  end generate accelerator_write_content_weighting_test;
+      );
+
+  end generate gen_accelerator_write_content_weighting_test;
 
   -- WRITE WEIGHTING
-  accelerator_write_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_WRITE_WEIGHTING_TEST) generate
-    write_weighting : accelerator_write_weighting
+
+  gen_accelerator_write_weighting_test : if (ENABLE_ACCELERATOR_MEMORY_WRITE_WEIGHTING_TEST) generate
+
+    -- Connect the write weighting to the test signals.
+    u_write_weighting : accelerator_write_weighting
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_write_weighting,
@@ -1221,20 +1388,26 @@ begin
         GW_IN => gw_in_write_weighting,
 
         W_OUT => w_out_write_weighting
-        );
-  end generate accelerator_write_weighting_test;
+      );
+
+  end generate gen_accelerator_write_weighting_test;
 
   -- ADDRESSING
-  accelerator_addressing_test : if (ENABLE_ACCELERATOR_MEMORY_ADDRESSING_TEST) generate
-    addressing : accelerator_addressing
+
+  -- Elaborate the accelerator addressing test only when selected.
+
+  gen_accelerator_addressing_test : if (ENABLE_ACCELERATOR_MEMORY_ADDRESSING_TEST) generate
+
+    -- Connect the addressing to the test signals.
+    u_addressing : accelerator_addressing
       generic map (
         DATA_SIZE    => DATA_SIZE,
         CONTROL_SIZE => CONTROL_SIZE
-        )
+      )
       port map (
         -- GLOBAL
-        CLK => CLK,
-        RST => RST,
+        clk => clk,
+        rst => rst,
 
         -- CONTROL
         START => start_addressing,
@@ -1289,7 +1462,8 @@ begin
         GW_WRITE_IN   => gw_write_in_addressing,
 
         R_OUT => r_out_addressing
-        );
-  end generate accelerator_addressing_test;
+      );
+
+  end generate gen_accelerator_addressing_test;
 
 end accelerator_memory_testbench_architecture;

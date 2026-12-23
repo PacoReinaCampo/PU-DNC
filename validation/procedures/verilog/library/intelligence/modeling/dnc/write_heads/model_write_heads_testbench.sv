@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the write heads stimulus source and selected test instances.
 module model_write_heads_testbench;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,7 @@ module model_write_heads_testbench;
   parameter DATA_SIZE = 64;
   parameter CONTROL_SIZE = 64;
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64;
   parameter Y = 64;
   parameter N = 64;
@@ -63,71 +65,87 @@ module model_write_heads_testbench;
   //////////////////////////////////////////////////////////////////////////////
 
   // GLOBAL
-  wire                 CLK;
-  wire                 RST;
+  // Clock for the driver and monitor.
+  wire clk;
+  wire rst;
 
   // ALLOCATION GATE
   // CONTROL
-  wire                 start_allocation_gate;
-  wire                 ready_allocation_gate;
+  // Start and completion handshake for allocation gate.
+  wire start_allocation_gate;
+  wire ready_allocation_gate;
 
   // DATA
+  // Input samples for GA.
   wire [DATA_SIZE-1:0] ga_in_allocation_gate;
   wire                 ga_out_allocation_gate;
 
   // ERASE VECTOR
   // CONTROL
-  wire                 start_erase_vector;
-  wire                 ready_erase_vector;
+  // Start and completion handshake for erase vector.
+  wire start_erase_vector;
+  wire ready_erase_vector;
 
-  wire                 e_in_enable_erase_vector;
-  wire                 e_out_enable_erase_vector;
+  // Qualify input samples for erase vector.
+  wire e_in_enable_erase_vector;
+  wire e_out_enable_erase_vector;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_w_in_erase_vector;
   wire [DATA_SIZE-1:0] e_in_erase_vector;
   wire                 e_out_erase_vector;
 
   // WRITE GATE
   // CONTROL
-  wire                 start_write_gate;
-  wire                 ready_write_gate;
+  // Start and completion handshake for write gate.
+  wire start_write_gate;
+  wire ready_write_gate;
 
   // DATA
+  // Input samples for GW.
   wire [DATA_SIZE-1:0] gw_in_write_gate;
   wire                 gw_out_write_gate;
 
   // WRITE KEY
   // CONTROL
-  wire                 start_write_key;
-  wire                 ready_write_key;
+  // Start and completion handshake for write key.
+  wire start_write_key;
+  wire ready_write_key;
 
-  wire                 k_in_enable_write_key;
-  wire                 k_out_enable_write_key;
+  // Qualify input samples on the KEY stream for write.
+  wire k_in_enable_write_key;
+  wire k_out_enable_write_key;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_w_in_write_key;
   wire [DATA_SIZE-1:0] k_in_write_key;
   wire [DATA_SIZE-1:0] k_out_write_key;
 
   // WRITE STRENGHT
   // CONTROL
-  wire                 start_write_strength;
-  wire                 ready_write_strength;
+  // Start and completion handshake for write strength.
+  wire start_write_strength;
+  wire ready_write_strength;
 
   // DATA
+  // Input samples for beta.
   wire [DATA_SIZE-1:0] beta_in_write_strength;
   wire [DATA_SIZE-1:0] beta_out_write_strength;
 
   // WRITE VECTOR
   // CONTROL
-  wire                 start_write_vector;
-  wire                 ready_write_vector;
+  // Start and completion handshake for write vector.
+  wire start_write_vector;
+  wire ready_write_vector;
 
-  wire                 v_in_enable_write_vector;
-  wire                 v_out_enable_write_vector;
+  // Qualify input samples for write vector.
+  wire v_in_enable_write_vector;
+  wire v_out_enable_write_vector;
 
   // DATA
+  // Operand dimensions and data for the current operation.
   wire [DATA_SIZE-1:0] size_w_in_write_vector;
   wire [DATA_SIZE-1:0] v_in_write_vector;
   wire [DATA_SIZE-1:0] v_out_write_vector;
@@ -137,89 +155,90 @@ module model_write_heads_testbench;
   //////////////////////////////////////////////////////////////////////////////
 
   // STIMULUS
+  // Supply test vectors and handshake controls for write heads.
   model_write_heads_stimulus #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_heads_stimulus (
+  ) u_write_heads_stimulus (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .clk(clk),
+    .rst(rst),
 
     // ALLOCATION GATE
     // CONTROL
-    .ACCELERATOR_ALLOCATION_GATE_START(start_allocation_gate),
-    .ACCELERATOR_ALLOCATION_GATE_READY(ready_allocation_gate),
+    .accelerator_allocation_gate_start(start_allocation_gate),
+    .accelerator_allocation_gate_ready(ready_allocation_gate),
 
     // DATA
-    .ACCELERATOR_ALLOCATION_GATE_GA_IN (ga_in_allocation_gate),
-    .ACCELERATOR_ALLOCATION_GATE_GA_OUT(ga_out_allocation_gate),
+    .accelerator_allocation_gate_ga_in (ga_in_allocation_gate),
+    .accelerator_allocation_gate_ga_out(ga_out_allocation_gate),
 
     // ERASE VECTOR
     // CONTROL
-    .ACCELERATOR_ERASE_VECTOR_START(start_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_READY(ready_erase_vector),
+    .accelerator_erase_vector_start(start_erase_vector),
+    .accelerator_erase_vector_ready(ready_erase_vector),
 
-    .ACCELERATOR_ERASE_VECTOR_E_IN_ENABLE (e_in_enable_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_OUT_ENABLE(e_out_enable_erase_vector),
+    .accelerator_erase_vector_e_in_enable (e_in_enable_erase_vector),
+    .accelerator_erase_vector_e_out_enable(e_out_enable_erase_vector),
 
     // DATA
-    .ACCELERATOR_ERASE_VECTOR_SIZE_W_IN(size_w_in_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_IN     (e_in_erase_vector),
-    .ACCELERATOR_ERASE_VECTOR_E_OUT    (e_out_erase_vector),
+    .accelerator_erase_vector_size_w_in(size_w_in_erase_vector),
+    .accelerator_erase_vector_e_in     (e_in_erase_vector),
+    .accelerator_erase_vector_e_out    (e_out_erase_vector),
 
     // WRITE GATE
     // CONTROL
-    .ACCELERATOR_WRITE_GATE_START(start_write_gate),
-    .ACCELERATOR_WRITE_GATE_READY(ready_write_gate),
+    .accelerator_write_gate_start(start_write_gate),
+    .accelerator_write_gate_ready(ready_write_gate),
 
     // DATA
-    .ACCELERATOR_WRITE_GATE_GW_IN (gw_in_write_gate),
-    .ACCELERATOR_WRITE_GATE_GW_OUT(gw_out_write_gate),
+    .accelerator_write_gate_gw_in (gw_in_write_gate),
+    .accelerator_write_gate_gw_out(gw_out_write_gate),
 
     // WRITE KEY
     // CONTROL
-    .ACCELERATOR_WRITE_KEY_START(start_write_key),
-    .ACCELERATOR_WRITE_KEY_READY(ready_write_key),
+    .accelerator_write_key_start(start_write_key),
+    .accelerator_write_key_ready(ready_write_key),
 
-    .ACCELERATOR_WRITE_KEY_K_IN_ENABLE (k_in_enable_write_key),
-    .ACCELERATOR_WRITE_KEY_K_OUT_ENABLE(k_out_enable_write_key),
+    .accelerator_write_key_k_in_enable (k_in_enable_write_key),
+    .accelerator_write_key_k_out_enable(k_out_enable_write_key),
 
     // DATA
-    .ACCELERATOR_WRITE_KEY_SIZE_W_IN(size_w_in_write_key),
-    .ACCELERATOR_WRITE_KEY_K_IN     (k_in_write_key),
-    .ACCELERATOR_WRITE_KEY_K_OUT    (k_out_write_key),
+    .accelerator_write_key_size_w_in(size_w_in_write_key),
+    .accelerator_write_key_k_in     (k_in_write_key),
+    .accelerator_write_key_k_out    (k_out_write_key),
 
     // WRITE STRENGTH
     // CONTROL
-    .ACCELERATOR_WRITE_STRENGTH_START(start_write_strength),
-    .ACCELERATOR_WRITE_STRENGTH_READY(ready_write_strength),
+    .accelerator_write_strength_start(start_write_strength),
+    .accelerator_write_strength_ready(ready_write_strength),
 
     // DATA
-    .ACCELERATOR_WRITE_STRENGTH_BETA_IN (beta_in_write_strength),
-    .ACCELERATOR_WRITE_STRENGTH_BETA_OUT(beta_out_write_strength),
+    .accelerator_write_strength_beta_in (beta_in_write_strength),
+    .accelerator_write_strength_beta_out(beta_out_write_strength),
 
     // WRITE VECTOR
     // CONTROL
-    .ACCELERATOR_WRITE_VECTOR_START(start_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_READY(ready_write_vector),
+    .accelerator_write_vector_start(start_write_vector),
+    .accelerator_write_vector_ready(ready_write_vector),
 
-    .ACCELERATOR_WRITE_VECTOR_V_IN_ENABLE (v_in_enable_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_OUT_ENABLE(v_out_enable_write_vector),
+    .accelerator_write_vector_v_in_enable (v_in_enable_write_vector),
+    .accelerator_write_vector_v_out_enable(v_out_enable_write_vector),
 
     // DATA
-    .ACCELERATOR_WRITE_VECTOR_SIZE_W_IN(size_w_in_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_IN     (v_in_write_vector),
-    .ACCELERATOR_WRITE_VECTOR_V_OUT    (v_out_write_vector)
+    .accelerator_write_vector_size_w_in(size_w_in_write_vector),
+    .accelerator_write_vector_v_in     (v_in_write_vector),
+    .accelerator_write_vector_v_out    (v_out_write_vector)
   );
 
   // ALLOCATION GATE
   model_allocation_gate #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) allocation_gate (
+  ) u_allocation_gate (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_allocation_gate),
@@ -234,10 +253,10 @@ module model_write_heads_testbench;
   model_erase_vector #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) erase_vector (
+  ) u_erase_vector (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_erase_vector),
@@ -256,10 +275,10 @@ module model_write_heads_testbench;
   model_write_gate #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_gate (
+  ) u_write_gate (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_write_gate),
@@ -274,10 +293,10 @@ module model_write_heads_testbench;
   model_write_key #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_key (
+  ) u_write_key (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_write_key),
@@ -296,10 +315,10 @@ module model_write_heads_testbench;
   model_write_strength #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_strength (
+  ) u_write_strength (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_write_strength),
@@ -314,10 +333,10 @@ module model_write_heads_testbench;
   model_write_vector #(
     .DATA_SIZE   (DATA_SIZE),
     .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_vector (
+  ) u_write_vector (
     // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+    .CLK(clk),
+    .RST(rst),
 
     // CONTROL
     .START(start_write_vector),
@@ -332,4 +351,4 @@ module model_write_heads_testbench;
     .V_OUT    (v_out_write_vector)
   );
 
-endmodule
+endmodule : model_write_heads_testbench

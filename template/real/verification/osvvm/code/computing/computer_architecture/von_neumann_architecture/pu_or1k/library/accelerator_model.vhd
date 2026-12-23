@@ -38,40 +38,48 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+-- Extend both unsigned operands by one bit before adding to retain carry.
+-- Register the sum on each rising edge. A low reset clears all result bits asynchronously.
+
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Unsigned addition with a separate high carry bit.
 
 entity accelerator_model is
   generic (
+    -- Input word width before carry extension.
     DATA_SIZE : positive := 4
-    );
+  );
   port (
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Rising-edge clock and asynchronous active-low reset.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
 
-    DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-    );
+    -- Two unsigned inputs and a sum extended by one carry bit.
+    data_a_in : in    unsigned(DATA_SIZE - 1 downto 0);
+    data_b_in : in    unsigned(DATA_SIZE - 1 downto 0);
+    data_out  : out   unsigned(DATA_SIZE downto 0)
+  );
 end entity accelerator_model;
+
+-- Form the reference sum from zero-extended operands.
 
 architecture accelerator_model_architecture of accelerator_model is
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  model : process (CLK, RST) is
-    variable carry_int : std_logic;
+  -- Clear immediately or capture the full sum on the next rising edge.
+  p_reference_sum : process (clk, rst_n) is
   begin
-    if(RST = '0') then
-      DATA_OUT <= (others => '0');
-    elsif(rising_edge(CLK)) then
-      DATA_OUT <= ('0' & DATA_A_IN) + ('0' & DATA_B_IN);
+
+    if (rst_n = '0') then
+      data_out <= (others => '0');
+    elsif (rising_edge(clk)) then
+      data_out <= ('0' & data_a_in) + ('0' & data_b_in);
     end if;
-  end process model;
+
+  end process p_reference_sum;
 
 end architecture accelerator_model_architecture;

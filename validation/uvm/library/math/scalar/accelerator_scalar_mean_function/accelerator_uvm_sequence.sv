@@ -37,6 +37,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Supply transaction items to the sequencer.
 class accelerator_uvm_sequence extends uvm_sequence #(accelerator_uvm_sequence_item);
   // Sequence Item method instantiation
   accelerator_uvm_sequence_item req;
@@ -45,7 +46,9 @@ class accelerator_uvm_sequence extends uvm_sequence #(accelerator_uvm_sequence_i
   `uvm_object_utils(accelerator_uvm_sequence)
 
   // Constructor
-  function new(string name = "sequence");
+  function new(
+  // UVM instance name and component context.
+               string name = "sequence");
     super.new(name);
   endfunction
 
@@ -54,4 +57,4 @@ class accelerator_uvm_sequence extends uvm_sequence #(accelerator_uvm_sequence_i
     `uvm_info(get_type_name(), "Base Sequence: Inside Body", UVM_LOW);
     `uvm_do(req);
   endtask
-endclass
+endclass : accelerator_uvm_sequence

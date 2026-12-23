@@ -37,11 +37,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence memory inputs under the selected test controls.
 module accelerator_memory_stimulus #(
   // SYSTEM-SIZE
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 64,
 
+  // Operand dimensions used by the selected tests.
   parameter X = 64,
   parameter Y = 64,
   parameter N = 64,
@@ -50,63 +52,84 @@ module accelerator_memory_stimulus #(
   parameter R = 64
 ) (
   // GLOBAL
-  output CLK,
-  output RST,
+  // Clock and controls for the test interface.
+  output clk,
+  output rst,
 
   // CONTROL
-  output ACCELERATOR_MEMORY_START,
-  input  ACCELERATOR_MEMORY_READY,
+  // Start and completion handshake for accelerator memory.
+  output accelerator_memory_start,
+  input  accelerator_memory_ready,
 
-  output ACCELERATOR_MEMORY_K_READ_IN_I_ENABLE,
-  output ACCELERATOR_MEMORY_K_READ_IN_K_ENABLE,
+  // Qualify input samples on the K READ stream for accelerator memory.
+  output accelerator_memory_k_read_in_i_enable,
+  output accelerator_memory_k_read_in_k_enable,
 
-  input ACCELERATOR_MEMORY_K_READ_OUT_I_ENABLE,
-  input ACCELERATOR_MEMORY_K_READ_OUT_K_ENABLE,
+  // Qualify output samples on the K READ stream for accelerator memory.
+  input accelerator_memory_k_read_out_i_enable,
+  input accelerator_memory_k_read_out_k_enable,
 
-  output ACCELERATOR_MEMORY_BETA_READ_IN_ENABLE,
+  // Qualify input samples on the BETA READ stream for accelerator memory.
+  output accelerator_memory_beta_read_in_enable,
 
-  input ACCELERATOR_MEMORY_BETA_READ_OUT_ENABLE,
+  // Qualify output samples on the BETA READ stream for accelerator memory.
+  input accelerator_memory_beta_read_out_enable,
 
-  output ACCELERATOR_MEMORY_F_READ_IN_ENABLE,
+  // Qualify input samples on the F READ stream for accelerator memory.
+  output accelerator_memory_f_read_in_enable,
 
-  input ACCELERATOR_MEMORY_F_READ_OUT_ENABLE,
+  // Qualify output samples on the F READ stream for accelerator memory.
+  input accelerator_memory_f_read_out_enable,
 
-  output ACCELERATOR_MEMORY_PI_READ_IN_ENABLE,
+  // Qualify input samples on the PI READ stream for accelerator memory.
+  output accelerator_memory_pi_read_in_enable,
 
-  input ACCELERATOR_MEMORY_PI_READ_OUT_ENABLE,
+  // Qualify output samples on the PI READ stream for accelerator memory.
+  input accelerator_memory_pi_read_out_enable,
 
-  output ACCELERATOR_MEMORY_K_WRITE_IN_K_ENABLE,
+  // Qualify input samples on the K WRITE stream for accelerator memory.
+  output accelerator_memory_k_write_in_k_enable,
 
-  input ACCELERATOR_MEMORY_K_WRITE_OUT_K_ENABLE,
+  // Qualify output samples on the K WRITE stream for accelerator memory.
+  input accelerator_memory_k_write_out_k_enable,
 
-  output ACCELERATOR_MEMORY_E_WRITE_IN_K_ENABLE,
+  // Qualify input samples on the E WRITE stream for accelerator memory.
+  output accelerator_memory_e_write_in_k_enable,
 
-  input ACCELERATOR_MEMORY_E_WRITE_OUT_K_ENABLE,
+  // Qualify output samples on the E WRITE stream for accelerator memory.
+  input accelerator_memory_e_write_out_k_enable,
 
-  output ACCELERATOR_MEMORY_V_WRITE_IN_K_ENABLE,
+  // Qualify input samples on the V WRITE stream for accelerator memory.
+  output accelerator_memory_v_write_in_k_enable,
 
-  input ACCELERATOR_MEMORY_V_WRITE_OUT_K_ENABLE,
+  // Qualify output samples on the V WRITE stream for accelerator memory.
+  input accelerator_memory_v_write_out_k_enable,
 
-  input ACCELERATOR_MEMORY_R_OUT_I_ENABLE,
-  input ACCELERATOR_MEMORY_R_OUT_K_ENABLE,
+  // Qualify output samples on the R stream for accelerator memory.
+  input accelerator_memory_r_out_i_enable,
+  input accelerator_memory_r_out_k_enable,
 
   // DATA
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_SIZE_R_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_SIZE_W_IN,
+  // Operand dimensions and data for the current operation.
+  output [DATA_SIZE-1:0] accelerator_memory_size_r_in,
+  output [DATA_SIZE-1:0] accelerator_memory_size_w_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_K_READ_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_BETA_READ_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_F_READ_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_PI_READ_IN,
+  // Input samples on the K READ stream for accelerator memory.
+  output [DATA_SIZE-1:0] accelerator_memory_k_read_in,
+  output [DATA_SIZE-1:0] accelerator_memory_beta_read_in,
+  output [DATA_SIZE-1:0] accelerator_memory_f_read_in,
+  output [DATA_SIZE-1:0] accelerator_memory_pi_read_in,
 
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_K_WRITE_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_BETA_WRITE_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_E_WRITE_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_V_WRITE_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_GA_WRITE_IN,
-  output [DATA_SIZE-1:0] ACCELERATOR_MEMORY_GW_WRITE_IN,
+  // Input samples on the K WRITE stream for accelerator memory.
+  output [DATA_SIZE-1:0] accelerator_memory_k_write_in,
+  output [DATA_SIZE-1:0] accelerator_memory_beta_write_in,
+  output [DATA_SIZE-1:0] accelerator_memory_e_write_in,
+  output [DATA_SIZE-1:0] accelerator_memory_v_write_in,
+  output [DATA_SIZE-1:0] accelerator_memory_ga_write_in,
+  output [DATA_SIZE-1:0] accelerator_memory_gw_write_in,
 
-  input [DATA_SIZE-1:0] ACCELERATOR_MEMORY_R_OUT
+  // Output samples on the R stream for accelerator memory.
+  input [DATA_SIZE-1:0] accelerator_memory_r_out
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -121,4 +144,4 @@ module accelerator_memory_stimulus #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-endmodule
+endmodule : accelerator_memory_stimulus

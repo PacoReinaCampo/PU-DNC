@@ -37,49 +37,34 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Register ~(data_a_in ^ data_b_in) at each active event when reset is high.
+// The low reset level clears the datapath on a clock edge. A rising reset edge also executes the logic.
 module xnor_gate #(
+  // Common width for both inputs and the output register.
   parameter DATA_SIZE = 64
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and active-low reset. The rising edge of either signal triggers evaluation.
+  input clk,
+  input rst_n,
 
-  // DATA
-  input [DATA_SIZE-1:0] DATA_A_IN,
-  input [DATA_SIZE-1:0] DATA_B_IN,
+  // Parallel inputs to the bitwise gate.
+  input [DATA_SIZE-1:0] data_a_in,
+  input [DATA_SIZE-1:0] data_b_in,
 
-  output reg [DATA_SIZE-1:0] DATA_OUT
+  // Registered bitwise result at the input width.
+  output reg [DATA_SIZE-1:0] data_out
 );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
+  // Value loaded when a rising clock samples reset low.
   parameter ZERO_DATA = 0;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Signals
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // DATA_OUT = DATA_A_IN xnor DATA_B_IN
-
-  // CONTROL
-  always @(posedge CLK or posedge RST) begin
-    if (RST == 1'b0) begin
-      // Data Outputs
-      DATA_OUT <= ZERO_DATA;
+  // Update on the clock edge and also on reset release.
+  always @(posedge clk or posedge rst_n) begin : p_register_result
+    if (rst_n == 1'b0) begin
+      data_out <= ZERO_DATA;
     end else begin
-      // Data Outputs
-      DATA_OUT <= ~(DATA_A_IN ^ DATA_B_IN);
+      data_out <= ~(data_a_in ^ data_b_in);
     end
   end
 
-endmodule
+endmodule : xnor_gate

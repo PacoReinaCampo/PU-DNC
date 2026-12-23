@@ -37,18 +37,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Carry the two operand bytes and the nine-bit sum between the driver and monitor.
 interface peripheral_design_if (
+  // Clock and controls for the test interface.
   input logic clk,
   input logic rst
 );
 
+  // Operands used to exercise the adder.
   logic [7:0] ip1;
   logic [7:0] ip2;
 
+  // Result returned by the adder.
   logic [8:0] out;
 
   // clocking driver_cb @(posedge clk);
   // default input #1 output #1;
   // endclocking
 
-endinterface
+endinterface : peripheral_design_if

@@ -39,168 +39,182 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_arithmetic_vhdl_pkg.all;
+  use work.accelerator_core_vhdl_pkg.all;
 
-use work.accelerator_arithmetic_vhdl_pkg.all;
-use work.accelerator_core_vhdl_pkg.all;
+-- Compute the allocation weighting from the supplied data streams.
 
 entity accelerator_allocation_weighting is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    U_IN_ENABLE : in std_logic;         -- for j in 0 to N-1
+    u_in_enable : in    std_logic; -- for j in 0 to N-1
 
-    U_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    u_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    A_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    a_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- U input stream.
+    u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    A_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- A result stream.
+    a_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_allocation_weighting;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture accelerator_allocation_weighting_architecture of accelerator_allocation_weighting is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- a[phi[j]] = (1-u[phi[j]]) times the product of earlier usages.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    ALLOCATION_START_STATE,
-    ALLOCATION_PRODUCT_STATE,
-    ALLOCATION_STORE_STATE,
-    OUTPUT_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_ALLOCATION_START,
+    STATE_ALLOCATION_PRODUCT,
+    STATE_ALLOCATION_STORE,
+    STATE_OUTPUT
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal count_u : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal idx_j         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal count_u       : natural range 0 to MAX_DIM;
 
+  -- Running product and allocation buffers.
   signal product_int : dnc_word;
-  signal u_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal alloc_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal u_buf       : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal alloc_buf   : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the allocation weighting datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      U_OUT_ENABLE <= '0';
-      A_OUT_ENABLE <= '0';
-      A_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      idx_k <= 0;
-      len_n <= 0;
-      count_u <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      U_OUT_ENABLE <= '0';
-      A_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_n <= to_integer(unsigned(SIZE_N_IN));
+    if (rst = '0') then
+      current_state <= STATE_STARTER;
+      ready         <= '0';
+      u_out_enable  <= '0';
+      a_out_enable  <= '0';
+      a_out         <= ZERO_DATA;
+      idx_j         <= 0;
+      idx_k         <= 0;
+      len_n         <= 0;
+      count_u       <= 0;
+    elsif rising_edge(clk) then
+      ready        <= '0';
+      u_out_enable <= '0';
+      a_out_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_n <= to_integer(unsigned(size_n_in));
             idx_j <= 0;
             idx_k <= 0;
-            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_n_in)) = 0) then
+              ready <= '1';
             else
-              count_u <= 0;
-              U_OUT_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_u       <= 0;
+              u_out_enable  <= '1';
+              current_state <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_u < len_n and U_IN_ENABLE = '1') then
-            u_buf(count_u) <= U_IN;
-            count_u <= count_u + 1;
+        when STATE_INPUT =>
+
+          if (count_u < len_n and u_in_enable = '1') then
+            u_buf(count_u) <= u_in;
+            count_u        <= count_u + 1;
             if (count_u + 1 < len_n) then
-              U_OUT_ENABLE <= '1';
+              u_out_enable <= '1';
             end if;
           end if;
           if (count_u = len_n) then
-            state <= ALLOCATION_START_STATE;
+            current_state <= STATE_ALLOCATION_START;
           end if;
 
-        when ALLOCATION_START_STATE =>
-          -- Multiply preceding usages directly, with stable tie breaking.
-          product_int <= ONE_DATA;
-          state <= ALLOCATION_PRODUCT_STATE;
+        when STATE_ALLOCATION_START =>
 
-        when ALLOCATION_PRODUCT_STATE =>
+          -- Multiply preceding usages directly, with stable tie breaking.
+          product_int   <= ONE_DATA;
+          current_state <= STATE_ALLOCATION_PRODUCT;
+
+        when STATE_ALLOCATION_PRODUCT =>
+
           if (fp_less(u_buf(idx_k), u_buf(idx_j)) or (u_buf(idx_k) = u_buf(idx_j) and idx_k < idx_j)) then
             product_int <= fp_mul(product_int, u_buf(idx_k));
           end if;
           if (idx_k + 1 = len_n) then
-            idx_k <= 0;
-            state <= ALLOCATION_STORE_STATE;
+            idx_k         <= 0;
+            current_state <= STATE_ALLOCATION_STORE;
           else
             idx_k <= idx_k + 1;
           end if;
 
-        when ALLOCATION_STORE_STATE =>
+        when STATE_ALLOCATION_STORE =>
+
           alloc_buf(idx_j) <= fp_mul(fp_sub(ONE_DATA, u_buf(idx_j)), product_int);
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= OUTPUT_STATE;
+            idx_j         <= 0;
+            current_state <= STATE_OUTPUT;
           else
-            idx_j <= idx_j + 1;
-            state <= ALLOCATION_START_STATE;
+            idx_j         <= idx_j + 1;
+            current_state <= STATE_ALLOCATION_START;
           end if;
 
-        when OUTPUT_STATE =>
-          A_OUT <= alloc_buf(idx_j);
-          A_OUT_ENABLE <= '1';
+        when STATE_OUTPUT =>
+
+          a_out        <= alloc_buf(idx_j);
+          a_out_enable <= '1';
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
             idx_j <= idx_j + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture accelerator_allocation_weighting_architecture;

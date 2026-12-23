@@ -1,9 +1,17 @@
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 // One bus request must retire exactly once before the next request.
-module dnc_accelerator_soc_uvm_monitor (input wire clk, rst_n, start, ready);
+module dnc_accelerator_soc_uvm_monitor (
+  // Clock and controls for the test interface.
+  input wire clk,
+  input wire rst_n,
+  input wire start,
+  input wire ready
+);
+  // Remember whether a request is awaiting completion.
   bit pending;
-  always @(posedge clk) begin
+  // Track requests until the matching response arrives.
+  always @(posedge clk) begin : p_track_requests
     if (!rst_n) pending <= 0;
     else if (start) begin
       if (pending) $fatal(1, "Overlapping bus request");
@@ -13,4 +21,4 @@ module dnc_accelerator_soc_uvm_monitor (input wire clk, rst_n, start, ready);
       pending <= 0;
     end
   end
-endmodule
+endmodule : dnc_accelerator_soc_uvm_monitor

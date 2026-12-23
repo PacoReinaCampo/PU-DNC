@@ -36,23 +36,20 @@
 --
 --------------------------------------------------------------------------------
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Share the input and output vectors at a common data width.
 
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Common vector declarations for the state example.
 package traditional_state_pkg is
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  -- Width shared by both state vectors.
+  constant DATA_BIT_SIZE : integer := 128;
 
-  constant DATA_BIT_SIZE integer := 128;
+  -- Shared input and output words.
+  signal data_in  : std_logic_vector(DATA_BIT_SIZE - 1 downto 0);
+  signal data_out : std_logic_vector(DATA_BIT_SIZE - 1 downto 0);
 
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  signal data_in  : std_logic_vector(DATA_BIT_SIZE-1 downto 0);;
-  signal data_out : std_logic_vector(DATA_BIT_SIZE-1 downto 0);;
-
-end traditional_state_pkg;
+end package traditional_state_pkg;

@@ -39,14 +39,18 @@
 
 `include "accelerator_package.sv"
 
+// Configure the transaction count and run the test environment through the virtual interface.
 program accelerator_test (
+  // Transaction interface shared by the driver and monitor.
   peripheral_design_if vif
 );
+  // Agents responsible for driving and checking test transactions.
   accelerator_environment environment;
 
-  initial begin
+  // Start the test activities and wait for completion.
+  initial begin : p_run_environment
     environment                       = new(vif);
     environment.agent.generator.count = 5;
     environment.run();
   end
-endprogram
+endprogram : accelerator_test

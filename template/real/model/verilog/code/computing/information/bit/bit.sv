@@ -37,45 +37,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Register data_in at each active event when reset is high.
+// The low reset level clears the datapath on a clock edge. A rising reset edge also executes the logic.
 module bit_gate (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and active-low reset. The rising edge of either signal triggers evaluation.
+  input clk,
+  input rst_n,
 
-  // DATA
-  input DATA_IN,
+  // Bit sampled when reset is high.
+  input data_in,
 
-  output reg DATA_OUT
+  // Stored value of the last input sample.
+  output reg data_out
 );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Signals
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // DATA_OUT = DATA_IN
-
-  // CONTROL
-  always @(posedge CLK or posedge RST) begin
-    if(RST == 1'b0) begin
-      // Data Outputs
-      DATA_OUT <= 1'b0;
-    end
-    else begin
-      // Data Outputs
-      DATA_OUT <= DATA_IN;
+  // Update on the clock edge and also on reset release.
+  always @(posedge clk or posedge rst_n) begin : p_register_result
+    if (rst_n == 1'b0) begin
+      data_out <= 1'b0;
+    end else begin
+      data_out <= data_in;
     end
   end
 
-endmodule
+endmodule : bit_gate

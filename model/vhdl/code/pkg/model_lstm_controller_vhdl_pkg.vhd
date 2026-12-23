@@ -37,1200 +37,1261 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_math_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_math_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
-
+-- Define shared LSTM controller declarations for the behavioral model.
 package model_lstm_controller_vhdl_pkg is
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
 
-  type trainer_output is record
+  -- Types
+
+  -- Bundle the updated weights and biases.
+
+  type trainer_output_t is record
+    -- Weight and bias arrays returned by the trainer.
     matrix_w_output : matrix_buffer;
     tensor_k_output : tensor_buffer;
     matrix_v_output : matrix_buffer;
     tensor_d_output : tensor_buffer;
     matrix_u_output : matrix_buffer;
     vector_b_output : vector_buffer;
-  end record trainer_output;
+  end record trainer_output_t;
 
-  ------------------------------------------------------------------------------
   -- Components
-  ------------------------------------------------------------------------------
 
   component model_activation_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      K_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      D_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      D_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+      d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      U_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      U_IN_P_ENABLE : in std_logic;     -- for p in 0 to L-1
+      u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_ENABLE : in std_logic;      -- for s in 0 to S-1
+      xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_ENABLE : out std_logic;    -- for s in 0 to S-1
+      xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      h_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      A_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      a_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      A_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- A result stream.
+      a_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_activation_gate_vector;
 
   component model_activation_trainer is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to X-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to X-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to X-1
-      X_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to X-1
+      x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_T_ENABLE : in std_logic;   -- for t in 0 to T-1
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_T_ENABLE : in std_logic;    -- for t in 0 to T-1
-      XI_IN_S_ENABLE : in std_logic;    -- for s in 0 to S-1
+      xi_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      XI_OUT_S_ENABLE : out std_logic;  -- for s in 0 to S-1
+      xi_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      xi_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      H_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      H_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      A_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      A_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      a_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      a_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      A_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      A_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      a_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      a_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      I_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      I_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      i_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      i_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      I_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      I_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      i_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      i_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      S_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      S_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      s_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      s_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      S_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      S_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      s_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      s_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_M_ENABLE : out std_logic;   -- for s in 0 to M-1
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_m_enable : out   std_logic; -- for s in 0 to M-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      I_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with A.
+      a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_activation_trainer;
 
   component model_input_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      K_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      D_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      D_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+      d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      U_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      U_IN_P_ENABLE : in std_logic;     -- for p in 0 to L-1
+      u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_ENABLE : in std_logic;      -- for s in 0 to S-1
+      xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_ENABLE : out std_logic;    -- for s in 0 to S-1
+      xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      h_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      I_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      i_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      I_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- I result stream.
+      i_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_input_gate_vector;
 
   component model_input_trainer is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to X-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to X-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to X-1
-      X_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to X-1
+      x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_T_ENABLE : in std_logic;   -- for t in 0 to T-1
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_T_ENABLE : in std_logic;    -- for t in 0 to T-1
-      XI_IN_S_ENABLE : in std_logic;    -- for s in 0 to S-1
+      xi_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      XI_OUT_S_ENABLE : out std_logic;  -- for s in 0 to S-1
+      xi_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      xi_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      H_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      H_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      A_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      A_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      a_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      a_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      A_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      A_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      a_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      a_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      I_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      I_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      i_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      i_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      I_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      I_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      i_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      i_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      S_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      S_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      s_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      s_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      S_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      S_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      s_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      s_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_M_ENABLE : out std_logic;   -- for s in 0 to M-1
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_m_enable : out   std_logic; -- for s in 0 to M-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      I_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with A.
+      a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_input_trainer;
 
   component model_output_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      K_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      D_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      D_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+      d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      U_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      U_IN_P_ENABLE : in std_logic;     -- for p in 0 to L-1
+      u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_ENABLE : in std_logic;      -- for s in 0 to S-1
+      xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_ENABLE : out std_logic;    -- for s in 0 to S-1
+      xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      h_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      O_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      o_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      O_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- O result stream.
+      o_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_output_gate_vector;
 
   component model_output_trainer is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to X-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to X-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to X-1
-      X_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to X-1
+      x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_T_ENABLE : in std_logic;   -- for t in 0 to T-1
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_T_ENABLE : in std_logic;    -- for t in 0 to T-1
-      XI_IN_S_ENABLE : in std_logic;    -- for s in 0 to S-1
+      xi_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      XI_OUT_S_ENABLE : out std_logic;  -- for s in 0 to S-1
+      xi_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      xi_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      H_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      H_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      A_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      A_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      a_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      a_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      A_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      A_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      a_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      a_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      O_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      O_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      o_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      o_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      O_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      O_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      o_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      o_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_M_ENABLE : out std_logic;   -- for s in 0 to M-1
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_m_enable : out   std_logic; -- for s in 0 to M-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      O_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with A.
+      a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      o_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_output_trainer;
 
   component model_forget_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      K_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      D_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      D_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+      d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      U_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      U_IN_P_ENABLE : in std_logic;     -- for p in 0 to L-1
+      u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_ENABLE : in std_logic;      -- for s in 0 to S-1
+      xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_ENABLE : out std_logic;    -- for s in 0 to S-1
+      xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      h_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      F_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      f_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      F_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- F result stream.
+      f_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_forget_gate_vector;
 
   component model_forget_trainer is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to X-1
-      X_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to X-1
+      x_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to X-1
-      X_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to X-1
+      x_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_T_ENABLE : in std_logic;   -- for t in 0 to T-1
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_T_ENABLE : in std_logic;    -- for t in 0 to T-1
-      XI_IN_S_ENABLE : in std_logic;    -- for s in 0 to S-1
+      xi_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      xi_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_T_ENABLE : out std_logic;  -- for t in 0 to T-1
-      XI_OUT_S_ENABLE : out std_logic;  -- for s in 0 to S-1
+      xi_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      xi_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      H_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      h_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      h_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      H_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      h_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      h_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      F_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      F_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      f_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      f_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      F_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      F_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      f_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      f_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      S_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      S_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      s_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      s_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      S_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      S_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      s_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      s_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_M_ENABLE : out std_logic;   -- for s in 0 to M-1
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_m_enable : out   std_logic; -- for s in 0 to M-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      b_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      F_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with F.
+      f_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_forget_trainer;
 
   component model_state_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      I_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
-      F_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
-      A_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      i_in_enable : in    std_logic; -- for l in 0 to L-1
+      f_in_enable : in    std_logic; -- for l in 0 to L-1
+      a_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      I_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
-      F_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
-      A_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      i_out_enable : out   std_logic; -- for l in 0 to L-1
+      f_out_enable : out   std_logic; -- for l in 0 to L-1
+      a_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      S_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      s_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      S_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      s_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      I_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      F_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      A_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with S.
+      s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      i_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      f_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      a_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      S_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- S result stream.
+      s_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_state_gate_vector;
 
   component model_hidden_gate_vector is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      S_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
-      O_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      s_in_enable : in    std_logic; -- for l in 0 to L-1
+      o_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      S_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
-      O_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      s_out_enable : out   std_logic; -- for l in 0 to L-1
+      o_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      S_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      O_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with S.
+      s_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      o_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      H_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- H result stream.
+      h_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_hidden_gate_vector;
 
   component model_controller is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      W_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      W_IN_X_ENABLE : in std_logic;     -- for x in 0 to X-1
+      w_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      w_in_x_enable : in    std_logic; -- for x in 0 to X-1
 
-      W_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      W_OUT_X_ENABLE : out std_logic;   -- for x in 0 to X-1
+      w_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      w_out_x_enable : out   std_logic; -- for x in 0 to X-1
 
-      K_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      K_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      K_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      k_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      k_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      K_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      K_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      K_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      k_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      k_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      k_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      D_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      D_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      D_IN_M_ENABLE : in std_logic;     -- for m in 0 to M-1
+      d_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      d_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      D_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      D_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      D_OUT_M_ENABLE : out std_logic;   -- for m in 0 to M-1
+      d_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      d_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      d_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      U_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      U_IN_P_ENABLE : in std_logic;     -- for p in 0 to L-1
+      u_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      u_in_p_enable : in    std_logic; -- for p in 0 to L-1
 
-      U_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      U_OUT_P_ENABLE : out std_logic;   -- for p in 0 to L-1
+      u_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      u_out_p_enable : out   std_logic; -- for p in 0 to L-1
 
-      V_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
-      V_IN_S_ENABLE : in std_logic;     -- for s in 0 to S-1
+      v_in_l_enable : in    std_logic; -- for l in 0 to L-1
+      v_in_s_enable : in    std_logic; -- for s in 0 to S-1
 
-      V_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
-      V_OUT_S_ENABLE : out std_logic;   -- for s in 0 to S-1
+      v_out_l_enable : out   std_logic; -- for l in 0 to L-1
+      v_out_s_enable : out   std_logic; -- for s in 0 to S-1
 
-      B_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      b_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      B_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      b_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      X_IN_ENABLE : in std_logic;       -- for x in 0 to X-1
+      x_in_enable : in    std_logic; -- for x in 0 to X-1
 
-      X_OUT_ENABLE : out std_logic;     -- for x in 0 to X-1
+      x_out_enable : out   std_logic; -- for x in 0 to X-1
 
-      R_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1 (read heads flow)
-      R_IN_K_ENABLE : in std_logic;     -- for k in 0 to W-1
+      r_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_in_k_enable : in    std_logic; -- for k in 0 to W-1
 
-      R_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1 (read heads flow)
-      R_OUT_K_ENABLE : out std_logic;   -- for k in 0 to W-1
+      r_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      r_out_k_enable : out   std_logic; -- for k in 0 to W-1
 
-      RHO_IN_I_ENABLE : in std_logic;   -- for i in 0 to R-1 (read heads flow)
-      RHO_IN_M_ENABLE : in std_logic;   -- for m in 0 to M-1
+      rho_in_i_enable : in    std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_in_m_enable : in    std_logic; -- for m in 0 to M-1
 
-      RHO_OUT_I_ENABLE : out std_logic;  -- for i in 0 to R-1 (read heads flow)
-      RHO_OUT_M_ENABLE : out std_logic;  -- for m in 0 to M-1
+      rho_out_i_enable : out   std_logic; -- for i in 0 to R-1 (read heads flow)
+      rho_out_m_enable : out   std_logic; -- for m in 0 to M-1
 
-      XI_IN_ENABLE : in std_logic;      -- for s in 0 to S-1
+      xi_in_enable : in    std_logic; -- for s in 0 to S-1
 
-      XI_OUT_ENABLE : out std_logic;    -- for s in 0 to S-1
+      xi_out_enable : out   std_logic; -- for s in 0 to S-1
 
-      H_IN_ENABLE : in std_logic;       -- for l in 0 to L-1
+      h_in_enable : in    std_logic; -- for l in 0 to L-1
 
-      H_OUT_ENABLE : out std_logic;     -- for l in 0 to L-1
+      h_out_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_x_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_w_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_s_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_m_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      W_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      D_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      K_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      V_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      B_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Controller parameters presented to the datapath.
+      w_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      R_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
-      RHO_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
-      XI_IN  : in std_logic_vector(DATA_SIZE-1 downto 0);
-      H_IN   : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Input streams starting with X.
+      x_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      r_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      rho_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      xi_in  : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+      h_in   : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      W_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      D_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      K_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      U_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      V_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
-      B_OUT : out std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Weight and bias results from the controller update.
+      w_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      d_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      k_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      u_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      v_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
+      b_out : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      H_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- H result stream.
+      h_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_controller;
 
   component model_trainer_vector_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      X_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      x_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      Y_OUT_T_ENABLE : out std_logic;   -- for l in 0 to T-1
-      Y_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      y_out_t_enable : out   std_logic; -- for l in 0 to T-1
+      y_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      LENGTH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_trainer_vector_differentiation;
 
   component model_trainer_matrix_differentiation is
     generic (
+      -- Data and control widths in bits.
       DATA_SIZE    : integer := 64;
       CONTROL_SIZE : integer := 4
-      );
+    );
     port (
-      -- GLOBAL
-      CLK : in std_logic;
-      RST : in std_logic;
+      -- Clock and reset inputs.
+      clk : in    std_logic;
+      rst : in    std_logic;
 
-      -- CONTROL
-      START : in  std_logic;
-      READY : out std_logic;
+      -- Request and completion handshake.
+      start : in    std_logic;
+      ready : out   std_logic;
 
-      X_IN_T_ENABLE : in std_logic;     -- for t in 0 to T-1
-      X_IN_I_ENABLE : in std_logic;     -- for i in 0 to R-1
-      X_IN_L_ENABLE : in std_logic;     -- for l in 0 to L-1
+      x_in_t_enable : in    std_logic; -- for t in 0 to T-1
+      x_in_i_enable : in    std_logic; -- for i in 0 to R-1
+      x_in_l_enable : in    std_logic; -- for l in 0 to L-1
 
-      X_OUT_T_ENABLE : out std_logic;   -- for t in 0 to T-1
-      X_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1
-      X_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      x_out_t_enable : out   std_logic; -- for t in 0 to T-1
+      x_out_i_enable : out   std_logic; -- for i in 0 to R-1
+      x_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      Y_OUT_T_ENABLE : out std_logic;   -- for l in 0 to T-1
-      Y_OUT_I_ENABLE : out std_logic;   -- for i in 0 to R-1
-      Y_OUT_L_ENABLE : out std_logic;   -- for l in 0 to L-1
+      y_out_t_enable : out   std_logic; -- for l in 0 to T-1
+      y_out_i_enable : out   std_logic; -- for i in 0 to R-1
+      y_out_l_enable : out   std_logic; -- for l in 0 to L-1
 
-      -- DATA
-      SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-      SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      size_t_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_r_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
+      size_l_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-      LENGTH_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- Active dimension limits for the streamed operands.
+      length_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      X_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+      -- X input stream.
+      x_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-      Y_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-      );
-  end component;
+      -- Y result stream.
+      y_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+    );
+  end component model_trainer_matrix_differentiation;
 
-  ------------------------------------------------------------------------------
   -- Functions
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the trainer vector differentiation operation.
 
   function function_trainer_vector_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Vector operand.
     vector_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Evaluate the trainer matrix differentiation operation.
 
   function function_trainer_matrix_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Matrix operand.
     matrix_input : tensor_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
 
-  ------------------------------------------------------------------------------
-  -- Controller
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- CONVOLUTIONAL
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the activation convolutional gate vector operation.
 
   function function_model_activation_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1238,21 +1299,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the input convolutional gate vector operation.
 
   function function_model_input_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1260,21 +1326,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the output convolutional gate vector operation.
 
   function function_model_output_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1282,21 +1353,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the forget convolutional gate vector operation.
 
   function function_model_forget_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1304,47 +1380,60 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the state convolutional gate vector operation.
 
   function function_model_state_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_i_input : vector_buffer;
     vector_f_input : vector_buffer;
     vector_a_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the hidden convolutional gate vector operation.
 
   function function_model_hidden_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_o_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the LSTM convolutional controller operation.
 
   function function_model_lstm_convolutional_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1352,25 +1441,28 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
 
-  ------------------------------------------------------------------------------
   -- STANDARD
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the activation standard gate vector operation.
 
   function function_model_activation_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1378,21 +1470,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the input standard gate vector operation.
 
   function function_model_input_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1400,21 +1497,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the output standard gate vector operation.
 
   function function_model_output_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1422,21 +1524,26 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the forget standard gate vector operation.
 
   function function_model_forget_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1444,47 +1551,60 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the state standard gate vector operation.
 
   function function_model_state_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_i_input : vector_buffer;
     vector_f_input : vector_buffer;
     vector_a_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the hidden standard gate vector operation.
 
   function function_model_hidden_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_o_input : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Evaluate the LSTM standard controller operation.
 
   function function_model_lstm_standard_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1492,442 +1612,610 @@ package model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
 
-  ------------------------------------------------------------------------------
   -- Trainer
-  ------------------------------------------------------------------------------
+
+  -- Compute training updates for the LSTM activation w path.
 
   function function_model_lstm_activation_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM activation k path.
 
   function function_model_lstm_activation_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM activation u path.
 
   function function_model_lstm_activation_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM activation v path.
 
   function function_model_lstm_activation_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM activation d path.
 
   function function_model_lstm_activation_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM activation b path.
 
   function function_model_lstm_activation_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Compute training updates for the LSTM activation path.
 
   function function_model_lstm_activation_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output;
+  ) return trainer_output_t;
+
+  -- Compute training updates for the LSTM forget w path.
 
   function function_model_lstm_forget_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM forget k path.
 
   function function_model_lstm_forget_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM forget u path.
 
   function function_model_lstm_forget_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM forget v path.
 
   function function_model_lstm_forget_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM forget d path.
 
   function function_model_lstm_forget_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM forget b path.
 
   function function_model_lstm_forget_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Compute training updates for the LSTM forget path.
 
   function function_model_lstm_forget_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output;
+  ) return trainer_output_t;
+
+  -- Compute training updates for the LSTM input w path.
 
   function function_model_lstm_input_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM input k path.
 
   function function_model_lstm_input_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM input u path.
 
   function function_model_lstm_input_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM input v path.
 
   function function_model_lstm_input_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM input d path.
 
   function function_model_lstm_input_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM input b path.
 
   function function_model_lstm_input_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Compute training updates for the LSTM input path.
 
   function function_model_lstm_input_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output;
+  ) return trainer_output_t;
+
+  -- Compute training updates for the LSTM output w path.
 
   function function_model_lstm_output_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_x_input : matrix_buffer;
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM output k path.
 
   function function_model_lstm_output_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_r_input : tensor_buffer;
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM output u path.
 
   function function_model_lstm_output_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM output v path.
 
   function function_model_lstm_output_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands.
     vector_xi_input : matrix_buffer;
     vector_h_input  : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer;
+  ) return matrix_buffer;
+
+  -- Compute training updates for the LSTM output d path.
 
   function function_model_lstm_output_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return tensor_buffer;
+  ) return tensor_buffer;
+
+  -- Compute training updates for the LSTM output b path.
 
   function function_model_lstm_output_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return vector_buffer;
+  ) return vector_buffer;
+
+  -- Compute training updates for the LSTM output path.
 
   function function_model_lstm_output_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return trainer_output;
+  ) return trainer_output_t;
 
-end model_lstm_controller_vhdl_pkg;
+end package model_lstm_controller_vhdl_pkg;
 
 package body model_lstm_controller_vhdl_pkg is
 
-  ------------------------------------------------------------------------------
   -- Functions
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the trainer vector differentiation operation.
 
   function function_trainer_vector_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Vector operand.
     vector_input : matrix_buffer
-    ) return matrix_buffer is
+  ) return matrix_buffer is
+
+    -- Local result storage.
     variable result : matrix_buffer := (others => (others => ZERO_DATA));
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t-1, l)), LENGTH_IN);
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        result(t, l) := fp_mul(fp_sub(vector_input(t, l), vector_input(t - 1, l)), length_in);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_trainer_vector_differentiation;
 
+  -- Evaluate the trainer matrix differentiation operation.
+
   function function_trainer_matrix_differentiation (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    LENGTH_IN : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    length_in : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Matrix operand.
     matrix_input : tensor_buffer
-    ) return tensor_buffer is
+  ) return tensor_buffer is
+
+    -- Local result storage.
     variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-        for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t-1, i, l)), LENGTH_IN);
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+        for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(t, i, l) := fp_mul(fp_sub(matrix_input(t, i, l), matrix_input(t - 1, i, l)), length_in);
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_trainer_matrix_differentiation;
 
-  ------------------------------------------------------------------------------
-  -- Controller
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- CONVOLUTIONAL
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the activation convolutional gate vector operation.
 
   function function_model_activation_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -1935,17 +2223,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_convolution : matrix_buffer;
     variable matrix_convolution : vector_buffer;
     variable vector_adder       : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_a_output : vector_buffer;
 
   begin
@@ -1954,117 +2245,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)*r(t;i;k)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_w_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                              tensor_a_input => tensor_k_input,
+                                                              matrix_b_input => matrix_r_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- W(l;x)*x(t;x)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_x_in,
+                                                              size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                              matrix_a_input => matrix_w_input,
+                                                              vector_b_input => vector_x_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- V(l;s)*xi(t;s)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_s_in,
+                                                              size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                              matrix_a_input => matrix_v_input,
+                                                              vector_b_input => vector_xi_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- D(i;l;m)*rho(t;i;m)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_m_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                              tensor_a_input => tensor_d_input,
+                                                              matrix_b_input => matrix_rho_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- U(l;l)*h(t-1;l)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                              matrix_a_input => matrix_u_input,
+                                                              vector_b_input => vector_h_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- tanh(i(t;l))
     vector_a_output := function_vector_tanh (
-      SIZE_IN => SIZE_L_IN,
+                                             size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                             vector_input => vector_adder
+                                           );
 
     return vector_a_output;
+
   end function function_model_activation_convolutional_gate_vector;
 
-  function function_model_input_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the input convolutional gate vector operation.
 
+  function function_model_input_convolutional_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2072,17 +2368,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_convolution : matrix_buffer;
     variable matrix_convolution : vector_buffer;
     variable vector_adder       : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_i_output : vector_buffer;
 
   begin
@@ -2091,117 +2390,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)*r(t;i;k)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_w_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                              tensor_a_input => tensor_k_input,
+                                                              matrix_b_input => matrix_r_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- W(l;x)*x(t;x)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_x_in,
+                                                              size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                              matrix_a_input => matrix_w_input,
+                                                              vector_b_input => vector_x_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- V(l;s)*xi(t;s)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_s_in,
+                                                              size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                              matrix_a_input => matrix_v_input,
+                                                              vector_b_input => vector_xi_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- D(i;l;m)*rho(t;i;m)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_m_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                              tensor_a_input => tensor_d_input,
+                                                              matrix_b_input => matrix_rho_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- U(l;l)*h(t-1;l)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                              matrix_a_input => matrix_u_input,
+                                                              vector_b_input => vector_h_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- logistic(i(t;l))
     vector_i_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_i_output;
+
   end function function_model_input_convolutional_gate_vector;
 
-  function function_model_output_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the output convolutional gate vector operation.
 
+  function function_model_output_convolutional_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2209,17 +2513,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_convolution : matrix_buffer;
     variable matrix_convolution : vector_buffer;
     variable vector_adder       : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_o_output : vector_buffer;
 
   begin
@@ -2228,117 +2535,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)*r(t;i;k)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_w_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                              tensor_a_input => tensor_k_input,
+                                                              matrix_b_input => matrix_r_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- W(l;x)*x(t;x)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_x_in,
+                                                              size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                              matrix_a_input => matrix_w_input,
+                                                              vector_b_input => vector_x_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- V(l;s)*xi(t;s)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_s_in,
+                                                              size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                              matrix_a_input => matrix_v_input,
+                                                              vector_b_input => vector_xi_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- D(i;l;m)*rho(t;i;m)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_m_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                              tensor_a_input => tensor_d_input,
+                                                              matrix_b_input => matrix_rho_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- U(l;l)*h(t-1;l)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                              matrix_a_input => matrix_u_input,
+                                                              vector_b_input => vector_h_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- logistic(o(t;l))
     vector_o_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_o_output;
+
   end function function_model_output_convolutional_gate_vector;
 
-  function function_model_forget_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the forget convolutional gate vector operation.
 
+  function function_model_forget_convolutional_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2346,17 +2658,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_convolution : matrix_buffer;
     variable matrix_convolution : vector_buffer;
     variable vector_adder       : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_f_output : vector_buffer;
 
   begin
@@ -2365,126 +2680,133 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)*r(t;i;k)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_w_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                              tensor_a_input => tensor_k_input,
+                                                              matrix_b_input => matrix_r_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- W(l;x)*x(t;x)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_x_in,
+                                                              size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                              matrix_a_input => matrix_w_input,
+                                                              vector_b_input => vector_x_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- V(l;s)*xi(t;s)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_s_in,
+                                                              size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                              matrix_a_input => matrix_v_input,
+                                                              vector_b_input => vector_xi_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- D(i;l;m)*rho(t;i;m)
     tensor_convolution := function_tensor_matrix_convolution (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                              size_a_i_in => size_r_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_a_k_in => size_m_in,
+                                                              size_b_i_in => size_r_in,
+                                                              size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                              tensor_a_input => tensor_d_input,
+                                                              matrix_b_input => matrix_rho_input
+                                                            );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_convolution
-      );
+                                               vector_input => tensor_convolution
+                                             );
 
     -- U(l;l)*h(t-1;l)
     matrix_convolution := function_matrix_vector_convolution (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                              size_a_i_in => size_l_in,
+                                                              size_a_j_in => size_l_in,
+                                                              size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                              matrix_a_input => matrix_u_input,
+                                                              vector_b_input => vector_h_input
+                                                            );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_convolution
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_convolution
+                                               );
 
     -- logistic(f(t;l))
     vector_f_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_f_output;
+
   end function function_model_forget_convolutional_gate_vector;
 
-  function function_model_state_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the state convolutional gate vector operation.
 
+  function function_model_state_convolutional_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_i_input : vector_buffer;
     vector_f_input : vector_buffer;
     vector_a_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Intermediate scalar arithmetic result.
+    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE - 1 downto 0);
+    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Buffer the vector results.
     variable vector_s_output : vector_buffer;
 
   begin
@@ -2493,40 +2815,48 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- s(t=0;l) = 0
 
-    for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+    for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
       scalar_first_operation_int := function_scalar_float_multiplier (
-        scalar_a_input => vector_f_input(l),
-        scalar_b_input => vector_s_input(l)
-        );
+                                                                      scalar_a_input => vector_f_input(l),
+                                                                      scalar_b_input => vector_s_input(l)
+                                                                    );
 
       scalar_second_operation_int := function_scalar_float_multiplier (
-        scalar_a_input => vector_i_input(l),
-        scalar_b_input => vector_a_input(l)
-        );
+                                                                       scalar_a_input => vector_i_input(l),
+                                                                       scalar_b_input => vector_a_input(l)
+                                                                     );
 
       vector_s_output(l) := function_scalar_float_adder (
-        OPERATION => '1',
+                                                         operation => '1',
 
-        scalar_a_input => scalar_first_operation_int,
-        scalar_b_input => scalar_second_operation_int
-        );
+                                                         scalar_a_input => scalar_first_operation_int,
+                                                         scalar_b_input => scalar_second_operation_int
+                                                       );
+
     end loop;
 
     return vector_s_output;
+
   end function function_model_state_convolutional_gate_vector;
 
-  function function_model_hidden_convolutional_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the hidden convolutional gate vector operation.
 
+  function function_model_hidden_convolutional_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_o_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -2535,29 +2865,34 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- h(t=0;l) = 0; h(t;l=0) = 0
     vector_h_output := function_vector_tanh (
-      SIZE_IN => SIZE_L_IN,
+                                             size_in => size_l_in,
 
-      vector_input => vector_s_input
-      );
+                                             vector_input => vector_s_input
+                                           );
 
     vector_h_output := function_vector_float_multiplier (
-      SIZE_IN => SIZE_L_IN,
+                                                         size_in => size_l_in,
 
-      vector_a_input => vector_o_input,
-      vector_b_input => vector_h_output
-      );
+                                                         vector_a_input => vector_o_input,
+                                                         vector_b_input => vector_h_output
+                                                       );
 
     return vector_h_output;
+
   end function function_model_hidden_convolutional_gate_vector;
 
-  function function_model_lstm_convolutional_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the LSTM convolutional controller operation.
 
+  function function_model_lstm_convolutional_controller (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2565,21 +2900,25 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local vector storage for the input operands.
     variable vector_a_int : vector_buffer;
     variable vector_f_int : vector_buffer;
     variable vector_i_int : vector_buffer;
     variable vector_o_int : vector_buffer;
 
+    -- Local vector storage for the input operands.
     variable vector_s_in_int  : vector_buffer;
     variable vector_s_out_int : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -2588,151 +2927,154 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- a(t;l) = tanh(W(l;x)*x(t;x) + K(i;l;k)*r(t;i;k) + D(i;l;m)*rho(t;i;m) + V(l;s)*xi(t;s) + U(l;l)*h(t-1;l) + b(l))
     vector_a_int := function_model_activation_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                         size_x_in => size_x_in,
+                                                                         size_w_in => size_w_in,
+                                                                         size_l_in => size_l_in,
+                                                                         size_r_in => size_r_in,
+                                                                         size_s_in => size_s_in,
+                                                                         size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                         matrix_w_input => matrix_w_input,
+                                                                         tensor_k_input => tensor_k_input,
+                                                                         matrix_u_input => matrix_u_input,
+                                                                         matrix_v_input => matrix_v_input,
+                                                                         tensor_d_input => tensor_d_input,
+                                                                         vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                         vector_x_input   => vector_x_input,
+                                                                         matrix_r_input   => matrix_r_input,
+                                                                         vector_xi_input  => vector_xi_input,
+                                                                         matrix_rho_input => matrix_rho_input,
+                                                                         vector_h_input   => vector_h_input
+                                                                       );
 
     -- VECTOR_FORGET_STATE
 
     -- f(t;l) = sigmoid(W(l;x)*x(t;x) + K(i;l;k)*r(t;i;k) + D(i;l;m)*rho(t;i;m) + V(l;s)*xi(t;s) + U(l;l)*h(t-1;l) + b(l))
     vector_f_int := function_model_forget_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                     size_x_in => size_x_in,
+                                                                     size_w_in => size_w_in,
+                                                                     size_l_in => size_l_in,
+                                                                     size_r_in => size_r_in,
+                                                                     size_s_in => size_s_in,
+                                                                     size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                     matrix_w_input => matrix_w_input,
+                                                                     tensor_k_input => tensor_k_input,
+                                                                     matrix_u_input => matrix_u_input,
+                                                                     matrix_v_input => matrix_v_input,
+                                                                     tensor_d_input => tensor_d_input,
+                                                                     vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                     vector_x_input   => vector_x_input,
+                                                                     matrix_r_input   => matrix_r_input,
+                                                                     vector_xi_input  => vector_xi_input,
+                                                                     matrix_rho_input => matrix_rho_input,
+                                                                     vector_h_input   => vector_h_input
+                                                                   );
 
     -- VECTOR_INPUT_STATE
 
     -- i(t;l) = sigmoid(W(l;x)*x(t;x) + K(i;l;k)*r(t;i;k) + D(i;l;m)*rho(t;i;m) + V(l;s)*xi(t;s) + U(l;l)*h(t-1;l) + b(l))
     vector_i_int := function_model_input_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                    size_x_in => size_x_in,
+                                                                    size_w_in => size_w_in,
+                                                                    size_l_in => size_l_in,
+                                                                    size_r_in => size_r_in,
+                                                                    size_s_in => size_s_in,
+                                                                    size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                    matrix_w_input => matrix_w_input,
+                                                                    tensor_k_input => tensor_k_input,
+                                                                    matrix_u_input => matrix_u_input,
+                                                                    matrix_v_input => matrix_v_input,
+                                                                    tensor_d_input => tensor_d_input,
+                                                                    vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                    vector_x_input   => vector_x_input,
+                                                                    matrix_r_input   => matrix_r_input,
+                                                                    vector_xi_input  => vector_xi_input,
+                                                                    matrix_rho_input => matrix_rho_input,
+                                                                    vector_h_input   => vector_h_input
+                                                                  );
 
     -- VECTOR_STATE_STATE
 
     -- s(t;l) = f(t;l) o s(t-1;l) + i(t;l) o a(t;l)
     -- s(t=0;l) = 0
     vector_s_out_int := function_model_state_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                        size_x_in => size_x_in,
+                                                                        size_w_in => size_w_in,
+                                                                        size_l_in => size_l_in,
+                                                                        size_r_in => size_r_in,
+                                                                        size_s_in => size_s_in,
+                                                                        size_m_in => size_m_in,
 
-      vector_s_input => vector_s_in_int,
-      vector_i_input => vector_i_int,
-      vector_f_input => vector_f_int,
-      vector_a_input => vector_a_int
-      );
+                                                                        vector_s_input => vector_s_in_int,
+                                                                        vector_i_input => vector_i_int,
+                                                                        vector_f_input => vector_f_int,
+                                                                        vector_a_input => vector_a_int
+                                                                      );
 
     -- VECTOR_OUTPUT_GATE
 
     -- o(t;l) = sigmoid(W(l;x)*x(t;x) + K(i;l;k)*r(t;i;k) + D(i;l;m)*rho(t;i;m) + V(l;s)*xi(t;s) + U(l;l)*h(t-1;l) + b(l))
     vector_o_int := function_model_output_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                     size_x_in => size_x_in,
+                                                                     size_w_in => size_w_in,
+                                                                     size_l_in => size_l_in,
+                                                                     size_r_in => size_r_in,
+                                                                     size_s_in => size_s_in,
+                                                                     size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                     matrix_w_input => matrix_w_input,
+                                                                     tensor_k_input => tensor_k_input,
+                                                                     matrix_u_input => matrix_u_input,
+                                                                     matrix_v_input => matrix_v_input,
+                                                                     tensor_d_input => tensor_d_input,
+                                                                     vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                     vector_x_input   => vector_x_input,
+                                                                     matrix_r_input   => matrix_r_input,
+                                                                     vector_xi_input  => vector_xi_input,
+                                                                     matrix_rho_input => matrix_rho_input,
+                                                                     vector_h_input   => vector_h_input
+                                                                   );
 
     -- VECTOR_HIDDEN_GATE
 
     -- h(t;l) = o(t;l) o tanh(s(t;l))
     -- h(t=0;l) = 0; h(t;l=0) = 0
     vector_h_output := function_model_hidden_convolutional_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                        size_x_in => size_x_in,
+                                                                        size_w_in => size_w_in,
+                                                                        size_l_in => size_l_in,
+                                                                        size_r_in => size_r_in,
+                                                                        size_s_in => size_s_in,
+                                                                        size_m_in => size_m_in,
 
-      vector_s_input => vector_s_out_int,
-      vector_o_input => vector_o_int
-      );
+                                                                        vector_s_input => vector_s_out_int,
+                                                                        vector_o_input => vector_o_int
+                                                                      );
 
     return vector_h_output;
+
   end function function_model_lstm_convolutional_controller;
 
-  ------------------------------------------------------------------------------
   -- STANDARD
-  ------------------------------------------------------------------------------
+
+  -- Evaluate the activation standard gate vector operation.
 
   function function_model_activation_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2740,17 +3082,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_product : matrix_buffer;
     variable matrix_product : vector_buffer;
     variable vector_adder   : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_a_output : vector_buffer;
 
   begin
@@ -2759,117 +3104,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)·r(t;i;k)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_w_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                      tensor_a_input => tensor_k_input,
+                                                      matrix_b_input => matrix_r_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- W(l;x)·x(t;x)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_x_in,
+                                                      size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                      matrix_a_input => matrix_w_input,
+                                                      vector_b_input => vector_x_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- V(l;s)·xi(t;s)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_s_in,
+                                                      size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                      matrix_a_input => matrix_v_input,
+                                                      vector_b_input => vector_xi_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- D(i;l;m)·rho(t;i;m)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_m_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                      tensor_a_input => tensor_d_input,
+                                                      matrix_b_input => matrix_rho_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- U(l;l)·h(t-1;l)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                      matrix_a_input => matrix_u_input,
+                                                      vector_b_input => vector_h_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- tanh(i(t;l))
     vector_a_output := function_vector_tanh (
-      SIZE_IN => SIZE_L_IN,
+                                             size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                             vector_input => vector_adder
+                                           );
 
     return vector_a_output;
+
   end function function_model_activation_standard_gate_vector;
 
-  function function_model_input_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the input standard gate vector operation.
 
+  function function_model_input_standard_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -2877,17 +3227,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_product : matrix_buffer;
     variable matrix_product : vector_buffer;
     variable vector_adder   : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_i_output : vector_buffer;
 
   begin
@@ -2896,117 +3249,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)·r(t;i;k)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_w_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                      tensor_a_input => tensor_k_input,
+                                                      matrix_b_input => matrix_r_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- W(l;x)·x(t;x)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_x_in,
+                                                      size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                      matrix_a_input => matrix_w_input,
+                                                      vector_b_input => vector_x_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- V(l;s)·xi(t;s)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_s_in,
+                                                      size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                      matrix_a_input => matrix_v_input,
+                                                      vector_b_input => vector_xi_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- D(i;l;m)·rho(t;i;m)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_m_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                      tensor_a_input => tensor_d_input,
+                                                      matrix_b_input => matrix_rho_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- U(l;l)·h(t-1;l)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                      matrix_a_input => matrix_u_input,
+                                                      vector_b_input => vector_h_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- logistic(i(t;l))
     vector_i_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_i_output;
+
   end function function_model_input_standard_gate_vector;
 
-  function function_model_output_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the output standard gate vector operation.
 
+  function function_model_output_standard_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -3014,17 +3372,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_product : matrix_buffer;
     variable matrix_product : vector_buffer;
     variable vector_adder   : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_o_output : vector_buffer;
 
   begin
@@ -3033,117 +3394,122 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)·r(t;i;k)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_w_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                      tensor_a_input => tensor_k_input,
+                                                      matrix_b_input => matrix_r_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- W(l;x)·x(t;x)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_x_in,
+                                                      size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                      matrix_a_input => matrix_w_input,
+                                                      vector_b_input => vector_x_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- V(l;s)·xi(t;s)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_s_in,
+                                                      size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                      matrix_a_input => matrix_v_input,
+                                                      vector_b_input => vector_xi_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- D(i;l;m)·rho(t;i;m)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_m_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                      tensor_a_input => tensor_d_input,
+                                                      matrix_b_input => matrix_rho_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- U(l;l)·h(t-1;l)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                      matrix_a_input => matrix_u_input,
+                                                      vector_b_input => vector_h_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- logistic(o(t;l))
     vector_o_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_o_output;
+
   end function function_model_output_standard_gate_vector;
 
-  function function_model_forget_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the forget standard gate vector operation.
 
+  function function_model_forget_standard_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -3151,17 +3517,20 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local tensor storage for the input operands.
     variable tensor_product : matrix_buffer;
     variable matrix_product : vector_buffer;
     variable vector_adder   : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_f_output : vector_buffer;
 
   begin
@@ -3170,126 +3539,133 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- K(i;l;k)·r(t;i;k)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_W_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_W_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_w_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_w_in,
 
-      tensor_a_input => tensor_k_input,
-      matrix_b_input => matrix_r_input
-      );
+                                                      tensor_a_input => tensor_k_input,
+                                                      matrix_b_input => matrix_r_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- W(l;x)·x(t;x)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_X_IN,
-      SIZE_B_IN   => SIZE_X_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_x_in,
+                                                      size_b_in   => size_x_in,
 
-      matrix_a_input => matrix_w_input,
-      vector_b_input => vector_x_input
-      );
+                                                      matrix_a_input => matrix_w_input,
+                                                      vector_b_input => vector_x_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- V(l;s)·xi(t;s)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_S_IN,
-      SIZE_B_IN   => SIZE_S_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_s_in,
+                                                      size_b_in   => size_s_in,
 
-      matrix_a_input => matrix_v_input,
-      vector_b_input => vector_xi_input
-      );
+                                                      matrix_a_input => matrix_v_input,
+                                                      vector_b_input => vector_xi_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- D(i;l;m)·rho(t;i;m)
     tensor_product := function_tensor_matrix_product (
-      SIZE_A_I_IN => SIZE_R_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_A_K_IN => SIZE_M_IN,
-      SIZE_B_I_IN => SIZE_R_IN,
-      SIZE_B_J_IN => SIZE_M_IN,
+                                                      size_a_i_in => size_r_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_a_k_in => size_m_in,
+                                                      size_b_i_in => size_r_in,
+                                                      size_b_j_in => size_m_in,
 
-      tensor_a_input => tensor_d_input,
-      matrix_b_input => matrix_rho_input
-      );
+                                                      tensor_a_input => tensor_d_input,
+                                                      matrix_b_input => matrix_rho_input
+                                                    );
 
     vector_adder := function_vector_summation (
-      SIZE_IN   => SIZE_L_IN,
-      LENGTH_IN => SIZE_R_IN,
+                                               size_in   => size_l_in,
+                                               length_in => size_r_in,
 
-      vector_input => tensor_product
-      );
+                                               vector_input => tensor_product
+                                             );
 
     -- U(l;l)·h(t-1;l)
     matrix_product := function_matrix_vector_product (
-      SIZE_A_I_IN => SIZE_L_IN,
-      SIZE_A_J_IN => SIZE_L_IN,
-      SIZE_B_IN   => SIZE_L_IN,
+                                                      size_a_i_in => size_l_in,
+                                                      size_a_j_in => size_l_in,
+                                                      size_b_in   => size_l_in,
 
-      matrix_a_input => matrix_u_input,
-      vector_b_input => vector_h_input
-      );
+                                                      matrix_a_input => matrix_u_input,
+                                                      vector_b_input => vector_h_input
+                                                    );
 
     vector_adder := function_vector_float_adder (
-      OPERATION => '0',
+                                                 operation => '0',
 
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_a_input => vector_adder,
-      vector_b_input => matrix_product
-      );
+                                                 vector_a_input => vector_adder,
+                                                 vector_b_input => matrix_product
+                                               );
 
     -- logistic(f(t;l))
     vector_f_output := function_vector_logistic (
-      SIZE_IN => SIZE_L_IN,
+                                                 size_in => size_l_in,
 
-      vector_input => vector_adder
-      );
+                                                 vector_input => vector_adder
+                                               );
 
     return vector_f_output;
+
   end function function_model_forget_standard_gate_vector;
 
-  function function_model_state_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the state standard gate vector operation.
 
+  function function_model_state_standard_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_i_input : vector_buffer;
     vector_f_input : vector_buffer;
     vector_a_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
-    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE-1 downto 0);
-    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Intermediate scalar arithmetic result.
+    variable scalar_first_operation_int  : std_logic_vector(DATA_SIZE - 1 downto 0);
+    variable scalar_second_operation_int : std_logic_vector(DATA_SIZE - 1 downto 0);
 
+    -- Buffer the vector results.
     variable vector_s_output : vector_buffer;
 
   begin
@@ -3298,40 +3674,48 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- s(t=0;l) = 0
 
-    for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
+    for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
       scalar_first_operation_int := function_scalar_float_multiplier (
-        scalar_a_input => vector_f_input(l),
-        scalar_b_input => vector_s_input(l)
-        );
+                                                                      scalar_a_input => vector_f_input(l),
+                                                                      scalar_b_input => vector_s_input(l)
+                                                                    );
 
       scalar_second_operation_int := function_scalar_float_multiplier (
-        scalar_a_input => vector_i_input(l),
-        scalar_b_input => vector_a_input(l)
-        );
+                                                                       scalar_a_input => vector_i_input(l),
+                                                                       scalar_b_input => vector_a_input(l)
+                                                                     );
 
       vector_s_output(l) := function_scalar_float_adder (
-        OPERATION => '1',
+                                                         operation => '1',
 
-        scalar_a_input => scalar_first_operation_int,
-        scalar_b_input => scalar_second_operation_int
-        );
+                                                         scalar_a_input => scalar_first_operation_int,
+                                                         scalar_b_input => scalar_second_operation_int
+                                                       );
+
     end loop;
 
     return vector_s_output;
+
   end function function_model_state_standard_gate_vector;
 
-  function function_model_hidden_standard_gate_vector (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the hidden standard gate vector operation.
 
+  function function_model_hidden_standard_gate_vector (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_s_input : vector_buffer;
     vector_o_input : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -3340,29 +3724,34 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- h(t=0;l) = 0; h(t;l=0) = 0
     vector_h_output := function_vector_tanh (
-      SIZE_IN => SIZE_L_IN,
+                                             size_in => size_l_in,
 
-      vector_input => vector_s_input
-      );
+                                             vector_input => vector_s_input
+                                           );
 
     vector_h_output := function_vector_float_multiplier (
-      SIZE_IN => SIZE_L_IN,
+                                                         size_in => size_l_in,
 
-      vector_a_input => vector_o_input,
-      vector_b_input => vector_h_output
-      );
+                                                         vector_a_input => vector_o_input,
+                                                         vector_b_input => vector_h_output
+                                                       );
 
     return vector_h_output;
+
   end function function_model_hidden_standard_gate_vector;
 
-  function function_model_lstm_standard_controller (
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Evaluate the LSTM standard controller operation.
 
+  function function_model_lstm_standard_controller (
+    -- Active bounds for the operand loops.
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_w_input : matrix_buffer;
     tensor_k_input : tensor_buffer;
     matrix_u_input : matrix_buffer;
@@ -3370,21 +3759,25 @@ package body model_lstm_controller_vhdl_pkg is
     tensor_d_input : tensor_buffer;
     vector_b_input : vector_buffer;
 
+    -- Vector operands and related buffers.
     vector_x_input   : vector_buffer;
     matrix_r_input   : matrix_buffer;
     vector_xi_input  : vector_buffer;
     matrix_rho_input : matrix_buffer;
     vector_h_input   : vector_buffer
-    ) return vector_buffer is
+  ) return vector_buffer is
 
+    -- Local vector storage for the input operands.
     variable vector_a_int : vector_buffer;
     variable vector_f_int : vector_buffer;
     variable vector_i_int : vector_buffer;
     variable vector_o_int : vector_buffer;
 
+    -- Local vector storage for the input operands.
     variable vector_s_in_int  : vector_buffer;
     variable vector_s_out_int : vector_buffer;
 
+    -- Buffer the vector results.
     variable vector_h_output : vector_buffer;
 
   begin
@@ -3393,332 +3786,456 @@ package body model_lstm_controller_vhdl_pkg is
 
     -- a(t;l) = tanh(W(l;x)·x(t;x) + K(i;l;k)·r(t;i;k) + D(i;l;m)·rho(t;i;m) + V(l;s)·xi(t;s) + U(l;l)·h(t-1;l) + b(l))
     vector_a_int := function_model_activation_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                    size_x_in => size_x_in,
+                                                                    size_w_in => size_w_in,
+                                                                    size_l_in => size_l_in,
+                                                                    size_r_in => size_r_in,
+                                                                    size_s_in => size_s_in,
+                                                                    size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                    matrix_w_input => matrix_w_input,
+                                                                    tensor_k_input => tensor_k_input,
+                                                                    matrix_u_input => matrix_u_input,
+                                                                    matrix_v_input => matrix_v_input,
+                                                                    tensor_d_input => tensor_d_input,
+                                                                    vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                    vector_x_input   => vector_x_input,
+                                                                    matrix_r_input   => matrix_r_input,
+                                                                    vector_xi_input  => vector_xi_input,
+                                                                    matrix_rho_input => matrix_rho_input,
+                                                                    vector_h_input   => vector_h_input
+                                                                  );
 
     -- VECTOR_FORGET_STATE
 
     -- f(t;l) = sigmoid(W(l;x)·x(t;x) + K(i;l;k)·r(t;i;k) + D(i;l;m)·rho(t;i;m) + V(l;s)·xi(t;s) + U(l;l)·h(t-1;l) + b(l))
     vector_f_int := function_model_forget_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                size_x_in => size_x_in,
+                                                                size_w_in => size_w_in,
+                                                                size_l_in => size_l_in,
+                                                                size_r_in => size_r_in,
+                                                                size_s_in => size_s_in,
+                                                                size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                matrix_w_input => matrix_w_input,
+                                                                tensor_k_input => tensor_k_input,
+                                                                matrix_u_input => matrix_u_input,
+                                                                matrix_v_input => matrix_v_input,
+                                                                tensor_d_input => tensor_d_input,
+                                                                vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                vector_x_input   => vector_x_input,
+                                                                matrix_r_input   => matrix_r_input,
+                                                                vector_xi_input  => vector_xi_input,
+                                                                matrix_rho_input => matrix_rho_input,
+                                                                vector_h_input   => vector_h_input
+                                                              );
 
     -- VECTOR_INPUT_STATE
 
     -- i(t;l) = sigmoid(W(l;x)·x(t;x) + K(i;l;k)·r(t;i;k) + D(i;l;m)·rho(t;i;m) + V(l;s)·xi(t;s) + U(l;l)·h(t-1;l) + b(l))
     vector_i_int := function_model_input_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                               size_x_in => size_x_in,
+                                                               size_w_in => size_w_in,
+                                                               size_l_in => size_l_in,
+                                                               size_r_in => size_r_in,
+                                                               size_s_in => size_s_in,
+                                                               size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                               matrix_w_input => matrix_w_input,
+                                                               tensor_k_input => tensor_k_input,
+                                                               matrix_u_input => matrix_u_input,
+                                                               matrix_v_input => matrix_v_input,
+                                                               tensor_d_input => tensor_d_input,
+                                                               vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                               vector_x_input   => vector_x_input,
+                                                               matrix_r_input   => matrix_r_input,
+                                                               vector_xi_input  => vector_xi_input,
+                                                               matrix_rho_input => matrix_rho_input,
+                                                               vector_h_input   => vector_h_input
+                                                             );
 
     -- VECTOR_STATE_STATE
 
     -- s(t;l) = f(t;l) o s(t-1;l) + i(t;l) o a(t;l)
     -- s(t=0;l) = 0
     vector_s_out_int := function_model_state_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                   size_x_in => size_x_in,
+                                                                   size_w_in => size_w_in,
+                                                                   size_l_in => size_l_in,
+                                                                   size_r_in => size_r_in,
+                                                                   size_s_in => size_s_in,
+                                                                   size_m_in => size_m_in,
 
-      vector_s_input => vector_s_in_int,
-      vector_i_input => vector_i_int,
-      vector_f_input => vector_f_int,
-      vector_a_input => vector_a_int
-      );
+                                                                   vector_s_input => vector_s_in_int,
+                                                                   vector_i_input => vector_i_int,
+                                                                   vector_f_input => vector_f_int,
+                                                                   vector_a_input => vector_a_int
+                                                                 );
 
     -- VECTOR_OUTPUT_GATE
 
     -- o(t;l) = sigmoid(W(l;x)·x(t;x) + K(i;l;k)·r(t;i;k) + D(i;l;m)·rho(t;i;m) + V(l;s)·xi(t;s) + U(l;l)·h(t-1;l) + b(l))
     vector_o_int := function_model_output_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                size_x_in => size_x_in,
+                                                                size_w_in => size_w_in,
+                                                                size_l_in => size_l_in,
+                                                                size_r_in => size_r_in,
+                                                                size_s_in => size_s_in,
+                                                                size_m_in => size_m_in,
 
-      matrix_w_input => matrix_w_input,
-      tensor_k_input => tensor_k_input,
-      matrix_u_input => matrix_u_input,
-      matrix_v_input => matrix_v_input,
-      tensor_d_input => tensor_d_input,
-      vector_b_input => vector_b_input,
+                                                                matrix_w_input => matrix_w_input,
+                                                                tensor_k_input => tensor_k_input,
+                                                                matrix_u_input => matrix_u_input,
+                                                                matrix_v_input => matrix_v_input,
+                                                                tensor_d_input => tensor_d_input,
+                                                                vector_b_input => vector_b_input,
 
-      vector_x_input   => vector_x_input,
-      matrix_r_input   => matrix_r_input,
-      vector_xi_input  => vector_xi_input,
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input
-      );
+                                                                vector_x_input   => vector_x_input,
+                                                                matrix_r_input   => matrix_r_input,
+                                                                vector_xi_input  => vector_xi_input,
+                                                                matrix_rho_input => matrix_rho_input,
+                                                                vector_h_input   => vector_h_input
+                                                              );
 
     -- VECTOR_HIDDEN_GATE
 
     -- h(t;l) = o(t;l) o tanh(s(t;l))
     -- h(t=0;l) = 0; h(t;l=0) = 0
     vector_h_output := function_model_hidden_standard_gate_vector (
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_S_IN => SIZE_S_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                   size_x_in => size_x_in,
+                                                                   size_w_in => size_w_in,
+                                                                   size_l_in => size_l_in,
+                                                                   size_r_in => size_r_in,
+                                                                   size_s_in => size_s_in,
+                                                                   size_m_in => size_m_in,
 
-      vector_s_input => vector_s_out_int,
-      vector_o_input => vector_o_int
-      );
+                                                                   vector_s_input => vector_s_out_int,
+                                                                   vector_o_input => vector_o_int
+                                                                 );
 
     return vector_h_output;
+
   end function function_model_lstm_standard_controller;
 
-  ------------------------------------------------------------------------------
   -- Trainer
-  ------------------------------------------------------------------------------
+
+  -- Compute training updates for the LSTM activation w path.
 
   function function_model_lstm_activation_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_x_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
-        for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
+
+        for x in 0 to to_integer(unsigned(size_x_in)) - 1 loop
+
           result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_w_trainer;
 
-  function function_model_lstm_activation_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation k path.
 
+  function function_model_lstm_activation_k_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_w_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for k in 0 to to_integer(unsigned(size_w_in)) - 1 loop
+
             result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_k_trainer;
 
-  function function_model_lstm_activation_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation u path.
 
+  function function_model_lstm_activation_u_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
-        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
+
+        for p in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t - 1, p)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_u_trainer;
 
-  function function_model_lstm_activation_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation d path.
 
+  function function_model_lstm_activation_d_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_m_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for m in 0 to to_integer(unsigned(size_m_in)) - 1 loop
+
             result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_d_trainer;
 
-  function function_model_lstm_activation_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation v path.
 
+  function function_model_lstm_activation_v_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_s_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
-        for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
+
+        for s in 0 to to_integer(unsigned(size_s_in)) - 1 loop
+
           result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_v_trainer;
 
-  function function_model_lstm_activation_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation b path.
 
+  function function_model_lstm_activation_b_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer is
-    variable result : vector_buffer := (others => ZERO_DATA);
+  ) return vector_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : vector_buffer := (others => ZERO_DATA);
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t   := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t   := fp_mul(fp_mul(delta_t, vector_i_input(t, l)), fp_sub(ONE_DATA, fp_mul(vector_a_input(t, l), vector_a_input(t, l))));
         result(l) := fp_add(result(l), delta_t);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_activation_b_trainer;
 
-  function function_model_lstm_activation_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM activation path.
 
+  function function_model_lstm_activation_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output is
+  ) return trainer_output_t is
 
     -- Trainer Variable
     variable matrix_w_output : matrix_buffer;
@@ -3728,81 +4245,82 @@ package body model_lstm_controller_vhdl_pkg is
     variable tensor_d_output : tensor_buffer;
     variable vector_b_output : vector_buffer;
 
-    variable trainer_lstm_output : trainer_output;
+    -- Collect the LSTM update before returning it.
+    variable trainer_lstm_output : trainer_output_t;
 
   begin
 
     -- TRAINER_STATE
 
     matrix_w_output := function_model_lstm_activation_w_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_x_in => size_x_in,
+                                                                 size_l_in => size_l_in,
 
-      vector_x_input => vector_x_input,
+                                                                 vector_x_input => vector_x_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     tensor_k_output := function_model_lstm_activation_k_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_w_in => size_w_in,
+                                                                 size_l_in => size_l_in,
+                                                                 size_r_in => size_r_in,
 
-      matrix_r_input => matrix_r_input,
+                                                                 matrix_r_input => matrix_r_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     tensor_d_output := function_model_lstm_activation_d_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_l_in => size_l_in,
+                                                                 size_r_in => size_r_in,
+                                                                 size_m_in => size_m_in,
 
-      matrix_rho_input => matrix_rho_input,
+                                                                 matrix_rho_input => matrix_rho_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     matrix_v_output := function_model_lstm_activation_v_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_S_IN => SIZE_S_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_l_in => size_l_in,
+                                                                 size_s_in => size_s_in,
 
-      vector_xi_input => vector_xi_input,
+                                                                 vector_xi_input => vector_xi_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     matrix_u_output := function_model_lstm_activation_u_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_l_in => size_l_in,
 
-      vector_h_input => vector_h_input,
+                                                                 vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     vector_b_output := function_model_lstm_activation_b_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                                 size_t_in => size_t_in,
+                                                                 size_l_in => size_l_in,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                                 vector_a_input => vector_a_input,
+                                                                 vector_i_input => vector_i_input,
+                                                                 vector_s_input => vector_s_input
+                                                               );
 
     trainer_lstm_output.matrix_w_output := matrix_w_output;
     trainer_lstm_output.tensor_k_output := tensor_k_output;
@@ -3815,188 +4333,313 @@ package body model_lstm_controller_vhdl_pkg is
 
   end function function_model_lstm_activation_trainer;
 
-  function function_model_lstm_forget_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget w path.
 
+  function function_model_lstm_forget_w_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_x_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
-        for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+        for x in 0 to to_integer(unsigned(size_x_in)) - 1 loop
+
           result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_w_trainer;
 
-  function function_model_lstm_forget_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget k path.
 
+  function function_model_lstm_forget_k_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_w_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for k in 0 to to_integer(unsigned(size_w_in)) - 1 loop
+
             result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_k_trainer;
 
-  function function_model_lstm_forget_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget u path.
 
+  function function_model_lstm_forget_u_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
-        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+        for p in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t - 1, p)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_u_trainer;
 
-  function function_model_lstm_forget_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget v path.
 
+  function function_model_lstm_forget_v_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_s_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
-        for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+        for s in 0 to to_integer(unsigned(size_s_in)) - 1 loop
+
           result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_v_trainer;
 
-  function function_model_lstm_forget_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget d path.
 
+  function function_model_lstm_forget_d_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_m_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for m in 0 to to_integer(unsigned(size_m_in)) - 1 loop
+
             result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_d_trainer;
 
-  function function_model_lstm_forget_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget b path.
 
+  function function_model_lstm_forget_b_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer is
-    variable result : vector_buffer := (others => ZERO_DATA);
+  ) return vector_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : vector_buffer := (others => ZERO_DATA);
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t-1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t   := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t   := fp_mul(fp_mul(fp_mul(delta_t, vector_s_input(t - 1, l)), vector_f_input(t, l)), fp_sub(ONE_DATA, vector_f_input(t, l)));
         result(l) := fp_add(result(l), delta_t);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_forget_b_trainer;
 
-  function function_model_lstm_forget_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM forget path.
 
+  function function_model_lstm_forget_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_f_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output is
+  ) return trainer_output_t is
 
     -- Trainer Variable
     variable matrix_w_output : matrix_buffer;
@@ -4006,75 +4649,76 @@ package body model_lstm_controller_vhdl_pkg is
     variable tensor_d_output : tensor_buffer;
     variable vector_b_output : vector_buffer;
 
-    variable trainer_lstm_output : trainer_output;
+    -- Collect the LSTM update before returning it.
+    variable trainer_lstm_output : trainer_output_t;
 
   begin
 
     -- TRAINER_STATE
 
     matrix_w_output := function_model_lstm_forget_w_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_x_in => size_x_in,
+                                                             size_l_in => size_l_in,
 
-      vector_x_input => vector_x_input,
+                                                             vector_x_input => vector_x_input,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     tensor_k_output := function_model_lstm_forget_k_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_w_in => size_w_in,
+                                                             size_l_in => size_l_in,
+                                                             size_r_in => size_r_in,
 
-      matrix_r_input => matrix_r_input,
+                                                             matrix_r_input => matrix_r_input,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     tensor_d_output := function_model_lstm_forget_d_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
+                                                             size_r_in => size_r_in,
+                                                             size_m_in => size_m_in,
 
-      matrix_rho_input => matrix_rho_input,
+                                                             matrix_rho_input => matrix_rho_input,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     matrix_v_output := function_model_lstm_forget_v_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_S_IN => SIZE_S_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
+                                                             size_s_in => size_s_in,
 
-      vector_xi_input => vector_xi_input,
+                                                             vector_xi_input => vector_xi_input,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     matrix_u_output := function_model_lstm_forget_u_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
 
-      vector_h_input => vector_h_input,
+                                                             vector_h_input => vector_h_input,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     vector_b_output := function_model_lstm_forget_b_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
 
-      vector_f_input => vector_f_input,
-      vector_s_input => vector_s_input
-      );
+                                                             vector_f_input => vector_f_input,
+                                                             vector_s_input => vector_s_input
+                                                           );
 
     trainer_lstm_output.matrix_w_output := matrix_w_output;
     trainer_lstm_output.tensor_k_output := tensor_k_output;
@@ -4087,195 +4731,320 @@ package body model_lstm_controller_vhdl_pkg is
 
   end function function_model_lstm_forget_trainer;
 
-  function function_model_lstm_input_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input w path.
 
+  function function_model_lstm_input_w_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector X.
     vector_x_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_x_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
-        for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
+
+        for x in 0 to to_integer(unsigned(size_x_in)) - 1 loop
+
           result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_w_trainer;
 
-  function function_model_lstm_input_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input k path.
 
+  function function_model_lstm_input_k_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix R.
     matrix_r_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_w_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for k in 0 to to_integer(unsigned(size_w_in)) - 1 loop
+
             result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_k_trainer;
 
-  function function_model_lstm_input_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input u path.
 
+  function function_model_lstm_input_u_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
-        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
+
+        for p in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t - 1, p)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_u_trainer;
 
-  function function_model_lstm_input_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input v path.
 
+  function function_model_lstm_input_v_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector XI.
     vector_xi_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_s_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
-        for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
+
+        for s in 0 to to_integer(unsigned(size_s_in)) - 1 loop
+
           result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_v_trainer;
 
-  function function_model_lstm_input_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input d path.
 
+  function function_model_lstm_input_d_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input matrix RHO.
     matrix_rho_input : tensor_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_m_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for m in 0 to to_integer(unsigned(size_m_in)) - 1 loop
+
             result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_d_trainer;
 
-  function function_model_lstm_input_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input b path.
 
+  function function_model_lstm_input_b_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return vector_buffer is
-    variable result : vector_buffer := (others => ZERO_DATA);
+  ) return vector_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : vector_buffer := (others => ZERO_DATA);
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_s_input(t, l), vector_s_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t   := fp_sub(vector_s_input(t, l), vector_s_input(t - 1, l));
+        delta_t   := fp_mul(fp_mul(fp_mul(delta_t, vector_a_input(t, l)), vector_i_input(t, l)), fp_sub(ONE_DATA, vector_i_input(t, l)));
         result(l) := fp_add(result(l), delta_t);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_input_b_trainer;
 
-  function function_model_lstm_input_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_Y_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM input path.
 
+  function function_model_lstm_input_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_y_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_n_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_i_input : matrix_buffer;
     vector_s_input : matrix_buffer
-    ) return trainer_output is
+  ) return trainer_output_t is
 
     -- Trainer Variable
     variable matrix_w_output : matrix_buffer;
@@ -4285,81 +5054,82 @@ package body model_lstm_controller_vhdl_pkg is
     variable tensor_d_output : tensor_buffer;
     variable vector_b_output : vector_buffer;
 
-    variable trainer_lstm_output : trainer_output;
+    -- Collect the LSTM update before returning it.
+    variable trainer_lstm_output : trainer_output_t;
 
   begin
 
     -- TRAINER_STATE
 
     matrix_w_output := function_model_lstm_input_w_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_x_in => size_x_in,
+                                                            size_l_in => size_l_in,
 
-      vector_x_input => vector_x_input,
+                                                            vector_x_input => vector_x_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     tensor_k_output := function_model_lstm_input_k_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_w_in => size_w_in,
+                                                            size_l_in => size_l_in,
+                                                            size_r_in => size_r_in,
 
-      matrix_r_input => matrix_r_input,
+                                                            matrix_r_input => matrix_r_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     tensor_d_output := function_model_lstm_input_d_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_l_in => size_l_in,
+                                                            size_r_in => size_r_in,
+                                                            size_m_in => size_m_in,
 
-      matrix_rho_input => matrix_rho_input,
+                                                            matrix_rho_input => matrix_rho_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     matrix_v_output := function_model_lstm_input_v_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_S_IN => SIZE_S_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_l_in => size_l_in,
+                                                            size_s_in => size_s_in,
 
-      vector_xi_input => vector_xi_input,
+                                                            vector_xi_input => vector_xi_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     matrix_u_output := function_model_lstm_input_u_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_l_in => size_l_in,
 
-      vector_h_input => vector_h_input,
+                                                            vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     vector_b_output := function_model_lstm_input_b_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                            size_t_in => size_t_in,
+                                                            size_l_in => size_l_in,
 
-      vector_a_input => vector_a_input,
-      vector_i_input => vector_i_input,
-      vector_s_input => vector_s_input
-      );
+                                                            vector_a_input => vector_a_input,
+                                                            vector_i_input => vector_i_input,
+                                                            vector_s_input => vector_s_input
+                                                          );
 
     trainer_lstm_output.matrix_w_output := matrix_w_output;
     trainer_lstm_output.tensor_k_output := tensor_k_output;
@@ -4372,192 +5142,318 @@ package body model_lstm_controller_vhdl_pkg is
 
   end function function_model_lstm_input_trainer;
 
-  function function_model_lstm_output_w_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output w path.
 
+  function function_model_lstm_output_w_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_x_input : matrix_buffer;
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_X_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_x_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
-        for x in 0 to to_integer(unsigned(SIZE_X_IN))-1 loop
+
+        for x in 0 to to_integer(unsigned(size_x_in)) - 1 loop
+
           result(l, x) := fp_add(result(l, x), fp_mul(delta_t, vector_x_input(t, x)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_w_trainer;
 
-  function function_model_lstm_output_k_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output k path.
 
+  function function_model_lstm_output_k_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_r_input : tensor_buffer;
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_W_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_w_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for k in 0 to to_integer(unsigned(SIZE_W_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for k in 0 to to_integer(unsigned(size_w_in)) - 1 loop
+
             result(l, i, k) := fp_add(result(l, i, k), fp_mul(delta_t, matrix_r_input(t, i, k)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_k_trainer;
 
-  function function_model_lstm_output_u_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output u path.
 
+  function function_model_lstm_output_u_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
-        for p in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t-1, p)));
+
+        for p in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+          result(l, p) := fp_add(result(l, p), fp_mul(delta_t, vector_h_input(t - 1, p)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_u_trainer;
 
-  function function_model_lstm_output_v_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output v path.
 
+  function function_model_lstm_output_v_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands.
     vector_xi_input : matrix_buffer;
     vector_h_input  : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return matrix_buffer is
-    variable result : matrix_buffer := (others => (others => ZERO_DATA));
+  ) return matrix_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : matrix_buffer := (others => (others => ZERO_DATA));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_S_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_s_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
-        for s in 0 to to_integer(unsigned(SIZE_S_IN))-1 loop
+
+        for s in 0 to to_integer(unsigned(size_s_in)) - 1 loop
+
           result(l, s) := fp_add(result(l, s), fp_mul(delta_t, vector_xi_input(t, s)));
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_v_trainer;
 
-  function function_model_lstm_output_d_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output d path.
 
+  function function_model_lstm_output_d_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Matrix operands and related buffers.
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return tensor_buffer is
-    variable result : tensor_buffer := (others => (others => (others => ZERO_DATA)));
+  ) return tensor_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : tensor_buffer := (others => (others => (others => ZERO_DATA)));
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE and unsigned(SIZE_R_IN) <= CONTROL_SIZE and unsigned(SIZE_M_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE and unsigned(size_r_in) <= CONTROL_SIZE and unsigned(size_m_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
         delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
-        for i in 0 to to_integer(unsigned(SIZE_R_IN))-1 loop
-          for m in 0 to to_integer(unsigned(SIZE_M_IN))-1 loop
+
+        for i in 0 to to_integer(unsigned(size_r_in)) - 1 loop
+
+          for m in 0 to to_integer(unsigned(size_m_in)) - 1 loop
+
             result(l, i, m) := fp_add(result(l, i, m), fp_mul(delta_t, matrix_rho_input(t, i, m)));
+
           end loop;
+
         end loop;
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_d_trainer;
 
-  function function_model_lstm_output_b_trainer (
-    SIZE_T_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output b path.
 
+  function function_model_lstm_output_b_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Input vector H.
     vector_h_input : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return vector_buffer is
-    variable result : vector_buffer := (others => ZERO_DATA);
+  ) return vector_buffer is
+
+    -- Accumulate training terms from successive time steps.
+    variable result  : vector_buffer := (others => ZERO_DATA);
     variable delta_t : dnc_word;
+
   begin
-    assert unsigned(SIZE_T_IN) <= CONTROL_SIZE and unsigned(SIZE_L_IN) <= CONTROL_SIZE
+
+    -- Check that the requested dimensions fit the local storage.
+    a_buffer_capacity : assert unsigned(size_t_in) <= CONTROL_SIZE and unsigned(size_l_in) <= CONTROL_SIZE
       report "Trainer buffer dimension exceeded" severity failure;
-    for t in 1 to to_integer(unsigned(SIZE_T_IN))-1 loop
-      for l in 0 to to_integer(unsigned(SIZE_L_IN))-1 loop
-        delta_t := fp_sub(vector_h_input(t, l), vector_h_input(t-1, l));
-        delta_t := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
+
+    for t in 1 to to_integer(unsigned(size_t_in)) - 1 loop
+
+      for l in 0 to to_integer(unsigned(size_l_in)) - 1 loop
+
+        delta_t   := fp_sub(vector_h_input(t, l), vector_h_input(t - 1, l));
+        delta_t   := fp_mul(fp_mul(fp_mul(delta_t, fp_tanh(vector_a_input(t, l))), vector_o_input(t, l)), fp_sub(ONE_DATA, vector_o_input(t, l)));
         result(l) := fp_add(result(l), delta_t);
+
       end loop;
+
     end loop;
+
     return result;
+
   end function function_model_lstm_output_b_trainer;
 
-  function function_model_lstm_output_trainer (
-    SIZE_T_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_X_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_W_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_L_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_R_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_S_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
-    SIZE_M_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Compute training updates for the LSTM output path.
 
+  function function_model_lstm_output_trainer (
+    -- Active bounds for the operand loops.
+    size_t_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_x_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_w_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_l_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_r_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_s_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    size_m_in : in std_logic_vector(CONTROL_SIZE - 1 downto 0);
+
+    -- Vector operands and related buffers.
     vector_x_input   : matrix_buffer;
     matrix_r_input   : tensor_buffer;
     vector_xi_input  : matrix_buffer;
     matrix_rho_input : tensor_buffer;
     vector_h_input   : matrix_buffer;
 
+    -- Vector operands.
     vector_a_input : matrix_buffer;
     vector_o_input : matrix_buffer
-    ) return trainer_output is
+  ) return trainer_output_t is
 
     -- Trainer Variable
     variable matrix_w_output : matrix_buffer;
@@ -4567,81 +5463,82 @@ package body model_lstm_controller_vhdl_pkg is
     variable tensor_d_output : tensor_buffer;
     variable vector_b_output : vector_buffer;
 
-    variable trainer_lstm_output : trainer_output;
+    -- Collect the LSTM update before returning it.
+    variable trainer_lstm_output : trainer_output_t;
 
   begin
 
     -- TRAINER_STATE
 
     matrix_w_output := function_model_lstm_output_w_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_X_IN => SIZE_X_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_x_in => size_x_in,
+                                                             size_l_in => size_l_in,
 
-      vector_x_input => vector_x_input,
-      vector_h_input => vector_h_input,
+                                                             vector_x_input => vector_x_input,
+                                                             vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     tensor_k_output := function_model_lstm_output_k_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_W_IN => SIZE_W_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_w_in => size_w_in,
+                                                             size_l_in => size_l_in,
+                                                             size_r_in => size_r_in,
 
-      matrix_r_input => matrix_r_input,
-      vector_h_input => vector_h_input,
+                                                             matrix_r_input => matrix_r_input,
+                                                             vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     tensor_d_output := function_model_lstm_output_d_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_R_IN => SIZE_R_IN,
-      SIZE_M_IN => SIZE_M_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
+                                                             size_r_in => size_r_in,
+                                                             size_m_in => size_m_in,
 
-      matrix_rho_input => matrix_rho_input,
-      vector_h_input   => vector_h_input,
+                                                             matrix_rho_input => matrix_rho_input,
+                                                             vector_h_input   => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     matrix_v_output := function_model_lstm_output_v_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
-      SIZE_S_IN => SIZE_S_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
+                                                             size_s_in => size_s_in,
 
-      vector_xi_input => vector_xi_input,
-      vector_h_input  => vector_h_input,
+                                                             vector_xi_input => vector_xi_input,
+                                                             vector_h_input  => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     matrix_u_output := function_model_lstm_output_u_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
 
-      vector_h_input => vector_h_input,
+                                                             vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     vector_b_output := function_model_lstm_output_b_trainer (
-      SIZE_T_IN => SIZE_T_IN,
-      SIZE_L_IN => SIZE_L_IN,
+                                                             size_t_in => size_t_in,
+                                                             size_l_in => size_l_in,
 
-      vector_h_input => vector_h_input,
+                                                             vector_h_input => vector_h_input,
 
-      vector_a_input => vector_a_input,
-      vector_o_input => vector_o_input
-      );
+                                                             vector_a_input => vector_a_input,
+                                                             vector_o_input => vector_o_input
+                                                           );
 
     trainer_lstm_output.matrix_w_output := matrix_w_output;
     trainer_lstm_output.tensor_k_output := tensor_k_output;
@@ -4654,4 +5551,4 @@ package body model_lstm_controller_vhdl_pkg is
 
   end function function_model_lstm_output_trainer;
 
-end model_lstm_controller_vhdl_pkg;
+end package body model_lstm_controller_vhdl_pkg;

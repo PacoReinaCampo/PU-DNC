@@ -37,9 +37,10 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Define shared math declarations for the RTL hierarchy.
 package accelerator_math_verilog_pkg;
 
   import accelerator_arithmetic_verilog_pkg::*;
 
   // Component interfaces are declared on the SystemVerilog modules.
-endpackage
+endpackage : accelerator_math_verilog_pkg

@@ -1,16 +1,17 @@
+// Drive each mailbox item for one rising edge, then notify the generator that the transfer has completed.
 class driver;
+  // Bus access and the request mailbox with its completion event.
   virtual switch_if vif;
   event             drv_done;
   mailbox           drv_mbx;
 
+  // Serialize requests across rising clock edges.
   task run();
     $display("T=%0t [Driver] starting ...", $time);
     @(posedge vif.clk);
 
-    // Try to get a new transaction every time and then assign 
-    // packet contents to the interface. But do this only if the 
-    // design is ready to accept new transactions
     forever begin
+      // Transaction held until the next driver completion.
       switch_item item;
 
       $display("T=%0t [Driver] waiting for item ...", $time);
@@ -27,4 +28,4 @@ class driver;
       ->drv_done;
     end
   endtask
-endclass
+endclass : driver

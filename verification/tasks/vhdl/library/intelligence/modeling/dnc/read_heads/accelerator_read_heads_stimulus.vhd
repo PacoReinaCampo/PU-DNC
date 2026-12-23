@@ -39,11 +39,12 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.accelerator_math_pkg.all;
+  use work.accelerator_read_heads_pkg.all;
 
-use work.accelerator_math_pkg.all;
-use work.accelerator_read_heads_pkg.all;
+-- Sequence read heads inputs and observe completion under the selected test controls.
 
 entity accelerator_read_heads_stimulus is
   generic (
@@ -51,52 +52,58 @@ entity accelerator_read_heads_stimulus is
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 64;
 
-    X : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- x in 0 to X-1
-    Y : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- y in 0 to Y-1
-    N : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- j in 0 to N-1
-    W : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- k in 0 to W-1
-    L : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE));  -- l in 0 to L-1
-    R : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
-    );
+    X : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- x in 0 to X-1
+    Y : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- y in 0 to Y-1
+    N : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- j in 0 to N-1
+    W : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- k in 0 to W-1
+    L : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE)); -- l in 0 to L-1
+    R : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(64, DATA_SIZE))  -- i in 0 to R-1
+  );
   port (
-    -- GLOBAL
-    CLK : out std_logic;
-    RST : out std_logic;
+    -- Clock and reset for the test fixture.
+    clk : out   std_logic;
+    rst : out   std_logic;
 
     -- READ HEADS
-    -- CONTROL
-    ACCELERATOR_READ_HEADS_START : out std_logic;
-    ACCELERATOR_READ_HEADS_READY : in  std_logic;
+    -- Launch and completion handshake for accelerator read heads.
+    accelerator_read_heads_start : out   std_logic;
+    accelerator_read_heads_ready : in    std_logic;
 
-    ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE : out std_logic;
-    ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE : out std_logic;
+    -- Qualify input samples on the RHO stream for accelerator read heads.
+    accelerator_read_heads_rho_in_i_enable : out   std_logic;
+    accelerator_read_heads_rho_in_m_enable : out   std_logic;
 
-    ACCELERATOR_READ_HEADS_RHO_OUT_I_ENABLE : in std_logic;
-    ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE : in std_logic;
+    -- Qualify output samples on the RHO stream for accelerator read heads.
+    accelerator_read_heads_rho_out_i_enable : in    std_logic;
+    accelerator_read_heads_rho_out_m_enable : in    std_logic;
 
-    ACCELERATOR_READ_HEADS_K_OUT_I_ENABLE : in std_logic;  -- for i in 0 to R-1
-    ACCELERATOR_READ_HEADS_K_OUT_K_ENABLE : in std_logic;  -- for k in 0 to W-1
+    accelerator_read_heads_k_out_i_enable : in    std_logic; -- for i in 0 to R-1
+    accelerator_read_heads_k_out_k_enable : in    std_logic; -- for k in 0 to W-1
 
-    ACCELERATOR_READ_HEADS_BETA_OUT_ENABLE : in std_logic;  -- for i in 0 to R-1
+    accelerator_read_heads_beta_out_enable : in    std_logic; -- for i in 0 to R-1
 
-    ACCELERATOR_READ_HEADS_F_OUT_ENABLE : in std_logic;  -- for i in 0 to R-1
+    accelerator_read_heads_f_out_enable : in    std_logic; -- for i in 0 to R-1
 
-    ACCELERATOR_READ_HEADS_PI_OUT_I_ENABLE : in std_logic;  -- for i in 0 to R-1
-    ACCELERATOR_READ_HEADS_PI_OUT_P_ENABLE : in std_logic;  -- for p in 0 to 2
+    accelerator_read_heads_pi_out_i_enable : in    std_logic; -- for i in 0 to R-1
+    accelerator_read_heads_pi_out_p_enable : in    std_logic; -- for p in 0 to 2
 
-    -- DATA
-    ACCELERATOR_READ_HEADS_SIZE_M_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    ACCELERATOR_READ_HEADS_SIZE_R_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
-    ACCELERATOR_READ_HEADS_SIZE_W_IN : out std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Operand dimensions and sample words for accelerator read heads m.
+    accelerator_read_heads_size_m_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    accelerator_read_heads_size_r_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
+    accelerator_read_heads_size_w_in : out   std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    ACCELERATOR_READ_HEADS_RHO_IN : out std_logic_vector(DATA_SIZE-1 downto 0);
+    -- Input samples on the RHO stream for accelerator read heads.
+    accelerator_read_heads_rho_in : out   std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    ACCELERATOR_READ_HEADS_K_OUT    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    ACCELERATOR_READ_HEADS_BETA_OUT : in std_logic_vector(DATA_SIZE-1 downto 0);
-    ACCELERATOR_READ_HEADS_F_OUT    : in std_logic_vector(DATA_SIZE-1 downto 0);
-    ACCELERATOR_READ_HEADS_PI_OUT   : in std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- Output samples on the K stream for accelerator read heads.
+    accelerator_read_heads_k_out    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    accelerator_read_heads_beta_out : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    accelerator_read_heads_f_out    : in    std_logic_vector(DATA_SIZE - 1 downto 0);
+    accelerator_read_heads_pi_out   : in    std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity accelerator_read_heads_stimulus;
+
+-- Drive the configured cases and sequence the input streams.
 
 architecture accelerator_read_heads_stimulus_architecture of accelerator_read_heads_stimulus is
 
@@ -108,40 +115,46 @@ architecture accelerator_read_heads_stimulus_architecture of accelerator_read_he
   -- Constants
   ------------------------------------------------------------------------------
 
+  -- Clock cycle duration for the stimulus generator.
   constant PERIOD : time := 10 ns;
 
+  -- Timing intervals for reset and stimulus generation.
   constant WAITING : time := 50 ns;
   constant WORKING : time := 1 ms;
 
-  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
-  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
-  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
-  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_CONTROL  : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, CONTROL_SIZE));
+  constant ONE_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, CONTROL_SIZE));
+  constant TWO_CONTROL   : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, CONTROL_SIZE));
+  constant THREE_CONTROL : std_logic_vector(CONTROL_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, CONTROL_SIZE));
 
-  constant ZERO_DATA  : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
-  constant ONE_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
-  constant TWO_DATA   : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
-  constant THREE_DATA : std_logic_vector(DATA_SIZE-1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
+  -- Zero word at the configured field width.
+  constant ZERO_DATA  : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(0, DATA_SIZE));
+  constant ONE_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(1, DATA_SIZE));
+  constant TWO_DATA   : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(2, DATA_SIZE));
+  constant THREE_DATA : std_logic_vector(DATA_SIZE - 1 downto 0) := std_logic_vector(to_unsigned(3, DATA_SIZE));
 
-  constant FULL  : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '1');
-  constant EMPTY : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Full-width stimulus pattern.
+  constant FULL  : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '1');
+  constant EMPTY : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
-  constant EULER : std_logic_vector(DATA_SIZE-1 downto 0) := (others => '0');
+  -- Bit pattern for the base of natural logarithms.
+  constant EULER : std_logic_vector(DATA_SIZE - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- LOOP
-  signal index_i_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_j_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_m_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
+  -- Track stream positions across operand dimensions.
+  signal index_i_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_j_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
+  signal index_m_loop : std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-  -- GLOBAL
+  -- Internal clear control for the stimulus sequence.
   signal clrho_int : std_logic;
   signal rst_int   : std_logic;
 
-  -- CONTROL
+  -- Internal launch pulse shared by the enabled tests.
   signal start_int : std_logic;
 
 begin
@@ -151,32 +164,37 @@ begin
   ------------------------------------------------------------------------------
 
   -- clk generation
-  clk_process : process
+  p_clock : process
   begin
+
     clrho_int <= '1';
-    wait for PERIOD/2;
+    wait for PERIOD / 2;
 
     clrho_int <= '0';
-    wait for PERIOD/2;
-  end process;
+    wait for PERIOD / 2;
 
-  CLK <= clrho_int;
+  end process p_clock;
+
+  clk <= clrho_int;
 
   -- rst generation
-  rst_process : process
+  p_reset : process
   begin
+
     rst_int <= '0';
     wait for WAITING;
 
     rst_int <= '1';
     wait for WORKING;
-  end process;
 
-  RST <= rst_int;
+  end process p_reset;
+
+  rst <= rst_int;
 
   -- start generation
-  start_process : process
+  p_start : process
   begin
+
     start_int <= '0';
     wait for WAITING;
 
@@ -185,77 +203,79 @@ begin
 
     start_int <= '0';
     wait for WORKING;
-  end process;
+
+  end process p_start;
 
   -- FUNCTIONALITY
-  ACCELERATOR_READ_HEADS_START <= start_int;
+  accelerator_read_heads_start <= start_int;
 
   ------------------------------------------------------------------------------
   -- STIMULUS
   ------------------------------------------------------------------------------
 
-  main_test : process
+  -- Run the enabled cases and advance the operand streams.
+  p_main_test : process
   begin
-    if (STIMULUS_ACCELERATOR_READ_HEADS_TEST) then
 
+    if (STIMULUS_ACCELERATOR_READ_HEADS_TEST) then
       -------------------------------------------------------------------
       MONITOR_TEST <= "STIMULUS_ACCELERATOR_READ_HEADS_TEST            ";
       -------------------------------------------------------------------
 
       -- DATA
-      ACCELERATOR_READ_HEADS_SIZE_M_IN <= THREE_CONTROL;
-      ACCELERATOR_READ_HEADS_SIZE_R_IN <= THREE_CONTROL;
-      ACCELERATOR_READ_HEADS_SIZE_W_IN <= THREE_CONTROL;
+      accelerator_read_heads_size_m_in <= THREE_CONTROL;
+      accelerator_read_heads_size_r_in <= THREE_CONTROL;
+      accelerator_read_heads_size_w_in <= THREE_CONTROL;
 
       if (STIMULUS_ACCELERATOR_READ_HEADS_CASE_0) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_READ_HEADS_CASE 0          ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        ACCELERATOR_READ_HEADS_RHO_IN <= ZERO_DATA;
+        accelerator_read_heads_rho_in <= ZERO_DATA;
 
         -- LOOP
         index_i_loop <= ZERO_CONTROL;
         index_j_loop <= ZERO_CONTROL;
 
         READ_HEADS_FIRST_RUN : loop
-          if (ACCELERATOR_READ_HEADS_RHO_OUT_I_ENABLE = '1' and ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (accelerator_read_heads_rho_out_i_enable = '1' and accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '1';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_I_ENABLE = '1' and ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
+            accelerator_read_heads_rho_in_i_enable <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
+          elsif (accelerator_read_heads_rho_out_i_enable = '1' and accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '1';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_j_loop) > unsigned(ZERO_CONTROL)) then
+            accelerator_read_heads_rho_in_i_enable <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
+          elsif (accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_j_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_A(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
           else
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '0';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '0';
+            accelerator_read_heads_rho_in_i_enable <= '0';
+            accelerator_read_heads_rho_in_m_enable <= '0';
           end if;
 
           -- LOOP
-          if (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and (unsigned(index_i_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          if (accelerator_read_heads_rho_out_m_enable = '1' and (unsigned(index_i_loop) = unsigned(accelerator_read_heads_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_i_loop <= ZERO_CONTROL;
             index_j_loop <= ZERO_CONTROL;
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and (unsigned(index_i_loop) < unsigned(ACCELERATOR_READ_HEADS_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          elsif (accelerator_read_heads_rho_out_m_enable = '1' and (unsigned(index_i_loop) < unsigned(accelerator_read_heads_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_i_loop <= std_logic_vector(unsigned(index_i_loop) + unsigned(ONE_CONTROL));
             index_j_loop <= ZERO_CONTROL;
-          elsif ((ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' or ACCELERATOR_READ_HEADS_START = '1') and (unsigned(index_j_loop) < unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((accelerator_read_heads_rho_out_m_enable = '1' or accelerator_read_heads_start = '1') and (unsigned(index_j_loop) < unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_j_loop <= std_logic_vector(unsigned(index_j_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -263,59 +283,61 @@ begin
           wait until rising_edge(clrho_int);
 
           -- CONTROL
-          exit READ_HEADS_FIRST_RUN when ACCELERATOR_READ_HEADS_READY = '1';
+          exit READ_HEADS_FIRST_RUN when accelerator_read_heads_ready = '1';
+
         end loop READ_HEADS_FIRST_RUN;
+
       end if;
 
       if (STIMULUS_ACCELERATOR_READ_HEADS_CASE_1) then
-
         -------------------------------------------------------------------
         MONITOR_CASE <= "STIMULUS_ACCELERATOR_READ_HEADS_CASE 1          ";
         -------------------------------------------------------------------
 
         -- INITIAL CONDITIONS
         -- DATA
-        ACCELERATOR_READ_HEADS_RHO_IN <= ZERO_DATA;
+        accelerator_read_heads_rho_in <= ZERO_DATA;
 
         -- LOOP
         index_i_loop <= ZERO_CONTROL;
         index_j_loop <= ZERO_CONTROL;
 
         READ_HEADS_SECOND_RUN : loop
-          if (ACCELERATOR_READ_HEADS_RHO_OUT_I_ENABLE = '1' and ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
+
+          if (accelerator_read_heads_rho_out_i_enable = '1' and accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_i_loop) = unsigned(ZERO_CONTROL) and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '1';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_I_ENABLE = '1' and ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
+            accelerator_read_heads_rho_in_i_enable <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
+          elsif (accelerator_read_heads_rho_out_i_enable = '1' and accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_j_loop) = unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '1';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and unsigned(index_j_loop) > unsigned(ZERO_CONTROL)) then
+            accelerator_read_heads_rho_in_i_enable <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
+          elsif (accelerator_read_heads_rho_out_m_enable = '1' and unsigned(index_j_loop) > unsigned(ZERO_CONTROL)) then
             -- DATA
-            ACCELERATOR_READ_HEADS_RHO_IN <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
+            accelerator_read_heads_rho_in <= MATRIX_SAMPLE_B(to_integer(unsigned(index_i_loop)), to_integer(unsigned(index_j_loop)));
 
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '1';
+            accelerator_read_heads_rho_in_m_enable <= '1';
           else
             -- CONTROL
-            ACCELERATOR_READ_HEADS_RHO_IN_I_ENABLE <= '0';
-            ACCELERATOR_READ_HEADS_RHO_IN_M_ENABLE <= '0';
+            accelerator_read_heads_rho_in_i_enable <= '0';
+            accelerator_read_heads_rho_in_m_enable <= '0';
           end if;
 
           -- LOOP
-          if (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and (unsigned(index_i_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          if (accelerator_read_heads_rho_out_m_enable = '1' and (unsigned(index_i_loop) = unsigned(accelerator_read_heads_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_i_loop <= ZERO_CONTROL;
             index_j_loop <= ZERO_CONTROL;
-          elsif (ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' and (unsigned(index_i_loop) < unsigned(ACCELERATOR_READ_HEADS_SIZE_R_IN)-unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          elsif (accelerator_read_heads_rho_out_m_enable = '1' and (unsigned(index_i_loop) < unsigned(accelerator_read_heads_size_r_in) - unsigned(ONE_CONTROL)) and (unsigned(index_j_loop) = unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_i_loop <= std_logic_vector(unsigned(index_i_loop) + unsigned(ONE_CONTROL));
             index_j_loop <= ZERO_CONTROL;
-          elsif ((ACCELERATOR_READ_HEADS_RHO_OUT_M_ENABLE = '1' or ACCELERATOR_READ_HEADS_START = '1') and (unsigned(index_j_loop) < unsigned(ACCELERATOR_READ_HEADS_SIZE_W_IN)-unsigned(ONE_CONTROL))) then
+          elsif ((accelerator_read_heads_rho_out_m_enable = '1' or accelerator_read_heads_start = '1') and (unsigned(index_j_loop) < unsigned(accelerator_read_heads_size_w_in) - unsigned(ONE_CONTROL))) then
             index_j_loop <= std_logic_vector(unsigned(index_j_loop) + unsigned(ONE_CONTROL));
           end if;
 
@@ -323,18 +345,20 @@ begin
           wait until rising_edge(clrho_int);
 
           -- CONTROL
-          exit READ_HEADS_SECOND_RUN when ACCELERATOR_READ_HEADS_READY = '1';
+          exit READ_HEADS_SECOND_RUN when accelerator_read_heads_ready = '1';
+
         end loop READ_HEADS_SECOND_RUN;
+
       end if;
 
       wait for WORKING;
-
     end if;
 
-    assert false
+    -- Use the final assertion to stop the stimulus sequence.
+    a_end_of_test : assert false
       report "END OF TEST"
       severity failure;
 
-  end process main_test;
+  end process p_main_test;
 
-end architecture;
+end architecture accelerator_read_heads_stimulus_architecture;

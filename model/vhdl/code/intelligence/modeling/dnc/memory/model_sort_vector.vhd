@@ -39,168 +39,182 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.model_arithmetic_vhdl_pkg.all;
+  use work.model_dnc_core_vhdl_pkg.all;
 
-use work.model_arithmetic_vhdl_pkg.all;
-use work.model_dnc_core_vhdl_pkg.all;
+-- Compute the sort vector from the supplied data streams.
 
 entity model_sort_vector is
   generic (
+    -- Data and control widths in bits.
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
-    );
+  );
   port (
-    -- GLOBAL
-    CLK : in std_logic;
-    RST : in std_logic;
+    -- Clock and reset inputs.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
-    -- CONTROL
-    START : in  std_logic;
-    READY : out std_logic;
+    -- Request and completion handshake.
+    start : in    std_logic;
+    ready : out   std_logic;
 
-    U_IN_ENABLE : in std_logic;         -- for j in 0 to N-1
+    u_in_enable : in    std_logic; -- for j in 0 to N-1
 
-    U_OUT_ENABLE : out std_logic;       -- for j in 0 to N-1
+    u_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    PHI_OUT_ENABLE : out std_logic;     -- for j in 0 to N-1
+    phi_out_enable : out   std_logic; -- for j in 0 to N-1
 
-    -- DATA
-    SIZE_N_IN : in std_logic_vector(CONTROL_SIZE-1 downto 0);
+    -- Active dimension limits for the streamed operands.
+    size_n_in : in    std_logic_vector(CONTROL_SIZE - 1 downto 0);
 
-    U_IN : in std_logic_vector(DATA_SIZE-1 downto 0);
+    -- U input stream.
+    u_in : in    std_logic_vector(DATA_SIZE - 1 downto 0);
 
-    PHI_OUT : out std_logic_vector(DATA_SIZE-1 downto 0)
-    );
-end entity;
+    -- PHI result stream.
+    phi_out : out   std_logic_vector(DATA_SIZE - 1 downto 0)
+  );
+end entity model_sort_vector;
+
+-- Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 
 architecture model_sort_vector_architecture of model_sort_vector is
 
-  ------------------------------------------------------------------------------
   -- Functionality
-  ------------------------------------------------------------------------------
 
   -- PHI_OUT = argsort(U_IN). Indices are unsigned integers.
   -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  ------------------------------------------------------------------------------
   -- Types
-  ------------------------------------------------------------------------------
 
-  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
-  type controller_fsm is (
-    STARTER_STATE,
-    INPUT_STATE,
-    SORT_START_STATE,
-    SORT_RANK_STATE,
-    SORT_STORE_STATE,
-    OUTPUT_STATE
-    );
+  -- Upper bound on the local dimension.
+  constant MAX_DIM : positive := 2 ** CONTROL_SIZE - 1;
 
-  ------------------------------------------------------------------------------
+  -- State encoding for the controller sequence.
+
+  type controller_fsm_t is (
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_SORT_START,
+    STATE_SORT_RANK,
+    STATE_SORT_STORE,
+    STATE_OUTPUT
+  );
+
   -- Signals
-  ------------------------------------------------------------------------------
 
-  signal state : controller_fsm;
-  signal len_n : natural range 0 to MAX_DIM;
-  signal idx_j : natural range 0 to MAX_DIM;
-  signal idx_k : natural range 0 to MAX_DIM;
-  signal count_u : natural range 0 to MAX_DIM;
+  -- Controller state and working registers.
+  signal current_state : controller_fsm_t;
+  signal len_n         : natural range 0 to MAX_DIM;
+  signal idx_j         : natural range 0 to MAX_DIM;
+  signal idx_k         : natural range 0 to MAX_DIM;
+  signal count_u       : natural range 0 to MAX_DIM;
 
-  signal rank_int : natural range 0 to MAX_DIM;
-  signal u_buf : dnc_buffer(0 to MAX_DIM-1);
-  signal order_buf : dnc_buffer(0 to MAX_DIM-1);
+  -- Element ranks and sorting workspace.
+  signal rank_int  : natural range 0 to MAX_DIM;
+  signal u_buf     : dnc_buffer_t(0 to MAX_DIM - 1);
+  signal order_buf : dnc_buffer_t(0 to MAX_DIM - 1);
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  ctrl_fsm : process(CLK, RST)
+  -- Sequence the sort vector datapath and completion handshake.
+  p_control : process (clk, rst)
   begin
-    if (RST = '0') then
-      state <= STARTER_STATE;
-      READY <= '0';
-      U_OUT_ENABLE <= '0';
-      PHI_OUT_ENABLE <= '0';
-      PHI_OUT <= ZERO_DATA;
-      idx_j <= 0;
-      idx_k <= 0;
-      len_n <= 0;
-      count_u <= 0;
-    elsif rising_edge(CLK) then
-      READY <= '0';
-      U_OUT_ENABLE <= '0';
-      PHI_OUT_ENABLE <= '0';
-      case state is
 
-        when STARTER_STATE =>
-          if (START = '1') then
-            len_n <= to_integer(unsigned(SIZE_N_IN));
+    if (rst = '0') then
+      current_state  <= STATE_STARTER;
+      ready          <= '0';
+      u_out_enable   <= '0';
+      phi_out_enable <= '0';
+      phi_out        <= ZERO_DATA;
+      idx_j          <= 0;
+      idx_k          <= 0;
+      len_n          <= 0;
+      count_u        <= 0;
+    elsif rising_edge(clk) then
+      ready          <= '0';
+      u_out_enable   <= '0';
+      phi_out_enable <= '0';
+
+      case current_state is
+
+        when STATE_STARTER =>
+
+          if (start = '1') then
+            len_n <= to_integer(unsigned(size_n_in));
             idx_j <= 0;
             idx_k <= 0;
-            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
-              READY <= '1';
+            if (to_integer(unsigned(size_n_in)) = 0) then
+              ready <= '1';
             else
-              count_u <= 0;
-              U_OUT_ENABLE <= '1';
-              state <= INPUT_STATE;
+              count_u       <= 0;
+              u_out_enable  <= '1';
+              current_state <= STATE_INPUT;
             end if;
           end if;
 
-        when INPUT_STATE =>
-          if (count_u < len_n and U_IN_ENABLE = '1') then
-            u_buf(count_u) <= U_IN;
-            count_u <= count_u + 1;
+        when STATE_INPUT =>
+
+          if (count_u < len_n and u_in_enable = '1') then
+            u_buf(count_u) <= u_in;
+            count_u        <= count_u + 1;
             if (count_u + 1 < len_n) then
-              U_OUT_ENABLE <= '1';
+              u_out_enable <= '1';
             end if;
           end if;
           if (count_u = len_n) then
-            state <= SORT_START_STATE;
+            current_state <= STATE_SORT_START;
           end if;
 
-        when SORT_START_STATE =>
-          -- Stable ascending permutation. Equal usages retain input order.
-          rank_int <= 0;
-          state <= SORT_RANK_STATE;
+        when STATE_SORT_START =>
 
-        when SORT_RANK_STATE =>
+          -- Stable ascending permutation. Equal usages retain input order.
+          rank_int      <= 0;
+          current_state <= STATE_SORT_RANK;
+
+        when STATE_SORT_RANK =>
+
           if (fp_less(u_buf(idx_k), u_buf(idx_j)) or (u_buf(idx_k) = u_buf(idx_j) and idx_k < idx_j)) then
             rank_int <= rank_int + 1;
           end if;
           if (idx_k + 1 = len_n) then
-            idx_k <= 0;
-            state <= SORT_STORE_STATE;
+            idx_k         <= 0;
+            current_state <= STATE_SORT_STORE;
           else
             idx_k <= idx_k + 1;
           end if;
 
-        when SORT_STORE_STATE =>
+        when STATE_SORT_STORE =>
+
           order_buf(rank_int) <= std_logic_vector(to_unsigned(idx_j, 64));
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= OUTPUT_STATE;
+            idx_j         <= 0;
+            current_state <= STATE_OUTPUT;
           else
-            idx_j <= idx_j + 1;
-            state <= SORT_START_STATE;
+            idx_j         <= idx_j + 1;
+            current_state <= STATE_SORT_START;
           end if;
 
-        when OUTPUT_STATE =>
-          PHI_OUT <= order_buf(idx_j);
-          PHI_OUT_ENABLE <= '1';
+        when STATE_OUTPUT =>
+
+          phi_out        <= order_buf(idx_j);
+          phi_out_enable <= '1';
           if (idx_j + 1 = len_n) then
-            idx_j <= 0;
-            state <= STARTER_STATE;
-            READY <= '1';
+            idx_j         <= 0;
+            current_state <= STATE_STARTER;
+            ready         <= '1';
           else
             idx_j <= idx_j + 1;
           end if;
 
-        when others => state <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
+        when others => current_state <= STATE_STARTER;
 
-end architecture;
+      end case;
+
+    end if;
+
+  end process p_control;
+
+end architecture model_sort_vector_architecture;

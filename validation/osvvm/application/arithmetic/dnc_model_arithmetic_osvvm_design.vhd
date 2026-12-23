@@ -1,20 +1,30 @@
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.dnc_model_vectors.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.dnc_model_vectors_pkg.all;
 
 -- Bind the shared procedures fixture to typed transactions.
+
 entity dnc_model_arithmetic_osvvm_design is
   port (
-    clk, rst_n, start : in std_logic;
-    request : in request_t;
-    ready : out std_logic;
-    actual : out sample_t
+    -- Clock the fixture and synchronize request and response sampling.
+    clk     : in    std_logic;
+    rst_n   : in    std_logic;
+    start   : in    std_logic;
+    request : in    request_t;
+    ready   : out   std_logic;
+    actual  : out   sample_t
   );
-end entity;
+end entity dnc_model_arithmetic_osvvm_design;
+
+-- Adapt the test interface to the selected implementation.
 
 architecture sim of dnc_model_arithmetic_osvvm_design is
+
 begin
-  fixture : entity work.dnc_model_arithmetic_design
+
+  -- Connect the transaction driver to the shared test fixture.
+  u_fixture : entity work.dnc_model_arithmetic_design
     port map (clk, rst_n, start, request.op, request.a, request.b, ready, actual.result, actual.flag);
-end architecture;
+
+end architecture sim;

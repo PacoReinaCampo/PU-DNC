@@ -37,10 +37,11 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Define shared PNN controller declarations for the RTL hierarchy.
 package accelerator_pnn_controller_verilog_pkg;
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_math_verilog_pkg::*;
 
   // Component interfaces are declared on the SystemVerilog modules.
-endpackage
+endpackage : accelerator_pnn_controller_verilog_pkg

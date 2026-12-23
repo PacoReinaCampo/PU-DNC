@@ -1,108 +1,94 @@
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.dnc_accelerator_vectors.all;
-use work.dnc_accelerator_soc_steps.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.dnc_accelerator_vectors_pkg.all;
+  use work.dnc_accelerator_soc_steps_pkg.all;
 
-package dnc_accelerator_soc_wb_data is
+-- Share dnc accelerator soc wb data stimulus declarations with the test driver.
+package dnc_accelerator_soc_wb_data_pkg is
+
   -- A, B, command (start / subtract), done, result at byte offsets 0, 4, 8, 12, 16.
   -- A[35:32] overrides the full byte enables when nonzero.
-  constant tolerance : natural := 0;
-  constant bus_vectors : vector_array_t := vector_array_t'(
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')),
-    (('0', x"0000000000000000", x"0000000000000000"), (x"0000000000000013", '0')),
-    (('0', x"0000000000000004", x"0000000000000000"), (x"0000000000000017", '0')),
-    (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')),
-    (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000002A", '0')),
-    (('1', x"0000000000000008", x"0000000000000003"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')),
-    (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')),
-    (('0', x"0000000000000020", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')),
-    (('1', x"0000000000000030", x"0000000000001357"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000034", x"0000000000002468"), (x"0000000000000000", '0')),
-    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')),
-    (('0', x"0000000000000034", x"0000000000000000"), (x"0000000000002468", '0')),
-    (('1', x"0000000000000008", x"0000000000000005"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000002", '0')),
-    (('0', x"000000000000001C", x"0000000000000000"), (x"00000000000001FF", '0')),
-    (('1', x"0000000000000018", x"00000000000001FF"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000008", x"0000000000000010"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('0', x"000000000000001C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000222222", '0')),
-    (('1', x"0000000000000018", x"0000000000000001"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000008", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('1', x"0000000000000010", x"000000000000007B"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')),
-    (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')),
-    (('1', x"0000000000000008", x"0000000000000008"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000008", x"0000000000000005"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '1')),
-    (('1', x"0000000000000014", x"0000000000001111"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000222222", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000002", '0')),
-    (('0', x"000000000000001C", x"0000000000000000"), (x"00000000000001FF", '0')),
-    (('1', x"0000000000000008", x"0000000000000010"), (x"0000000000000000", '0')),
-    (('0', x"000000000000001C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000014", x"0000000000001111"), (x"0000000000000000", '0')),
-    (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000001111", '0')),
-    (('1', x"0000000000000070", x"0000000011223344"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000074", x"0000000055667788"), (x"0000000000000000", '0')),
-    (('1', x"0000000500000070", x"00000000DEADBEEF"), (x"0000000000000000", '0')),
-    (('1', x"0000000000000071", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000070", x"0000000000000000"), (x"0000000011AD33EF", '0')),
-    (('0', x"0000000000000074", x"0000000000000000"), (x"0000000055667788", '0')),
-    (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')),
-    (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0'))
-  );
-  function test_vectors(use_lstm : boolean) return vector_array_t;
-end package;
+  constant TOLERANCE   : natural        := 0;
+  constant BUS_VECTORS : vector_array_t := vector_array_t'((('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')), (('1', x"0000000000000000", x"0000000000000013"), (x"0000000000000000", '0')), (('1', x"0000000000000004", x"0000000000000017"), (x"0000000000000000", '0')), (('0', x"0000000000000000", x"0000000000000000"), (x"0000000000000013", '0')), (('0', x"0000000000000004", x"0000000000000000"), (x"0000000000000017", '0')), (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')), (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000002A", '0')), (('1', x"0000000000000008", x"0000000000000003"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')), (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')), (('0', x"0000000000000020", x"0000000000000000"), (x"0000000000000000", '1')), (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')), (('1', x"0000000000000030", x"0000000000001357"), (x"0000000000000000", '0')), (('1', x"0000000000000034", x"0000000000002468"), (x"0000000000000000", '0')), (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')), (('0', x"0000000000000034", x"0000000000000000"), (x"0000000000002468", '0')), (('1', x"0000000000000008", x"0000000000000005"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000002", '0')), (('0', x"000000000000001C", x"0000000000000000"), (x"00000000000001FF", '0')), (('1', x"0000000000000018", x"00000000000001FF"), (x"0000000000000000", '0')), (('1', x"0000000000000008", x"0000000000000010"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')), (('0', x"000000000000001C", x"0000000000000000"), (x"0000000000000000", '0')), (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000222222", '0')), (('1', x"0000000000000018", x"0000000000000001"), (x"0000000000000000", '1')), (('0', x"0000000000000008", x"0000000000000000"), (x"0000000000000000", '1')), (('1', x"0000000000000010", x"000000000000007B"), (x"0000000000000000", '1')), (('0', x"0000000000000010", x"0000000000000000"), (x"000000000000FFFC", '0')), (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000001", '0')), (('1', x"0000000000000008", x"0000000000000008"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')), (('1', x"0000000000000008", x"0000000000000005"), (x"0000000000000000", '0')), (('1', x"0000000000000008", x"0000000000000001"), (x"0000000000000000", '1')), (('1', x"0000000000000014", x"0000000000001111"), (x"0000000000000000", '1')), (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000222222", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000002", '0')), (('0', x"000000000000001C", x"0000000000000000"), (x"00000000000001FF", '0')), (('1', x"0000000000000008", x"0000000000000010"), (x"0000000000000000", '0')), (('0', x"000000000000001C", x"0000000000000000"), (x"0000000000000000", '0')), (('0', x"000000000000000C", x"0000000000000000"), (x"0000000000000000", '0')), (('1', x"0000000000000014", x"0000000000001111"), (x"0000000000000000", '0')), (('0', x"0000000000000014", x"0000000000000000"), (x"0000000000001111", '0')), (('1', x"0000000000000070", x"0000000011223344"), (x"0000000000000000", '0')), (('1', x"0000000000000074", x"0000000055667788"), (x"0000000000000000", '0')), (('1', x"0000000500000070", x"00000000DEADBEEF"), (x"0000000000000000", '0')), (('1', x"0000000000000071", x"0000000000000000"), (x"0000000000000000", '1')), (('0', x"0000000000000070", x"0000000000000000"), (x"0000000011AD33EF", '0')), (('0', x"0000000000000074", x"0000000000000000"), (x"0000000055667788", '0')), (('1', x"0000000000000078", x"0000000000000001"), (x"0000000000000000", '1')), (('0', x"0000000000000078", x"0000000000000000"), (x"0000000000000000", '1')), (('0', x"0000000000000030", x"0000000000000000"), (x"0000000000001357", '0')));
 
-package body dnc_accelerator_soc_wb_data is
-  function test_vectors(use_lstm : boolean) return vector_array_t is
+  -- Return the ordered requests and expected responses.
+
+  function test_vectors (
+    -- Controller configuration for the vector set.
+    use_lstm : boolean
+  ) return vector_array_t;
+
+end package dnc_accelerator_soc_wb_data_pkg;
+
+-- Implement the shared routines declared by the package.
+
+package body dnc_accelerator_soc_wb_data_pkg is
+
+  -- Return the ordered requests and expected responses.
+
+  function test_vectors (
+    -- Controller configuration for the vector set.
+    use_lstm : boolean
+  ) return vector_array_t is
   begin
-    return bus_vectors & dnc_steps(false, use_lstm) & arch_steps(false);
+
+    return BUS_VECTORS & dnc_steps(false, use_lstm) & arch_steps(false);
+
   end function;
-end package body;
+
+end package body dnc_accelerator_soc_wb_data_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Adapt the common test transaction to the WB bus interface.
 
 entity dnc_accelerator_soc_wb_design is
-  generic (USE_LSTM : boolean := false);
-  port (
-    clk, rst_n, start, op : in std_logic;
-    a, b : in std_logic_vector(63 downto 0);
-    ready : out std_logic;
-    result : out std_logic_vector(63 downto 0);
-    flag : out std_logic
+  generic (
+    -- Select the controller variant for this test.
+    USE_LSTM : boolean := false
   );
-end entity;
+  port (
+    -- Clock the fixture and synchronize request and response sampling.
+    clk    : in    std_logic;
+    rst_n  : in    std_logic;
+    start  : in    std_logic;
+    op     : in    std_logic;
+    a      : in    std_logic_vector(63 downto 0);
+    b      : in    std_logic_vector(63 downto 0);
+    ready  : out   std_logic;
+    result : out   std_logic_vector(63 downto 0);
+    flag   : out   std_logic
+  );
+end entity dnc_accelerator_soc_wb_design;
+
+-- Adapt the test interface to the selected implementation.
 
 architecture sim of dnc_accelerator_soc_wb_design is
-  signal dat_o : std_logic_vector(31 downto 0);
-  signal ack_o : std_logic;
-  signal err_o : std_logic;
-  signal irq, launch : std_logic;
-  signal phase : natural range 0 to 4 := 0;
+
+  -- Wishbone data and transfer termination signals.
+  signal dat_o  : std_logic_vector(31 downto 0);
+  signal ack_o  : std_logic;
+  signal err_o  : std_logic;
+  signal irq    : std_logic;
+  signal launch : std_logic;
+  signal phase  : natural range 0 to 4 := 0;
   signal active : std_logic;
-  signal lanes : std_logic_vector(3 downto 0);
+  signal lanes  : std_logic_vector(3 downto 0);
+
 begin
-  command : entity work.dnc_accelerator_launch
+
+  -- Translate the test request into a command.
+  u_command : entity work.dnc_accelerator_launch
     port map (clk, rst_n, start, a(63), irq, launch);
-  lanes <= x"F" when a(35 downto 32) = x"0" else a(35 downto 32);
+
+  lanes  <= x"F" when a(35 downto 32) = x"0" else a(35 downto 32);
   active <= '1' when phase = 1 else '0';
 
-  dut : entity work.accelerator_soc_wb
+  -- Connect the selected device to the test driver.
+  u_dut : entity work.accelerator_soc_wb
     generic map (USE_LSTM => USE_LSTM)
     port map (
       clk_i => clk,
@@ -110,28 +96,32 @@ begin
       adr_i => a(31 downto 0),
       dat_i => b(31 downto 0),
       sel_i => lanes,
-      we_i => op,
+      we_i  => op,
       cyc_i => active,
       stb_i => active,
       dat_o => dat_o,
       ack_o => ack_o,
       err_o => err_o,
-      irq => irq
-      );
+      irq   => irq
+    );
 
-  transfer : process(clk)
+  -- Advance the test transaction on each active clock edge.
+  p_transfer : process (clk)
   begin
+
     if rising_edge(clk) then
       ready <= '0';
       if rst_n = '0' then
-        phase <= 0;
+        phase  <= 0;
         result <= (others => '0');
-        flag <= '0';
+        flag   <= '0';
       else
         if ready = '1' and op = '0' and a(31 downto 0) = x"0000000C" then
-          assert irq = result(0) report "IRQ disagrees with DONE" severity failure;
+          -- Require the interrupt to match the completion indication.
+          a_irq_disagrees_with_done : assert irq = result(0) report "IRQ disagrees with DONE" severity failure;
         end if;
-        assert (ack_o = '0' and err_o = '0') or (active = '1' and (ack_o xor err_o) = '1')
+        -- Check the Wishbone termination response for this transfer.
+        a_invalid_wishbone_termination : assert (ack_o = '0' and err_o = '0') or (active = '1' and (ack_o xor err_o) = '1')
           report "Invalid Wishbone termination" severity failure;
         if launch = '1' then
           phase <= 1;
@@ -141,11 +131,13 @@ begin
           else
             result <= std_logic_vector(resize(unsigned(dat_o), 64));
           end if;
-          flag <= err_o;
+          flag  <= err_o;
           ready <= '1';
           phase <= 0;
         end if;
       end if;
     end if;
-  end process;
-end architecture;
+
+  end process p_transfer;
+
+end architecture sim;

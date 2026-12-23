@@ -37,194 +37,190 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the vector softmax from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_vector_softmax #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
+  // Clock and reset inputs.
+  input clk,
+  input rst,
 
-  // CONTROL
-  input      START,
-  output reg READY,
+  // Request and completion handshake.
+  input      start,
+  output reg ready,
 
-  input DATA_IN_ENABLE,
+  // Input transfer strobes.
+  input data_in_enable,
 
-  output reg DATA_ENABLE,
+  // Element request strobes.
+  output reg data_enable,
 
-  output reg DATA_OUT_ENABLE,
+  // Result transfer strobes.
+  output reg data_out_enable,
 
-  // DATA
-  input      [CONTROL_SIZE-1:0] SIZE_IN,
-  input      [   DATA_SIZE-1:0] DATA_IN,
-  output reg [   DATA_SIZE-1:0] DATA_OUT
+  // Active dimensions and data words for the transfer.
+  input      [CONTROL_SIZE-1:0] size_in,
+  input      [   DATA_SIZE-1:0] data_in,
+  output reg [   DATA_SIZE-1:0] data_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_math_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
   typedef enum logic [2:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    ENDER_STATE,
-    CLEAN_STATE,
-    OPERATION_STATE
-  } softmax_ctrl_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_ENDER,
+    STATE_CLEAN,
+    STATE_OPERATION
+  } softmax_ctrl_fsm_t;
 
   // Buffer
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
   // Finite State Machine
-  softmax_ctrl_fsm                    softmax_ctrl_fsm_int;
+  softmax_ctrl_fsm_t softmax_ctrl_fsm_int;
 
-  // Buffer
-  vector_buffer                       vector_int;
+  // Local vector storage for the input operands.
+  vector_buffer vector_int;
 
   // Control Internal
-  reg              [CONTROL_SIZE-1:0] index_loop;
+  reg [CONTROL_SIZE-1:0] index_loop;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
   // DATA_OUT = softmax(DATA_IN)
 
-  // CONTROL
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      softmax_ctrl_fsm_int <= STARTER_STATE;
+  // Sequence the vector softmax datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      softmax_ctrl_fsm_int <= STATE_STARTER;
 
       // Data Outputs
-      DATA_OUT        <= ZERO_DATA;
+      data_out <= ZERO_DATA;
 
       // Control Outputs
-      READY           <= 1'b0;
+      ready <= 1'b0;
 
-      DATA_ENABLE     <= 1'b0;
+      data_enable <= 1'b0;
 
-      DATA_OUT_ENABLE <= 1'b0;
+      data_out_enable <= 1'b0;
 
       // Control Internal
-      index_loop      <= ZERO_CONTROL;
+      index_loop <= ZERO_CONTROL;
 
     end else begin
       case (softmax_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
+        STATE_STARTER: begin  // STEP 0
           // Control Outputs
-          READY           <= 1'b0;
+          ready <= 1'b0;
 
-          DATA_ENABLE     <= 1'b0;
+          data_enable <= 1'b0;
 
-          DATA_OUT_ENABLE <= 1'b0;
+          data_out_enable <= 1'b0;
 
-          if (START == 1'b1) begin
+          if (start == 1'b1) begin
             // Control Outputs
-            DATA_ENABLE          <= 1'b1;
+            data_enable <= 1'b1;
 
             // Control Internal
-            index_loop           <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            softmax_ctrl_fsm_int <= INPUT_STATE;
+            softmax_ctrl_fsm_int <= STATE_INPUT;
           end else begin
             // Control Outputs
-            DATA_ENABLE <= 1'b0;
+            data_enable <= 1'b0;
           end
 
         end
-        INPUT_STATE: begin  // STEP 2
+        STATE_INPUT: begin  // STEP 2
 
-          if (DATA_IN_ENABLE == 1'b1) begin
+          if (data_in_enable == 1'b1) begin
             // Data Inputs
-            vector_int[index_loop] <= DATA_IN;
+            vector_int[index_loop] <= data_in;
 
             // FSM Control
-            softmax_ctrl_fsm_int   <= ENDER_STATE;
+            softmax_ctrl_fsm_int <= STATE_ENDER;
           end
 
           // Control Outputs
-          DATA_ENABLE <= 1'b0;
+          data_enable <= 1'b0;
 
         end
-        ENDER_STATE: begin  // STEP 4
+        STATE_ENDER: begin  // STEP 4
 
-          if (index_loop == SIZE_IN - ONE_CONTROL) begin
+          if (index_loop == size_in - ONE_CONTROL) begin
             // Control Internal
-            index_loop           <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            softmax_ctrl_fsm_int <= CLEAN_STATE;
+            softmax_ctrl_fsm_int <= STATE_CLEAN;
           end else begin
             // Control Internal
-            index_loop           <= index_loop + ONE_CONTROL;
+            index_loop <= index_loop + ONE_CONTROL;
 
             // Control Outputs
-            DATA_ENABLE          <= 1'b1;
+            data_enable <= 1'b1;
 
             // FSM Control
-            softmax_ctrl_fsm_int <= INPUT_STATE;
+            softmax_ctrl_fsm_int <= STATE_INPUT;
           end
 
           // Data Outputs
-          DATA_OUT <= vector_int[index_loop];
+          data_out <= vector_int[index_loop];
 
         end
-        CLEAN_STATE: begin  // STEP 5
+        STATE_CLEAN: begin  // STEP 5
 
           // Control Outputs
-          DATA_ENABLE          <= 1'b0;
+          data_enable <= 1'b0;
 
-          DATA_OUT_ENABLE      <= 1'b0;
+          data_out_enable <= 1'b0;
 
           // FSM Control
-          softmax_ctrl_fsm_int <= OPERATION_STATE;
+          softmax_ctrl_fsm_int <= STATE_OPERATION;
 
         end
-        OPERATION_STATE: begin  // STEP 8
+        STATE_OPERATION: begin  // STEP 8
 
-          if (index_loop == SIZE_IN - ONE_CONTROL) begin
+          if (index_loop == size_in - ONE_CONTROL) begin
             // Control Outputs
-            READY                <= 1'b1;
+            ready <= 1'b1;
 
             // Control Internal
-            index_loop           <= ZERO_CONTROL;
+            index_loop <= ZERO_CONTROL;
 
             // FSM Control
-            softmax_ctrl_fsm_int <= STARTER_STATE;
+            softmax_ctrl_fsm_int <= STATE_STARTER;
           end else begin
             // Control Internal
-            index_loop           <= index_loop + ONE_CONTROL;
+            index_loop <= index_loop + ONE_CONTROL;
 
             // FSM Control
-            softmax_ctrl_fsm_int <= CLEAN_STATE;
+            softmax_ctrl_fsm_int <= STATE_CLEAN;
           end
 
           // Data Outputs
-          DATA_OUT        <= vector_int[index_loop];
+          data_out <= vector_int[index_loop];
 
           // Control Outputs
-          DATA_OUT_ENABLE <= 1'b1;
+          data_out_enable <= 1'b1;
 
         end
         default: begin
           // FSM Control
-          softmax_ctrl_fsm_int <= STARTER_STATE;
+          softmax_ctrl_fsm_int <= STATE_STARTER;
         end
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_vector_softmax

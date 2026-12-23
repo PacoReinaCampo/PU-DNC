@@ -3,36 +3,39 @@
 `include "peripheral_uvm_pkg.sv"
 `include "peripheral_uvm_if.sv"
 
+// Connect the peripheral uvm stimulus source and selected test instances.
 module peripheral_uvm_testbench;
   import uvm_pkg::*;
   import peripheral_uvm_pkg::*;
   `include "peripheral_uvm_test_library.sv"
 
   // SystemVerilog Interface
-  peripheral_uvm_if vif ();
+  peripheral_uvm_if u_vif ();
 
-  peripheral_design dut (
-    vif.hclk,
-    vif.hresetn,
+  // Connect the selected device to the test driver.
+  peripheral_design u_dut (
+    u_vif.hclk,
+    u_vif.hresetn,
 
-    vif.hsel,
-    vif.haddr,
-    vif.hwdata,
-    vif.hrdata,
-    vif.hwrite,
-    vif.hsize,
-    vif.hburst,
-    vif.hprot,
-    vif.htrans,
-    vif.hmastlock,
-    vif.hreadyout,
-    vif.hready,
-    vif.hresp
+    u_vif.hsel,
+    u_vif.haddr,
+    u_vif.hwdata,
+    u_vif.hrdata,
+    u_vif.hwrite,
+    u_vif.hsize,
+    u_vif.hburst,
+    u_vif.hprot,
+    u_vif.htrans,
+    u_vif.hmastlock,
+    u_vif.hreadyout,
+    u_vif.hready,
+    u_vif.hresp
   );
 
-  initial begin
+  // Publish the virtual interface handle to UVM components.
+  initial begin : p_configure_interface
     // Passing the interface handle to lower heirarchy using set method
-    uvm_config_db#(virtual peripheral_uvm_if)::set(uvm_root::get(), "*", "vif", vif);
+    uvm_config_db#(virtual peripheral_uvm_if)::set(uvm_root::get(), "*", "vif", u_vif);
 
     // Enable wave dump
     $dumpfile("dump.vcd");
@@ -40,22 +43,26 @@ module peripheral_uvm_testbench;
   end
 
   // Calling TestCase
-  initial begin
+  initial begin : p_run_test
+    // Run the test selected by the UVM factory.
     run_test();
   end
 
   // Generate Reset
-  initial begin
-    vif.hresetn <= 1'b1;
+  initial begin : p_reset
+    u_vif.hresetn <= 1'b1;
     #50;
-    vif.hresetn <= 1'b0;
+    u_vif.hresetn <= 1'b0;
   end
 
   // Generate Clock
-  always #5 vif.hclk = ~vif.hclk;
-
-  initial begin
-    vif.hclk <= 1'b1;
+  always begin : p_clock
+    #5 u_vif.hclk = ~u_vif.hclk;
   end
 
-endmodule
+  // Set the initial interface values before bus activity.
+  initial begin : p_initialize_interface
+    u_vif.hclk <= 1'b1;
+  end
+
+endmodule : peripheral_uvm_testbench

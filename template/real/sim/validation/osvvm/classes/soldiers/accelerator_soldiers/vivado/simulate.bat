@@ -46,6 +46,6 @@
 call ../../../../../../../../../settings64_vivado.bat
 
 xvhdl -prj system.prj
-xelab accelerator_testbench
-xsim -R accelerator_testbench
+xelab accelerator_adder_tb
+xsim -R accelerator_adder_tb
 pause

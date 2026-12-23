@@ -1,34 +1,40 @@
+// Clock the switch and run randomized transactions after releasing the synchronous active-low reset.
 `include "switch_if.sv"
 `include "test.sv"
 
-module testbench;
-  reg clk;
+// Connect the switch interface, test object and device under test.
+module switch_tb;
+  // Simulation clock and test object used during startup.
+  reg  clk;
+  test switch_test;  // Test environment handle.
 
+  // Keep the clock as a single delayed assignment to preserve seeded XSim transactions.
   always #10 clk = ~clk;
-  switch_if _if (clk);
+  // Share the same clock with driver and monitor.
+  switch_if u_switch_if (.clk(clk));
 
-  switch u0 (
+  // Connect both output channels to the sampling interface.
+  switch u_switch (
     .clk   (clk),
-    .rstn  (_if.rstn),
-    .addr  (_if.addr),
-    .data  (_if.data),
-    .vld   (_if.vld),
-    .addr_a(_if.addr_a),
-    .data_a(_if.data_a),
-    .addr_b(_if.addr_b),
-    .data_b(_if.data_b)
+    .rst_n (u_switch_if.rst_n),
+    .addr  (u_switch_if.addr),
+    .data  (u_switch_if.data),
+    .vld   (u_switch_if.vld),
+    .addr_a(u_switch_if.addr_a),
+    .data_a(u_switch_if.data_a),
+    .addr_b(u_switch_if.addr_b),
+    .data_b(u_switch_if.data_b)
   );
 
-  test t0;
-
-  initial begin
-    {clk, _if.rstn} <= 0;
+  // Release reset after one period and run the test until the drain delay expires.
+  initial begin : p_run_switch_test
+    {clk, u_switch_if.rst_n} <= 0;
 
     // Apply reset and start stimulus
-    #20 _if.rstn <= 1;
-    t0        = new;
-    t0.e0.vif = _if;
-    t0.run();
+    #20 u_switch_if.rst_n <= 1;
+    switch_test                = new;
+    switch_test.switch_env.vif = u_switch_if;
+    switch_test.run();
 
     // Because multiple components and clock are running
     // in the background, we need to call $finish explicitly
@@ -36,8 +42,8 @@ module testbench;
   end
 
   // System tasks to dump VCD waveform file
-  initial begin
+  initial begin : p_dump_waveforms
     $dumpvars;
     $dumpfile("dump.vcd");
   end
-endmodule
+endmodule : switch_tb

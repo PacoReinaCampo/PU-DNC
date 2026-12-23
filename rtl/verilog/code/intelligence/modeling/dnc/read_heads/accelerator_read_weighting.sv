@@ -37,174 +37,174 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Compute the read weighting from the supplied data streams.
+// Active-low reset clears the controller asynchronously. Sample requests on rising clock edges.
 module accelerator_read_weighting #(
+  // Data and control widths in bits.
   parameter DATA_SIZE    = 64,
   parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input  wire  CLK,
-  input  wire  RST,
+  // Clock and reset inputs.
+  input wire clk,
+  input wire rst,
 
-  // CONTROL
-  input  wire  START,
-  output logic READY,
-  input  wire  PI_IN_I_ENABLE,
-  input  wire  PI_IN_P_ENABLE,
-  output logic PI_OUT_I_ENABLE,
-  output logic PI_OUT_P_ENABLE,
-  input  wire  B_IN_I_ENABLE,
-  input  wire  B_IN_J_ENABLE,
-  output logic B_OUT_I_ENABLE,
-  output logic B_OUT_J_ENABLE,
-  input  wire  C_IN_I_ENABLE,
-  input  wire  C_IN_J_ENABLE,
-  output logic C_OUT_I_ENABLE,
-  output logic C_OUT_J_ENABLE,
-  input  wire  F_IN_I_ENABLE,
-  input  wire  F_IN_J_ENABLE,
-  output logic F_OUT_I_ENABLE,
-  output logic F_OUT_J_ENABLE,
-  output logic W_OUT_I_ENABLE,
-  output logic W_OUT_J_ENABLE,
+  // Request and completion handshake.
+  input  wire  start,
+  output logic ready,
+  input  wire  pi_in_i_enable,
+  input  wire  pi_in_p_enable,
+  output logic pi_out_i_enable,
+  output logic pi_out_p_enable,
+  input  wire  b_in_i_enable,
+  input  wire  b_in_j_enable,
+  output logic b_out_i_enable,
+  output logic b_out_j_enable,
+  input  wire  c_in_i_enable,
+  input  wire  c_in_j_enable,
+  output logic c_out_i_enable,
+  output logic c_out_j_enable,
+  input  wire  f_in_i_enable,
+  input  wire  f_in_j_enable,
+  output logic f_out_i_enable,
+  output logic f_out_j_enable,
+  output logic w_out_i_enable,
+  output logic w_out_j_enable,
 
-  // DATA
-  input  wire  [CONTROL_SIZE-1:0] SIZE_R_IN,
-  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
-  input  wire  [DATA_SIZE-1:0] PI_IN,
-  input  wire  [DATA_SIZE-1:0] B_IN,
-  input  wire  [DATA_SIZE-1:0] C_IN,
-  input  wire  [DATA_SIZE-1:0] F_IN,
-  output logic [DATA_SIZE-1:0] W_OUT
+  // Active dimension limits for the streamed operands.
+  input  wire  [CONTROL_SIZE-1:0] size_r_in,
+  input  wire  [CONTROL_SIZE-1:0] size_n_in,
+  input  wire  [   DATA_SIZE-1:0] pi_in,
+  input  wire  [   DATA_SIZE-1:0] b_in,
+  input  wire  [   DATA_SIZE-1:0] c_in,
+  input  wire  [   DATA_SIZE-1:0] f_in,
+  output logic [   DATA_SIZE-1:0] w_out
 );
 
   import accelerator_arithmetic_verilog_pkg::*;
   import accelerator_core_verilog_pkg::*;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Functionality
-  //////////////////////////////////////////////////////////////////////////////
 
   // Read modes select backward, content and forward weights, respectively.
   // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
-  //////////////////////////////////////////////////////////////////////////////
   // Types
-  //////////////////////////////////////////////////////////////////////////////
 
-  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  // Upper bound on the local dimension.
+  localparam integer MAX_DIM = 2 ** CONTROL_SIZE - 1;
+  // State encoding for the controller sequence.
   typedef enum logic [1:0] {
-    STARTER_STATE,
-    INPUT_STATE,
-    OUTPUT_STATE
-  } controller_fsm;
+    STATE_STARTER,
+    STATE_INPUT,
+    STATE_OUTPUT
+  } controller_fsm_t;
 
-  //////////////////////////////////////////////////////////////////////////////
   // Signals
-  //////////////////////////////////////////////////////////////////////////////
 
-  controller_fsm state;
-  logic [$clog2(MAX_DIM+1)-1:0] len_r;
-  logic [$clog2(MAX_DIM+1)-1:0] len_n;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
-  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
-  logic [$clog2(MAX_DIM*3+1)-1:0] count_pi;
-  logic [$clog2(3+1)-1:0] pos_pi_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_b;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_b_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_c;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_c_1;
-  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_f;
-  logic [$clog2(MAX_DIM+1)-1:0] pos_f_1;
+  // Controller state and working registers.
+  controller_fsm_t                                 current_state;
+  // Active dimension bounds for local loops.
+  logic            [        $clog2(MAX_DIM+1)-1:0] len_r;
+  logic            [        $clog2(MAX_DIM+1)-1:0] len_n;
+  logic            [        $clog2(MAX_DIM+1)-1:0] idx_i;
+  logic            [        $clog2(MAX_DIM+1)-1:0] idx_j;
+  logic            [      $clog2(MAX_DIM*3+1)-1:0] count_pi;
+  logic            [              $clog2(3+1)-1:0] pos_pi_1;
+  logic            [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_b;
+  logic            [        $clog2(MAX_DIM+1)-1:0] pos_b_1;
+  logic            [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_c;
+  logic            [        $clog2(MAX_DIM+1)-1:0] pos_c_1;
+  logic            [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_f;
+  logic            [        $clog2(MAX_DIM+1)-1:0] pos_f_1;
 
-  dnc_word pi_buf [0:MAX_DIM*3-1];
+  // Buffered pi values.
+  dnc_word pi_buf[      0:MAX_DIM*3-1];
   dnc_word b_buf [0:MAX_DIM*MAX_DIM-1];
   dnc_word c_buf [0:MAX_DIM*MAX_DIM-1];
   dnc_word f_buf [0:MAX_DIM*MAX_DIM-1];
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge CLK or negedge RST) begin : ctrl_fsm
-    if (RST == 1'b0) begin
-      state <= STARTER_STATE;
-      READY <= 1'b0;
-      PI_OUT_I_ENABLE <= 1'b0;
-      PI_OUT_P_ENABLE <= 1'b0;
-      B_OUT_I_ENABLE <= 1'b0;
-      B_OUT_J_ENABLE <= 1'b0;
-      C_OUT_I_ENABLE <= 1'b0;
-      C_OUT_J_ENABLE <= 1'b0;
-      F_OUT_I_ENABLE <= 1'b0;
-      F_OUT_J_ENABLE <= 1'b0;
-      W_OUT_I_ENABLE <= 1'b0;
-      W_OUT_J_ENABLE <= 1'b0;
-      W_OUT <= ZERO_DATA;
-      idx_i <= 0;
-      idx_j <= 0;
-      len_r <= 0;
-      len_n <= 0;
-      count_pi <= 0;
-      pos_pi_1 <= 0;
-      count_b <= 0;
-      pos_b_1 <= 0;
-      count_c <= 0;
-      pos_c_1 <= 0;
-      count_f <= 0;
-      pos_f_1 <= 0;
+  // Sequence the read weighting datapath and completion handshake.
+  always @(posedge clk or negedge rst) begin : p_control
+    if (rst == 1'b0) begin
+      current_state   <= STATE_STARTER;
+      ready           <= 1'b0;
+      pi_out_i_enable <= 1'b0;
+      pi_out_p_enable <= 1'b0;
+      b_out_i_enable  <= 1'b0;
+      b_out_j_enable  <= 1'b0;
+      c_out_i_enable  <= 1'b0;
+      c_out_j_enable  <= 1'b0;
+      f_out_i_enable  <= 1'b0;
+      f_out_j_enable  <= 1'b0;
+      w_out_i_enable  <= 1'b0;
+      w_out_j_enable  <= 1'b0;
+      w_out           <= ZERO_DATA;
+      idx_i           <= 0;
+      idx_j           <= 0;
+      len_r           <= 0;
+      len_n           <= 0;
+      count_pi        <= 0;
+      pos_pi_1        <= 0;
+      count_b         <= 0;
+      pos_b_1         <= 0;
+      count_c         <= 0;
+      pos_c_1         <= 0;
+      count_f         <= 0;
+      pos_f_1         <= 0;
     end else begin
-      READY <= 1'b0;
-      PI_OUT_I_ENABLE <= 1'b0;
-      PI_OUT_P_ENABLE <= 1'b0;
-      B_OUT_I_ENABLE <= 1'b0;
-      B_OUT_J_ENABLE <= 1'b0;
-      C_OUT_I_ENABLE <= 1'b0;
-      C_OUT_J_ENABLE <= 1'b0;
-      F_OUT_I_ENABLE <= 1'b0;
-      F_OUT_J_ENABLE <= 1'b0;
-      W_OUT_I_ENABLE <= 1'b0;
-      W_OUT_J_ENABLE <= 1'b0;
-      case (state)
+      ready           <= 1'b0;
+      pi_out_i_enable <= 1'b0;
+      pi_out_p_enable <= 1'b0;
+      b_out_i_enable  <= 1'b0;
+      b_out_j_enable  <= 1'b0;
+      c_out_i_enable  <= 1'b0;
+      c_out_j_enable  <= 1'b0;
+      f_out_i_enable  <= 1'b0;
+      f_out_j_enable  <= 1'b0;
+      w_out_i_enable  <= 1'b0;
+      w_out_j_enable  <= 1'b0;
+      case (current_state)
 
-        STARTER_STATE: begin
-          if (START == 1'b1) begin
-            len_r <= SIZE_R_IN;
-            len_n <= SIZE_N_IN;
+        STATE_STARTER: begin
+          if (start == 1'b1) begin
+            len_r <= size_r_in;
+            len_n <= size_n_in;
             idx_i <= 0;
             idx_j <= 0;
-            if (SIZE_R_IN == 0 || SIZE_N_IN == 0) begin
-              READY <= 1'b1;
+            if (size_r_in == 0 || size_n_in == 0) begin
+              ready <= 1'b1;
             end else begin
-              count_pi <= 0;
-              pos_pi_1 <= 0;
-              PI_OUT_I_ENABLE <= 1'b1;
-              PI_OUT_P_ENABLE <= 1'b1;
-              count_b <= 0;
-              pos_b_1 <= 0;
-              B_OUT_I_ENABLE <= 1'b1;
-              B_OUT_J_ENABLE <= 1'b1;
-              count_c <= 0;
-              pos_c_1 <= 0;
-              C_OUT_I_ENABLE <= 1'b1;
-              C_OUT_J_ENABLE <= 1'b1;
-              count_f <= 0;
-              pos_f_1 <= 0;
-              F_OUT_I_ENABLE <= 1'b1;
-              F_OUT_J_ENABLE <= 1'b1;
-              state <= INPUT_STATE;
+              count_pi        <= 0;
+              pos_pi_1        <= 0;
+              pi_out_i_enable <= 1'b1;
+              pi_out_p_enable <= 1'b1;
+              count_b         <= 0;
+              pos_b_1         <= 0;
+              b_out_i_enable  <= 1'b1;
+              b_out_j_enable  <= 1'b1;
+              count_c         <= 0;
+              pos_c_1         <= 0;
+              c_out_i_enable  <= 1'b1;
+              c_out_j_enable  <= 1'b1;
+              count_f         <= 0;
+              pos_f_1         <= 0;
+              f_out_i_enable  <= 1'b1;
+              f_out_j_enable  <= 1'b1;
+              current_state   <= STATE_INPUT;
             end
           end
         end
 
-        INPUT_STATE: begin
-          if (count_pi < len_r*3 && PI_IN_P_ENABLE == 1'b1 && (PI_IN_I_ENABLE == 1'b1 || pos_pi_1 != 0)) begin
-            pi_buf[count_pi] <= PI_IN;
-            count_pi <= count_pi + 1;
-            if (count_pi + 1 < len_r*3) begin
+        STATE_INPUT: begin
+          if (count_pi < len_r * 3 && pi_in_p_enable == 1'b1 && (pi_in_i_enable == 1'b1 || pos_pi_1 != 0)) begin
+            pi_buf[count_pi] <= pi_in;
+            count_pi         <= count_pi + 1;
+            if (count_pi + 1 < len_r * 3) begin
               if (pos_pi_1 + 1 == 3) begin
-                PI_OUT_I_ENABLE <= 1'b1;
+                pi_out_i_enable <= 1'b1;
               end
-              PI_OUT_P_ENABLE <= 1'b1;
+              pi_out_p_enable <= 1'b1;
             end
             if (pos_pi_1 + 1 == 3) begin
               pos_pi_1 <= 0;
@@ -212,14 +212,14 @@ module accelerator_read_weighting #(
               pos_pi_1 <= pos_pi_1 + 1;
             end
           end
-          if (count_b < len_r*len_n && B_IN_J_ENABLE == 1'b1 && (B_IN_I_ENABLE == 1'b1 || pos_b_1 != 0)) begin
-            b_buf[count_b] <= B_IN;
-            count_b <= count_b + 1;
-            if (count_b + 1 < len_r*len_n) begin
+          if (count_b < len_r * len_n && b_in_j_enable == 1'b1 && (b_in_i_enable == 1'b1 || pos_b_1 != 0)) begin
+            b_buf[count_b] <= b_in;
+            count_b        <= count_b + 1;
+            if (count_b + 1 < len_r * len_n) begin
               if (pos_b_1 + 1 == len_n) begin
-                B_OUT_I_ENABLE <= 1'b1;
+                b_out_i_enable <= 1'b1;
               end
-              B_OUT_J_ENABLE <= 1'b1;
+              b_out_j_enable <= 1'b1;
             end
             if (pos_b_1 + 1 == len_n) begin
               pos_b_1 <= 0;
@@ -227,14 +227,14 @@ module accelerator_read_weighting #(
               pos_b_1 <= pos_b_1 + 1;
             end
           end
-          if (count_c < len_r*len_n && C_IN_J_ENABLE == 1'b1 && (C_IN_I_ENABLE == 1'b1 || pos_c_1 != 0)) begin
-            c_buf[count_c] <= C_IN;
-            count_c <= count_c + 1;
-            if (count_c + 1 < len_r*len_n) begin
+          if (count_c < len_r * len_n && c_in_j_enable == 1'b1 && (c_in_i_enable == 1'b1 || pos_c_1 != 0)) begin
+            c_buf[count_c] <= c_in;
+            count_c        <= count_c + 1;
+            if (count_c + 1 < len_r * len_n) begin
               if (pos_c_1 + 1 == len_n) begin
-                C_OUT_I_ENABLE <= 1'b1;
+                c_out_i_enable <= 1'b1;
               end
-              C_OUT_J_ENABLE <= 1'b1;
+              c_out_j_enable <= 1'b1;
             end
             if (pos_c_1 + 1 == len_n) begin
               pos_c_1 <= 0;
@@ -242,14 +242,14 @@ module accelerator_read_weighting #(
               pos_c_1 <= pos_c_1 + 1;
             end
           end
-          if (count_f < len_r*len_n && F_IN_J_ENABLE == 1'b1 && (F_IN_I_ENABLE == 1'b1 || pos_f_1 != 0)) begin
-            f_buf[count_f] <= F_IN;
-            count_f <= count_f + 1;
-            if (count_f + 1 < len_r*len_n) begin
+          if (count_f < len_r * len_n && f_in_j_enable == 1'b1 && (f_in_i_enable == 1'b1 || pos_f_1 != 0)) begin
+            f_buf[count_f] <= f_in;
+            count_f        <= count_f + 1;
+            if (count_f + 1 < len_r * len_n) begin
               if (pos_f_1 + 1 == len_n) begin
-                F_OUT_I_ENABLE <= 1'b1;
+                f_out_i_enable <= 1'b1;
               end
-              F_OUT_J_ENABLE <= 1'b1;
+              f_out_j_enable <= 1'b1;
             end
             if (pos_f_1 + 1 == len_n) begin
               pos_f_1 <= 0;
@@ -257,23 +257,34 @@ module accelerator_read_weighting #(
               pos_f_1 <= pos_f_1 + 1;
             end
           end
-          if (count_pi == len_r*3 && count_b == len_r*len_n && count_c == len_r*len_n && count_f == len_r*len_n) begin
-            state <= OUTPUT_STATE;
+          if (count_pi == len_r * 3 && count_b == len_r * len_n && count_c == len_r * len_n &&
+              count_f == len_r * len_n) begin
+            current_state <= STATE_OUTPUT;
           end
         end
 
-        OUTPUT_STATE: begin
-          W_OUT <= fp_add(fp_add(fp_mul(pi_buf[int'(idx_i)*3 + 0], b_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]), fp_mul(pi_buf[int'(idx_i)*3 + 1], c_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])), fp_mul(pi_buf[int'(idx_i)*3 + 2], f_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]));
+        STATE_OUTPUT: begin
+          w_out <= fp_add(
+            fp_add(
+              fp_mul(
+                pi_buf[int'(idx_i)*3+0], b_buf[int'(idx_i)*int'(len_n)+int'(idx_j)]
+              ),
+              fp_mul(
+                pi_buf[int'(idx_i)*3+1], c_buf[int'(idx_i)*int'(len_n)+int'(idx_j)])
+            ),
+            fp_mul(
+              pi_buf[int'(idx_i)*3+2], f_buf[int'(idx_i)*int'(len_n)+int'(idx_j)])
+          );
           if (idx_j == 0) begin
-            W_OUT_I_ENABLE <= 1'b1;
+            w_out_i_enable <= 1'b1;
           end
-          W_OUT_J_ENABLE <= 1'b1;
+          w_out_j_enable <= 1'b1;
           if (idx_j + 1 == len_n) begin
             idx_j <= 0;
             if (idx_i + 1 == len_r) begin
-              idx_i <= 0;
-              state <= STARTER_STATE;
-              READY <= 1'b1;
+              idx_i         <= 0;
+              current_state <= STATE_STARTER;
+              ready         <= 1'b1;
             end else begin
               idx_i <= idx_i + 1;
             end
@@ -282,9 +293,9 @@ module accelerator_read_weighting #(
           end
         end
 
-        default: state <= STARTER_STATE;
+        default: current_state <= STATE_STARTER;
       endcase
     end
   end
 
-endmodule
+endmodule : accelerator_read_weighting

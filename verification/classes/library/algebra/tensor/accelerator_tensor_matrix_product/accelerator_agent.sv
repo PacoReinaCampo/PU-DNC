@@ -37,28 +37,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group the interface driver and monitor for a common transaction stream.
 class accelerator_agent;
+  // Agents responsible for driving and checking test transactions.
   accelerator_driver    driver;
   accelerator_monitor   monitor;
   accelerator_generator generator;
 
-  mailbox              generator_to_driver;
-  virtual peripheral_design_if       vif;
+  // Queue of generated requests for the driver.
+  mailbox                      generator_to_driver;
+  virtual peripheral_design_if vif;  // Interface connected to the peripheral test environment.
 
-  function new(virtual peripheral_design_if vif, mailbox monitor_to_scoreboard);
+  function new(virtual peripheral_design_if vif,  // Virtual interface connected to the DUT.
+               mailbox monitor_to_scoreboard);
     generator_to_driver = new();
 
-    driver              = new(generator_to_driver, vif);
-    monitor             = new(monitor_to_scoreboard, vif);
-    generator           = new(generator_to_driver);
+    driver    = new(generator_to_driver, vif);
+    monitor   = new(monitor_to_scoreboard, vif);
+    generator = new(generator_to_driver);
   endfunction
 
+  // Start the test activities and wait for completion.
   task run();
-    fork
+    fork : blk_driver_monitor
       driver.run();
       monitor.run();
       generator.run();
     join_any
   endtask
 
-endclass
+endclass : accelerator_agent
